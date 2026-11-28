@@ -417,9 +417,11 @@
       dropBlock(b, box.getBoundingClientRect());
       customInlineMarkDirty(); customInlineRender();
     };
-    document.addEventListener('pointermove', move);
-    document.addEventListener('pointerup', up);
-    document.addEventListener('pointercancel', up);
+    const target = e.currentTarget;
+    if (target && target.setPointerCapture && e.pointerId != null) { try { target.setPointerCapture(e.pointerId); } catch (_) {} }
+    document.addEventListener('pointermove', move, {passive:false});
+    document.addEventListener('pointerup', up, {once:true});
+    document.addEventListener('pointercancel', up, {once:true});
   }
   function startResize(box, e) {
     e.preventDefault(); e.stopPropagation();
@@ -445,7 +447,9 @@
       customInlineMarkDirty(); customInlineRender();
       customInlineEditor.selectedId = id; customInlineUpdateSelectionUI();
     };
-    document.addEventListener('pointermove', move);
+    const target = e.currentTarget;
+    if (target && target.setPointerCapture && e.pointerId != null) { try { target.setPointerCapture(e.pointerId); } catch (_) {} }
+    document.addEventListener('pointermove', move, {passive:false});
     document.addEventListener('pointerup', up, { once: true });
     document.addEventListener('pointercancel', up, { once: true });
   }
@@ -564,7 +568,8 @@
     /* pastille d'enregistrement + message */
     '.cit-pill{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30000;display:flex;align-items:center;gap:12px;padding:8px 10px 8px 16px;background:#173f36;color:#fff;border-radius:999px;box-shadow:0 8px 26px #0004;font:13px Arial,sans-serif;white-space:nowrap}',
     '.cit-pill button{height:32px;padding:0 14px;border:0;border-radius:999px;background:#d7b36d;color:#173f36;font:700 13px Arial,sans-serif;cursor:pointer}',
-    '.cit-toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);z-index:30001;max-width:calc(100vw - 24px);padding:9px 16px;background:#173f36;color:#fff;border-radius:999px;font:13px Arial,sans-serif;box-shadow:0 8px 24px #0004}'
+    '.cit-toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);z-index:30001;max-width:calc(100vw - 24px);padding:9px 16px;background:#173f36;color:#fff;border-radius:999px;font:13px Arial,sans-serif;box-shadow:0 8px 24px #0004}',
+'@media (hover:none),(pointer:coarse){.custom-drag-handle,.custom-delete-handle,.custom-resize-handle{width:44px!important;height:44px!important;min-width:44px;min-height:44px;font-size:20px!important;touch-action:none!important;-webkit-tap-highlight-color:transparent}.custom-resize-handle::after{font-size:23px!important}body.custom-inline-editing .custom-site-block-canvas.custom-block-selected>.custom-drag-handle,body.custom-inline-editing .custom-site-block-canvas.custom-block-selected>.custom-delete-handle,body.custom-inline-editing .custom-site-block-canvas.custom-block-selected>.custom-resize-handle,body.custom-inline-editing [data-custom-block-id].custom-block-selected>.custom-drag-handle,body.custom-inline-editing [data-custom-block-id].custom-block-selected>.custom-delete-handle,body.custom-inline-editing [data-custom-block-id].custom-block-selected>.custom-resize-handle{display:flex!important}.cit-bar{left:6px!important;right:6px!important;top:calc(env(safe-area-inset-top,0px) + 6px)!important;transform:none!important;width:auto!important;max-width:none!important;max-height:42dvh;overflow-x:auto!important;overflow-y:auto!important;flex-wrap:wrap!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;gap:7px!important;padding:9px!important}.cit-bar button,.cit-bar select,.cit-bar .cit-color{min-height:44px!important}.cit-bar button{min-width:44px!important;padding:8px 11px!important}.cit-bar select{font-size:16px!important;max-width:45vw}.cit-bar .cit-color input{width:32px!important;height:32px!important}.cit-menu{max-width:calc(100vw - 20px);max-height:55dvh;overflow:auto;overscroll-behavior:contain}.cit-menu button{min-height:44px}.cit-pill{max-width:calc(100vw - 20px);white-space:normal}.cit-pill button{min-height:44px}}'
   ].join('\n');
   document.head.appendChild(css);
 })();
