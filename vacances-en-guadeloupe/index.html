@@ -943,6 +943,12 @@ async function createOwnerSignedImage(path){
  siteImageUrlCache['private:'+path]=url;
  return url;
 }
+async function patchSiteTexts(site,patch,removeKeys=[]){
+ if(!site?.site_slug||!currentUser?.id)throw new Error('Site ou session propriétaire introuvable.');
+ const saved=await api('rpc/merge_owner_site_texts','POST',{p_site_slug:site.site_slug,p_patch:patch||{},p_remove_keys:removeKeys});
+ if(!saved||typeof saved!=='object')throw new Error('La base n’a pas confirmé la sauvegarde des personnalisations.');
+ site.site_texts=saved;if(currentSite?.site_slug===site.site_slug)currentSite.site_texts=saved;if(activePreviewSite?.site_slug===site.site_slug)activePreviewSite.site_texts=saved;return saved;
+}
 function currentSlug(){return new URLSearchParams(location.search).get('site')||'vacances-en-guadeloupe'}
 function originalElementKey(el){
  if(el.dataset.siteEditKey)return 'text:'+el.dataset.siteEditKey;
@@ -952,10 +958,7 @@ function originalElementKey(el){
 async function saveOriginalElementLayout(el,layout){
  const site=activePreviewSite;if(!site||!currentUser?.id)return;
  const key=originalElementKey(el);if(!key)return;
- const texts={...(site.site_texts||{})},layouts={...(texts.element_layouts||{}),[key]:layout};
- texts.element_layouts=layouts;
- await api('public_owner_sites?user_id=eq.'+encodeURIComponent(currentUser.id),'PATCH',{site_texts:texts,updated_at:new Date().toISOString()});
- site.site_texts=texts;
+ await patchSiteTexts(site,{element_layouts:{[key]:layout}});
 }
 function applyOriginalElementLayout(el){
  const key=originalElementKey(el),layout=activePreviewSite?.site_texts?.element_layouts?.[key];if(!layout)return;
@@ -989,9 +992,9 @@ function addOriginalElementHandles(el){
  del.addEventListener('pointerdown',e=>e.stopPropagation());
  del.addEventListener('click',async e=>{
   e.preventDefault();e.stopPropagation();if(!confirm('Supprimer cet élément de la page ?'))return;
-  try{const site=activePreviewSite,texts={...(site.site_texts||{})};
+  try{const site=activePreviewSite;
    const key=el.dataset.siteEditKey?el.dataset.siteEditKey:(el.dataset.previewPhoto==='hero'?'hero_photo':'presentation_photo');
-   texts[key+'_hidden']=true;await api('public_owner_sites?user_id=eq.'+encodeURIComponent(currentUser.id),'PATCH',{site_texts:texts,updated_at:new Date().toISOString()});site.site_texts=texts;el.style.display='none';
+   await patchSiteTexts(site,{[key+'_hidden']:true});el.style.display='none';
   }catch(err){alert('Impossible de supprimer cet élément : '+err.message);}
  });
  const ar=el.parentElement?.getBoundingClientRect();if(ar&&el.getBoundingClientRect().top-ar.top<30){drag.classList.add('handles-in');del.classList.add('handles-in');}
@@ -1113,10 +1116,10 @@ function openIndividualTextEditor(key,label,element){
   close();
   element.style.opacity='.55';
   try{
-   const texts={...(site.site_texts||{}),[key]:next,[key+'_html']:html,[key+'_hidden']:false};
-   if(element.matches('a')){const nextHref=bar.querySelector('[data-it-href]')?.value.trim()||'';if(nextHref&&!/^(https?:\/\/|mailto:|tel:|#)/i.test(nextHref))throw new Error('Adresse de lien invalide. Utilisez https://, mailto:, tel: ou #section.');if(nextHref)texts[key+'_url']=nextHref;else delete texts[key+'_url'];element.setAttribute('href',nextHref||originalHref);}
-   await api('public_owner_sites?user_id=eq.'+encodeURIComponent(currentUser.id),'PATCH',{site_texts:texts,updated_at:new Date().toISOString()});
-   site.site_texts=texts;element.innerHTML=html;if(element.matches('a'))element.setAttribute('href',texts[key+'_url']||originalHref);element.title='Texte enregistré — cliquer pour modifier';
+   const patch={[key]:next,[key+'_html']:html,[key+'_hidden']:false};let removeKeys=[];
+   if(nextHref)patch[key+'_url']=nextHref;else removeKeys=[key+'_url'];element.setAttribute('href',nextHref||originalHref);
+   const savedTexts=await patchSiteTexts(site,patch,removeKeys);
+    element.setAttribute('href',savedTexts[key+'_url']||originalHref);
   }catch(err){element.innerHTML=originalHtml;if(element.matches('a'))element.setAttribute('href',originalHref);alert('Impossible d’enregistrer ce texte : '+err.message);}
   finally{element.style.opacity='';}
  };
@@ -1125,9 +1128,7 @@ function openIndividualTextEditor(key,label,element){
   if(!confirm('Supprimer définitivement ce texte de la page ?'))return;
   element.style.opacity='.55';
   try{
-   const texts={...(site.site_texts||{}),[key+'_hidden']:true};delete texts[key];delete texts[key+'_html'];
-   await api('public_owner_sites?user_id=eq.'+encodeURIComponent(currentUser.id),'PATCH',{site_texts:texts,updated_at:new Date().toISOString()});
-   site.site_texts=texts;close();element.textContent='';element.removeAttribute('title');element.style.opacity='';
+   await patchSiteTexts(site,{[key+'_hidden']:true},[key,key+'_html']);
   }catch(err){element.innerHTML=originalHtml;close();element.style.opacity='';alert('Impossible de supprimer ce texte : '+err.message);}
  };
  individualTextEdit={element,finish,remove};
@@ -1168,10 +1169,8 @@ function enablePreviewPhotoEditing(site){
     const heroEl=$('heroTitle')?.closest('.hero');
     if(heroEl&&displayUrl)heroEl.style.backgroundImage='linear-gradient(90deg,rgba(9,39,34,.72),rgba(9,39,34,.28) 62%,rgba(9,39,34,.1)),url('+JSON.stringify(displayUrl)+')';
    }else if(target==='presentation'){
-    const texts={...(site.site_texts||{}),presentation_photo_url:url};
-    await api('public_owner_sites?user_id=eq.'+encodeURIComponent(currentUser.id),'PATCH',{site_texts:texts,updated_at:new Date().toISOString()});
-    const saved=await api('public_owner_sites?select=site_texts&user_id=eq.'+encodeURIComponent(currentUser.id)+'&site_slug=eq.'+encodeURIComponent(site.site_slug));
-    if(saved[0]?.site_texts?.presentation_photo_url!==url)throw new Error('La photo a été envoyée, mais son enregistrement dans le site n’a pas été confirmé. Réessayez.');
+     const savedTexts=await patchSiteTexts(site,{presentation_photo_url:url});
+     if(savedTexts?.presentation_photo_url!==url)throw new Error('La photo a été envoyée, mais son enregistrement dans le site n’a pas été confirmé. Réessayez.');
     site.site_texts=saved[0].site_texts;
     const el=document.querySelector('.experience-img');
     if(el&&displayUrl)el.style.backgroundImage='url('+JSON.stringify(displayUrl)+')';
@@ -1918,9 +1917,8 @@ function customInlineRender(){
 async function customInlineSave(){
  try{customInlineSyncFromPage();const cleaned=customInlineEditor.blocks.map(b=>{const originalPlacement=b.placement&&typeof b.placement==='object'?b.placement:{};const isCanvas=originalPlacement.mode==='canvas';const placement=isCanvas?{...originalPlacement,mode:'canvas',target:['hero','intro','listings','destination','contact','footer'].includes(originalPlacement.target)?originalPlacement.target:'intro',x:Math.max(0,Math.min(100,Number(originalPlacement.x)||0)),y:Math.max(0,Math.min(100,Number(originalPlacement.y)||0)),width:Math.max(10,Math.min(100,Number(originalPlacement.width)||40)),height:Math.max(60,Math.min(1600,Number(originalPlacement.height)||180))}:{...originalPlacement};return {...b,placement,type:'mixed',text:String(b.text||'').trim(),text_html:sanitizeCustomTextHtml(b.text_html||''),image_url:b.image_url||'',link_url:safeCustomBlockUrl(b.link_url||''),link_label:String(b.link_label||b.link_url||'Ouvrir le lien').trim()||'Ouvrir le lien'};});
   
-  const texts={...(currentSite.site_texts||{}),custom_blocks:cleaned};
-  await api('public_owner_sites?user_id=eq.'+encodeURIComponent(currentUser.id)+'&site_slug=eq.'+encodeURIComponent(currentSite.site_slug),'PATCH',{site_texts:texts,updated_at:new Date().toISOString()});
-  const saved=await api('public_owner_sites?select=site_texts&user_id=eq.'+encodeURIComponent(currentUser.id)+'&site_slug=eq.'+encodeURIComponent(currentSite.site_slug));
+  const mergedTexts=await patchSiteTexts(currentSite,{custom_blocks:cleaned});
+  const saved=[{site_texts:mergedTexts}];
   const stable=value=>JSON.stringify(value,(key,val)=>val&&typeof val==='object'&&!Array.isArray(val)?Object.keys(val).sort().reduce((out,k)=>(out[k]=val[k],out),{}):val);
   if(!saved[0]||stable(saved[0].site_texts?.custom_blocks||[])!==stable(cleaned))throw new Error('La base n’a pas renvoyé les blocs enregistrés. Vérifiez les droits de modification du site.');
   currentSite.site_texts=saved[0].site_texts;if(activePreviewSite)activePreviewSite.site_texts=saved[0].site_texts;customInlineEditor.blocks=cleaned;customInlineEditor.dirty=false;const status=$('customInlineToolbar')?.querySelector('[data-inline-status]');if(status)status.textContent='Enregistré ✓';customInlineRender();return true;
@@ -2085,7 +2083,7 @@ async function saveSiteTexts(e){
  e.preventDefault();const form=e.currentTarget,st=$('siteTextsStatus'),data=new FormData(form),texts={};
  for(const [key,value] of data.entries())texts[key]=String(value||'').trim();
  st.textContent='Enregistrement…';
- try{await api('public_owner_sites?user_id=eq.'+encodeURIComponent(currentUser.id),'PATCH',{site_texts:texts,updated_at:new Date().toISOString()});currentSite.site_texts=texts;setSiteIdentity(currentSite);st.textContent='Textes enregistrés ✓';}
+ try{await patchSiteTexts(currentSite,texts);setSiteIdentity(currentSite);st.textContent='Textes enregistrés ✓';}
  catch(err){st.textContent='Erreur : '+err.message;}
 }
 async function saveSite(e){
