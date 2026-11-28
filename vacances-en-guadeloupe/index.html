@@ -1425,19 +1425,21 @@ async function gentlyEnhanceSiteImage(ref){
  return new File([blob],'photo-amelioree.jpg',{type:'image/jpeg'});
 }
 async function optimizeSiteImage(file){
- // Les GIF sont conservés tels quels pour ne pas perdre leur animation.
- if(file.type==='image/gif'||file.type==='image/webp')return file;
+ // Les GIF sont conservés tels quels pour préserver leur animation.
+ if(file.type==='image/gif')return file;
  const objectUrl=URL.createObjectURL(file);
  try{
   const image=new Image();image.decoding='async';image.src=objectUrl;
   await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('Impossible de lire cette image.'));});
   const scale=Math.min(1,1920/Math.max(image.naturalWidth,image.naturalHeight));
+  // Une image déjà aux bonnes dimensions et légère n'est pas recompressée.
   if(scale===1&&file.size<=350*1024)return file;
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
   canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   const context=canvas.getContext('2d');if(!context)return file;
   context.drawImage(image,0,0,canvas.width,canvas.height);
+  // Même les WebP trop lourdes sont réencodées à la qualité standard de 82 %.
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.82));
   // Ne jamais remplacer une image par un fichier plus lourd ou une conversion ratée.
   if(!blob||blob.size>=file.size)return file;
