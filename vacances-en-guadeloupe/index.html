@@ -1406,7 +1406,7 @@ async function gentlyEnhanceSiteImage(ref){
 }
 async function optimizeSiteImage(file){
  // Les GIF sont conservés tels quels pour ne pas perdre leur animation.
- if(file.type==='image/gif')return file;
+ if(file.type==='image/gif'||file.type==='image/webp')return file;
  const objectUrl=URL.createObjectURL(file);
  try{
   const image=new Image();image.decoding='async';image.src=objectUrl;
