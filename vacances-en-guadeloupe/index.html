@@ -1474,7 +1474,8 @@ function setupImageEditors(){
   const values=()=>editor.dataset.multiple==='true'?field.value.split(/\\n|\r?\n/).map(x=>x.trim()).filter(Boolean):[field.value.trim()].filter(Boolean);
   const setValues=next=>{const previous=values(),previousCrops=crops(),mapped={};next.forEach((url,i)=>{const oldIndex=previous.indexOf(url);if(oldIndex>=0&&previousCrops[oldIndex])mapped[i]=previousCrops[oldIndex];});if(cropField)cropField.value=JSON.stringify(mapped);field.value=editor.dataset.multiple==='true'?next.join('\n'):(next[0]||'');field.dispatchEvent(new Event('input',{bubbles:true}));};
   const crops=()=>{try{return JSON.parse(cropField?.value||'{}')||{};}catch(_){return {};}};
-  const cropTransform=c=>{const z=Number(c.z??1),x=Number(c.x??50),y=Number(c.y??50);return 'translate('+((50-x)*(z-1))+'%, '+((50-y)*(z-1))+'%) scale('+z+')';};\n  const setCrop=(index,axis,value)=>{const all=crops();all[index]={...(all[index]||{}),[axis]:Number(value)};if(cropField)cropField.value=JSON.stringify(all);const img=previews.querySelector('[data-photo-card="'+index+'"] img');if(img)img.style.transform=cropTransform(all[index]);};
+  const cropTransform=c=>{const z=Number(c.z??1),x=Number(c.x??50),y=Number(c.y??50);return 'translate('+((50-x)*(z-1))+'%, '+((50-y)*(z-1))+'%) scale('+z+')';};
+  const setCrop=(index,axis,value)=>{const all=crops();all[index]={...(all[index]||{}),[axis]:Number(value)};if(cropField)cropField.value=JSON.stringify(all);const img=previews.querySelector('[data-photo-card="'+index+'"] img');if(img)img.style.transform=cropTransform(all[index]);};
    const openPhotoCrop=index=>{
    const url=values()[index];if(!url)return;
    const all=crops(),initial={x:Number(all[index]?.x??50),y:Number(all[index]?.y??50),z:Number(all[index]?.z??1)};
