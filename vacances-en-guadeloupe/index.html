@@ -1117,9 +1117,9 @@ function openIndividualTextEditor(key,label,element){
   element.style.opacity='.55';
   try{
    const patch={[key]:next,[key+'_html']:html,[key+'_hidden']:false};let removeKeys=[];
-   if(nextHref)patch[key+'_url']=nextHref;else removeKeys=[key+'_url'];element.setAttribute('href',nextHref||originalHref);
+    if(element.matches('a')){const nextHref=bar.querySelector('[data-it-href]')?.value.trim()||'';if(nextHref&&!/^(https?:\/\/|mailto:|tel:|#)/i.test(nextHref))throw new Error('Adresse de lien invalide. Utilisez https://, mailto:, tel ou #section.');if(nextHref)patch[key+'_url']=nextHref;else removeKeys=[key+'_url'];element.setAttribute('href',nextHref||originalHref);}
    const savedTexts=await patchSiteTexts(site,patch,removeKeys);
-    element.setAttribute('href',savedTexts[key+'_url']||originalHref);
+    element.innerHTML=html;if(element.matches('a'))element.setAttribute('href',savedTexts[key+'_url']||originalHref);element.title='Texte enregistré — cliquer pour modifier';
   }catch(err){element.innerHTML=originalHtml;if(element.matches('a'))element.setAttribute('href',originalHref);alert('Impossible d’enregistrer ce texte : '+err.message);}
   finally{element.style.opacity='';}
  };
@@ -1128,7 +1128,7 @@ function openIndividualTextEditor(key,label,element){
   if(!confirm('Supprimer définitivement ce texte de la page ?'))return;
   element.style.opacity='.55';
   try{
-   await patchSiteTexts(site,{[key+'_hidden']:true},[key,key+'_html']);
+    await patchSiteTexts(site,{[key+'_hidden']:true},[key,key+'_html']);close();element.textContent='';element.removeAttribute('title');element.style.opacity='';
   }catch(err){element.innerHTML=originalHtml;close();element.style.opacity='';alert('Impossible de supprimer ce texte : '+err.message);}
  };
  individualTextEdit={element,finish,remove};
@@ -1171,7 +1171,6 @@ function enablePreviewPhotoEditing(site){
    }else if(target==='presentation'){
      const savedTexts=await patchSiteTexts(site,{presentation_photo_url:url});
      if(savedTexts?.presentation_photo_url!==url)throw new Error('La photo a été envoyée, mais son enregistrement dans le site n’a pas été confirmé. Réessayez.');
-    site.site_texts=saved[0].site_texts;
     const el=document.querySelector('.experience-img');
     if(el&&displayUrl)el.style.backgroundImage='url('+JSON.stringify(displayUrl)+')';
    }else throw new Error('Zone de photo non reconnue.');
