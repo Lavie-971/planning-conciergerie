@@ -901,7 +901,7 @@ async function api(path,method='GET',body=null){
  const txt=await r.text();if(!r.ok)throw new Error('Erreur '+r.status+' : '+txt.slice(0,180));return txt?JSON.parse(txt):null;
 }
 function siteImageCacheStorageKey(siteSlug,preview){
-  return 'planning_site_images_v1:'+String(siteSlug||'')+':'+(preview?(currentUser?.id||'owner'):'public');
+  return 'planning_site_images_v2:'+String(siteSlug||'')+':'+(preview?(currentUser?.id||'owner'):'public');
 }
 function persistSiteImageCache(siteSlug=currentSlug(),preview=new URLSearchParams(location.search).get('preview')==='1',expiresIn=3600){
   try{
@@ -941,6 +941,8 @@ async function createOwnerSignedImage(path){
  if(!response.ok||!data.signedURL)throw new Error('Impossible de préparer l’aperçu privé de cette photo.');
  const url=data.signedURL.startsWith('http')?data.signedURL:SB_URL+'/storage/v1'+(data.signedURL.startsWith('/')?data.signedURL:'/'+data.signedURL);
  siteImageUrlCache['private:'+path]=url;
+ // Invalider le cache persistant : après embellissement, l'ancienne liste de photos signées ne contient pas ce nouveau fichier.
+ try{sessionStorage.removeItem(siteImageCacheStorageKey(currentSlug(),new URLSearchParams(location.search).get('preview')==='1'));}catch(_){}
  return url;
 }
 async function patchSiteTexts(site,patch,removeKeys=[]){
