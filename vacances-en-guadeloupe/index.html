@@ -679,6 +679,81 @@ body.custom-inline-editing .custom-site-block-canvas.custom-block-selected,body.
 #previewEditModal .photo-crop-controls{display:grid;gap:9px;width:100%;padding:8px 11px 4px;border-top:1px solid #e8eee8}
 #previewEditModal .photo-crop-controls label{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:8px;font-size:12px;font-weight:600;color:#405b4a}
 #previewEditModal .photo-crop-controls input[type=range]{display:block;width:100%;min-width:0;height:22px;margin:0;accent-color:#285b49;cursor:pointer}
+
+/* Adaptation tactile : commandes accessibles au doigt sans modifier le rendu ordinateur */
+@media (hover:none), (pointer:coarse) {
+  html { -webkit-text-size-adjust:100%; }
+  button, a, [role="button"], select, input, textarea, label { touch-action:manipulation; }
+  button, [role="button"] { -webkit-tap-highlight-color:transparent; }
+  body.private-preview-editing .custom-drag-handle,
+  body.private-preview-editing .custom-delete-handle,
+  body.private-preview-editing .custom-resize-handle,
+  body.custom-inline-editing .custom-drag-handle,
+  body.custom-inline-editing .custom-delete-handle,
+  body.custom-inline-editing .custom-resize-handle {
+    width:44px!important;height:44px!important;min-width:44px;min-height:44px;
+    font-size:19px!important;touch-action:none!important;pointer-events:auto;
+  }
+  body.private-preview-editing .custom-resize-handle::after,
+  body.custom-inline-editing .custom-resize-handle::after {font-size:23px!important}
+  #individualTextToolbar.cit-bar,
+  #customInlineToolbar.cit-bar,
+  #customInlineToolbar.custom-inline-toolbar {
+    position:fixed!important;top:calc(env(safe-area-inset-top, 0px) + 6px)!important;
+    left:6px!important;right:6px!important;bottom:auto!important;
+    width:auto!important;max-width:none!important;max-height:68px!important;
+    transform:none!important;display:flex!important;flex-wrap:nowrap!important;
+    align-items:center!important;justify-content:flex-start!important;gap:7px!important;
+    overflow-x:auto!important;overflow-y:hidden!important;
+    -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+    padding:7px!important;scrollbar-width:thin;
+  }
+  #individualTextToolbar[hidden],#customInlineToolbar[hidden]{display:none!important}
+  #individualTextToolbar button,#individualTextToolbar select,
+  #customInlineToolbar button,#customInlineToolbar select,
+  #customInlineToolbar input {
+    flex:0 0 auto!important;min-height:44px!important;height:44px!important;
+    font-size:16px!important;touch-action:manipulation;
+  }
+  #individualTextToolbar select,#customInlineToolbar select {min-width:112px!important;padding:0 9px!important}
+  #individualTextToolbar .cit-color {min-height:44px!important;height:44px!important;flex:0 0 auto}
+  #individualTextToolbar .cit-color input {width:32px!important;height:32px!important}
+  #customAddMenu.cit-menu,.cit-menu {
+    left:8px!important;right:8px!important;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px)!important;
+    width:auto!important;min-width:0!important;max-width:none!important;
+    max-height:60dvh;overflow-y:auto;overscroll-behavior:contain;
+  }
+  .cit-menu button {min-height:46px!important}
+  #customSavePill.cit-pill,.cit-pill {
+    bottom:calc(env(safe-area-inset-bottom, 0px) + 12px)!important;
+    max-width:calc(100vw - 20px)!important;white-space:normal!important;
+    justify-content:center;gap:8px;padding:9px 12px!important;
+  }
+  .cit-pill button {min-height:42px!important}
+  .cit-toast {bottom:calc(env(safe-area-inset-bottom, 0px) + 72px)!important;max-width:calc(100vw - 20px)!important}
+  #previewEditModal .preview-edit-dialog,
+  .preview-edit-modal .preview-edit-dialog {
+    width:calc(100vw - 16px)!important;max-width:none!important;
+    max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px)!important;
+    overflow-y:auto!important;-webkit-overflow-scrolling:touch;
+  }
+  #previewEditModal button,#previewEditModal .photo-tools button,
+  #previewEditModal input,#previewEditModal select,
+  #previewEditModal textarea {min-height:42px}
+  #adminApp input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  #adminApp select,#adminApp textarea {font-size:16px!important}
+  #adminApp button,#adminApp [role="button"] {min-height:42px}
+  #previewEditModal .image-preview button[data-remove-image] {width:38px!important;height:38px!important;min-height:38px!important}
+}
+@media (max-width:600px) {
+  #publicApp .wrap {width:calc(100% - 32px)}
+  #publicApp .custom-site-block {width:calc(100% - 24px);padding:16px;gap:18px}
+  #publicApp .custom-site-block:not(.custom-site-block-text-only) {grid-template-columns:minmax(0,1fr)}
+  #publicApp .custom-site-block:nth-child(even) .custom-site-block-image {order:0}
+  #publicApp .custom-site-block-image {max-height:300px}
+  #publicApp img {max-width:100%;height:auto}
+}
+
 </style>
 </head>
 <body>
@@ -2215,6 +2290,6 @@ document.addEventListener('click',e=>{
 });
 let ownerBootPromise=null;function finishOwnerRestore(){if(ownerBootPromise)return ownerBootPromise;ownerBootPromise=restoreOwnerSession().then(()=>{ownerSessionReady=true;route();}).catch(e=>{ownerAccessMessage=String(e?.message||'Impossible de vérifier votre connexion Planning Conciergerie.');ownerSessionReady=true;route();});return ownerBootPromise;}function isOwnerEntry(){const params=new URLSearchParams(location.search);return /^#admin(?:\/|$)/i.test(location.hash||'')||params.get('espace')==='proprietaire';}function navigateSiteRoute(){if(isOwnerEntry()||new URLSearchParams(location.search).get('preview')==='1'){if(ownerSessionReady)route();else finishOwnerRestore();}else route();}window.addEventListener('hashchange',navigateSiteRoute);window.addEventListener('popstate',navigateSiteRoute);if(isOwnerEntry()||new URLSearchParams(location.search).get('preview')==='1'){finishOwnerRestore();}else{ownerSessionReady=true;route();}
 </script>
-<script src="editeur-blocs-fix.js?v=20261128-14"></script>
+<script src="editeur-blocs-fix.js?v=20261128-15"></script>
 
 </body></html>
