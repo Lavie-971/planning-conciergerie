@@ -287,8 +287,8 @@ html.owner-entry #adminApp{display:block!important}html.owner-entry:not(.owner-w
 .photo-crop-dialog header,.photo-crop-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .photo-crop-dialog header strong{font-size:18px}.photo-crop-dialog header button{border:0;background:transparent;font-size:26px;cursor:pointer}
 .photo-crop-dialog p{margin:8px 0 14px;color:#617168;font-size:13px}
-.photo-crop-viewport{width:100%;height:min(58vh,390px);min-height:220px;overflow:hidden;background:#111;border-radius:10px;touch-action:none}
-.photo-crop-viewport img{width:100%;height:100%;object-fit:cover;object-position:50% 50%;user-select:none;-webkit-user-drag:none;touch-action:none;cursor:grab}
+.photo-crop-viewport{width:100%;aspect-ratio:1.2/1;height:auto;max-height:min(58vh,390px);min-height:220px;overflow:hidden;background:#edf1ed;border-radius:10px;touch-action:none}
+.photo-crop-viewport img{display:block;width:100%;height:100%;object-fit:contain;object-position:50% 50%;transform-origin:center;user-select:none;-webkit-user-drag:none;touch-action:none;cursor:grab}
 .photo-crop-zoom{display:flex;align-items:center;gap:12px;margin:16px 0;font-weight:700}.photo-crop-zoom input{flex:1;accent-color:#285b49}
 .photo-crop-dialog footer{justify-content:space-between}.photo-crop-dialog footer button{padding:10px 15px;border:1px solid #cbd5ce;border-radius:8px;background:#f3f6f3;color:#254c39;font-weight:700;cursor:pointer}.photo-crop-dialog footer [data-crop-save]{background:#285b49;color:white;border-color:#285b49}.photo-delete-confirm-overlay{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.45)}
 .photo-delete-confirm-box{width:min(360px,100%);padding:22px;background:#fff;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.22);color:#222;font:14px/1.45 Arial,sans-serif}
