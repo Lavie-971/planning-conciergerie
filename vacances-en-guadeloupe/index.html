@@ -1453,7 +1453,7 @@ async function uploadSiteImage(file){
  const ext=({ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'})[optimized.type];
  const path=currentUser.id+'/'+Date.now()+'-'+crypto.randomUUID()+'.'+ext;
  const response=await fetch(SB_URL+'/storage/v1/object/site-images-private/'+path.split('/').map(encodeURIComponent).join('/'),{
-  method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':optimized.type,'Cache-Control':'max-age=31536000, immutable','x-upsert':'false'},body:optimized
+  method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':optimized.type,'Cache-Control':'max-age=3600','x-upsert':'false'},body:optimized
  });
  if(!response.ok){const message=await response.text();throw new Error('Envoi impossible : '+message.slice(0,180));}
  await createOwnerSignedImage(path);
