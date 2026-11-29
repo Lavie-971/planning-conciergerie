@@ -5058,7 +5058,7 @@ function answerVoiceQuestion(phrase){ return vxAnswer(phrase, true); }
 /* ---------- Ouvertures directes depuis la voix ---------- */
 function voiceHandleQuickOpen(phrase){
   const t = vxPrep(phrase);
-  const openIntent = /\\b(?:ouvre|ouvrir|affiche|montre|accede|va sur|aller sur)\\b/.test(t);
+  const openIntent = /\b(?:ouvre|ouvrir|affiche|montre|accede|va sur|aller sur)\b/.test(t);
   const simple = t.replace(/[.!?]+$/g,'').trim();
 
   if(/^(?:nouvelle reservation|nouveau sejour|ouvre une nouvelle reservation|ajoute une reservation vide)$/.test(simple)){
@@ -5083,7 +5083,7 @@ function voiceHandleQuickOpen(phrase){
   }
   if(!openIntent) return false;
 
-  if(/\\b(?:reservation|reservations|client|dossier|fiche)\\b/.test(t)){
+  if(/\b(?:reservation|reservations|client|dossier|fiche)\b/.test(t)){
     const candidates = vxFindClients(t);
     if(candidates.length && (candidates[0].strong || candidates[0].exactHit)){
       const score = x => (x.strong ? 10 : 0) + x.hits + (x.longHit ? 1 : 0);
@@ -5103,7 +5103,7 @@ function voiceHandleQuickOpen(phrase){
     }
   }
 
-  if(/\\b(?:logement|appartement|villa|maison|studio|fiche)\\b/.test(t)){
+  if(/\b(?:logement|appartement|villa|maison|studio|fiche)\b/.test(t)){
     const found = vxFindApts(t);
     if(found.length===1){
       openApartmentsModal();
@@ -5122,7 +5122,7 @@ function voiceHandleQuickOpen(phrase){
     }
   }
 
-  if(/\\b(?:evenement|tache|menage|intervention)\\b/.test(t)){
+  if(/\b(?:evenement|tache|menage|intervention)\b/.test(t)){
     const words=t.split(' ').filter(w=>w.length>=4&&!VX_STOP.has(w));
     const matches=(agendaEvents||[]).map(ev=>{
       const hay=vxNorm((ev.title||'')+' '+(ev.description||''));
@@ -5147,8 +5147,8 @@ async function submitVoicePhrase(phrase){
   voiceBusy = true;
   voiceChatAddMessage('user', phrase);
   voiceSetState('busy', 'Je cherche…');
-  if(voiceHandleQuickOpen(phrase)) return;
   try{
+    if(voiceHandleQuickOpen(phrase)) return;
     const features = vxFeatures(phrase);
     const route = vxRoute(features);
     // Le moteur local répond d'abord aux questions métier qu'il sait traiter :
