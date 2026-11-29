@@ -5519,7 +5519,7 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
   try{
     const explicitNewBooking = !readOnly && /\b(?:nouvelle reservation|nouveau sejour|ajoute(?:r)?|rajoute(?:r)?|cree(?:r)?|enregistre(?:r)?|reserve(?:r)?|mets?|inscris?|planifie(?:r)?)\b/.test(vxPrep(phrase)) && /\b(?:reservation|sejour|client)\b/.test(vxPrep(phrase)) && !/\b(?:modifie|modifier|change|changer|corrige|corriger|prolonge|prolonger|decale|decaler|annule|annuler|supprime|supprimer)\b/.test(vxPrep(phrase));
     let contextualPhrase = phrase;
-    if(explicitNewBooking) contextualPhrase += '\\n[INSTRUCTION PRIORITAIRE : l’utilisateur demande explicitement de CRÉER UNE NOUVELLE réservation. Action obligatoire = create. Ne jamais choisir update ni cibler une réservation existante, même si les dates ou le logement chevauchent une réservation déjà présente. Le chevauchement doit être signalé comme une alerte séparée.]';
+    if(explicitNewBooking) contextualPhrase += '\n[INSTRUCTION PRIORITAIRE : l’utilisateur demande explicitement de CRÉER UNE NOUVELLE réservation. Action obligatoire = create. Ne jamais choisir update ni cibler une réservation existante, même si les dates ou le logement chevauchent une réservation déjà présente. Le chevauchement doit être signalé comme une alerte séparée.]';
     const explicitClients = vxFindClients(phrase);
     const explicitApts = vxFindApts(phrase);
     if(!explicitNewBooking && !explicitClients.length && !explicitApts.length){
@@ -6019,10 +6019,10 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
         ? findOverlaps(String(apartment.id), startDate, endDate, null)
         : [];
       const overlapAlert = overlaps.length
-        ? '\\n\\n⚠️ ALERTE : ces dates chevauchent déjà une ou plusieurs réservations pour ' + apartment.name + ' :\\n' + overlaps.map(b=>'• '+(b.client||'Client sans nom')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\\n') + '\\n\\nJe prépare bien une NOUVELLE réservation, sans modifier les réservations existantes. Veux-tu continuer ?'
+        ? '\n\n⚠️ ALERTE : ces dates chevauchent déjà une ou plusieurs réservations pour ' + apartment.name + ' :\n' + overlaps.map(b=>'• '+(b.client||'Client sans nom')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\n') + '\n\nJe prépare bien une NOUVELLE réservation, sans modifier les réservations existantes. Veux-tu continuer ?'
         : '';
       showConfirm(
-        'Préparer la nouvelle réservation ?' + overlapAlert + (overlapAlert ? '' : '\\n\\n' + changes.join('\\n')),
+        'Préparer la nouvelle réservation ?' + overlapAlert + (overlapAlert ? '' : '\n\n' + changes.join('\n')),
         ()=>{
           prepareBookingForm();
           voiceNotify(overlaps.length
