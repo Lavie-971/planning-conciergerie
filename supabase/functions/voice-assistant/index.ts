@@ -17,7 +17,7 @@ const corsHeaders = {
 // première réponse valide gagne. Un échec franc déclenche aussitôt le suivant.
 const GEMINI_MODELS = [
   "gemini-3.8-flash",
-  "gemini-3.5-flash",
+  "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
 ];
@@ -26,7 +26,7 @@ const GEMINI_ATTEMPT_TIMEOUT_MS = 9000;
 const GEMINI_TOTAL_BUDGET_MS = 10000;
 const GROQ_TIMEOUT_MS = 8000;
 const GROQ_MAX_CONTEXT_CHARS = 9000; // ~3 000 jetons : le prompt Groq reste sous 8 000 jetons/min
-const PERMANENT_STATUSES = new Set([400, 401, 403]);
+const PERMANENT_STATUSES = new Set([401, 403]);
 
 type Json = Record<string, unknown>;
 type Attempt = { ok: true; value: Json } | { ok: false; status: number; reason: string };
@@ -87,6 +87,7 @@ const RESPONSE_PROPERTIES: Record<string, unknown> = {
   },
   status: STR,
   source: STR,
+  answer: STR,
   summary: STR,
   clarification: STR,
 };
@@ -241,19 +242,19 @@ export function raceGemini(
 // ---------------------------------------------------------------------------
 export function buildGroqContext(contexte: Json): string {
   const fields: Record<string, string[]> = {
-    logements: ["id", "name", "apartmentName", "owner", "propertyType", "commune", "bedroomCount", "maxGuests", "cleaningDurationMinutes"],
-    reservations: ["id", "apartment_id", "apartmentId", "apartmentName", "client", "checkin", "checkout", "startDate", "endDate", "adults", "children", "babies", "status", "source", "total", "pricePerNight"],
+    logements: ["id", "name", "apartmentName", "owner", "propertyType", "commune", "bedroomCount", "maxGuests", "cleaningDurationMinutes", "commissionPercent"],
+    reservations: ["id", "apartment_id", "apartmentId", "apartmentName", "client", "checkin", "checkout", "startDate", "endDate", "adults", "children", "babies", "status", "source", "total", "pricePerNight", "commissionPercent", "services"],
     agenda: ["id", "title", "startDate", "endDate", "startTime", "endTime", "start_at", "end_at", "apartmentName", "apartment_id"],
   };
   const compact = (items: unknown, allowed: string[]) =>
-    (Array.isArray(items) ? items : []).map((value) => {
-      if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    (Array.isArray(items) ? items : []).flatMap((value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
       const obj = value as Json;
       const result: Json = {};
       for (const key of allowed) {
         if (obj[key] !== undefined && obj[key] !== null && obj[key] !== "") result[key] = obj[key];
       }
-      return Object.keys(result).length ? result : value;
+      return Object.keys(result).length ? [result] : [];
     });
   const ctx: Record<string, unknown> = {
     dateDuJour: contexte.dateDuJour,
@@ -405,15 +406,26 @@ export async function handler(req: Request): Promise<Response> {
       dateDuJour: String(body.today || "").slice(0, 10),
       logements: keepFields(body.apartments, [
         "id", "name", "apartmentName", "propertyType", "commune", "location",
-        "bedroomCount", "maxGuests", "cleaningDurationMinutes",
+        "bedroomCount", "maxGuests", "cleaningDurationMinutes", "commissionPercent",
       ]),
       reservations: keepFields(body.bookings, [
         "id", "apartmentId", "apartment_id", "apartmentName", "client",
         "checkin", "checkout", "startDate", "endDate", "adults", "children",
         "babies", "status", "source", "total", "pricePerNight",
         "commissionPercent", "commissionAmount", "depositAmount",
-        "checkinTime", "checkoutTime", "invoice", "title",
-      ], 100),
+        "checkinTime", "checkoutTime", "invoice", "title", "services",
+      ], 100).map((booking) => {
+        const rawServices = Array.isArray(booking.services) ? booking.services.slice(0, 20) : [];
+        const services = rawServices.flatMap((service) => {
+          if (!service || typeof service !== "object" || Array.isArray(service)) return [];
+          const item = service as Json;
+          const label = typeof item.label === "string" ? item.label.trim().slice(0, 120) : "";
+          if (!label) return [];
+          const price = typeof item.price === "number" && Number.isFinite(item.price) ? item.price : null;
+          return [{ label, price }];
+        });
+        return { ...booking, services };
+      }),
       // start_at / end_at / category : champs réellement envoyés par l'application
       // (ils étaient supprimés, l'IA ne voyait donc aucune date d'agenda).
       agenda: keepFields(body.agenda, [
@@ -427,7 +439,7 @@ export async function handler(req: Request): Promise<Response> {
     // Sélectionne les données selon le sujet demandé, sans mélanger inutilement les sections.
     const has = matcher(phrase.toLocaleLowerCase("fr"));
     const demandeGlobale = has(["ensemble", "bilan", "récapitulatif", "récap", "statistique", "statistiques", "activité", "global", "globalement"]);
-    const demandeReservation = has(["réservation", "réservations", "réserve", "réserver", "client", "voyageur", "voyageurs", "arrivée", "arrivées", "départ", "départs", "séjour", "séjours", "nuitée", "nuitées", "paiement", "payé", "acompte", "commission", "facture", "annul*", "plateforme"]);
+    const demandeReservation = has(["réservation", "réservations", "réserve", "réserver", "client", "voyageur", "voyageurs", "arrivée", "arrivées", "départ", "départs", "séjour", "séjours", "nuitée", "nuitées", "paiement", "payé", "acompte", "commission", "facture", "annul*", "plateforme", "revenu", "revenus", "chiffre d'affaires", "recette", "recettes", "encaissé", "encaissée", "gagné", "gagnés"]);
     const demandeAgenda = has(["agenda", "calendrier", "tâche", "tâches", "ménage", "nettoyage", "intervention", "rendez-vous", "événement", "événements", "maintenance", "travaux", "visite", "passage", "planning"]);
     const demandeLogement = has(["logement", "logements", "appartement", "appartements", "villa", "maison", "studio", "propriétaire", "propriétaires", "adresse", "capacité", "chambre", "chambres", "couchages", "commission"]);
     const demandePlanningMixte = has(["planning", "calendrier"]);
