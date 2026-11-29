@@ -5699,9 +5699,7 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
       return;
     }
 
-    showConfirm(
-      'Appliquer ces informations au formulaire ?\n\n' + changes.join('\n'),
-      ()=>{
+    const prepareBookingForm = ()=>{
         if(result.action === 'update' && !bookingIsOpen){
   openEditBooking(targetBooking.id);
 }else if(result.action === 'update' && editingBookingId !== targetBooking.id){
@@ -5790,8 +5788,27 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
         recalcPriceTotal();
         updateBalanceDisplay();
       }
-    );
+    };
 
+    if(result.action === 'update'){
+      // Ouvrir directement la fiche de la réservation ciblée, sans étape de confirmation intermédiaire.
+      // L'enregistrement reste manuel : seule l'action « Enregistrer » valide les changements.
+      if(bookingIsOpen && editingBookingId !== targetBooking.id) closeBookingModal();
+      openEditBooking(targetBooking.id);
+      prepareBookingForm();
+      const modal = document.getElementById('modalBackdrop');
+      const content = modal && modal.querySelector('.modal');
+      if(content) content.scrollTop = 0;
+      voiceNotify('La fiche de réservation de '+(targetBooking.client||'ce client')+' est ouverte avec les modifications préparées. Vérifie les informations puis appuie sur « Enregistrer » pour les valider.');
+    }else{
+      showConfirm(
+        'Préparer la nouvelle réservation ?\\n\\n' + changes.join('\\n'),
+        ()=>{
+          prepareBookingForm();
+          voiceNotify('Le formulaire de réservation est prêt. Vérifie les informations puis appuie sur « Enregistrer ».');
+        }
+      );
+    }
   }catch(error){
     if(readOnly){
       console.warn('Consultation IA indisponible, bascule vers le moteur local.', error);
