@@ -279,9 +279,9 @@ export function buildGroqContext(contexte: Json): string {
   return json;
 }
 
-async function callGroq(groqApiKey: string, contexte: Json, phrase: string): Promise<Json | null> {
+async function callGroq(groqApiKey: string, contexte: Json, phrase: string, readOnly = false): Promise<Json | null> {
   const userContent =
-    `Date du jour : ${String(contexte.dateDuJour || "non précisée")}.\n\nDonnées existantes :\n${buildGroqContext(contexte)}\n\nDemande dictée :\n${JSON.stringify(phrase)}`;
+    `${readOnly ? "MODE CONSULTATION STRICTEMENT EN LECTURE SEULE : réponds dans answer, action=unknown et objectType=unknown. N'effectue aucune création, modification ou suppression. Si les données ne suffisent pas, dis-le sans inventer.\\n\\n" : ""}Date du jour : ${String(contexte.dateDuJour || "non précisée")}.\n\nDonnées existantes :\n${buildGroqContext(contexte)}\n\nDemande dictée :\n${JSON.stringify(phrase)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
   const startedAt = Date.now();
@@ -395,6 +395,7 @@ export async function handler(req: Request): Promise<Response> {
       return json({ error: "Requête invalide." }, 400);
     }
     const phrase = String(body.phrase || "").trim();
+    const readOnly = body.readOnly === true;
     if (!phrase || phrase.length > 2000) {
       return json({ error: "La phrase est vide ou trop longue." }, 400);
     }
@@ -454,7 +455,7 @@ export async function handler(req: Request): Promise<Response> {
     };
 
     const userPrompt =
-      `Date du jour : ${contexte.dateDuJour || "non précisée"}.\n\nDonnées existantes :\n${JSON.stringify(contextePourDemande)}\n\nDemande dictée :\n${JSON.stringify(phrase)}`;
+      `${readOnly ? "MODE CONSULTATION STRICTEMENT EN LECTURE SEULE : réponds à la question en français dans answer, action=unknown et objectType=unknown. N'interprète jamais cette demande comme une création, modification ou suppression. Si les données fournies ne suffisent pas, indique-le clairement sans inventer.\\n\\n" : ""}Date du jour : ${contexte.dateDuJour || "non précisée"}.\n\nDonnées existantes :\n${JSON.stringify(contextePourDemande)}\n\nDemande dictée :\n${JSON.stringify(phrase)}`;
 
     let interpretedResult: Json | null = null;
     let providerUsed = "";
@@ -479,7 +480,7 @@ export async function handler(req: Request): Promise<Response> {
 
     // Secours indépendant de Google : Groq n'est appelé que si Gemini échoue.
     if (interpretedResult === null && groqKey) {
-      interpretedResult = await callGroq(groqKey, contextePourDemande, phrase);
+      interpretedResult = await callGroq(groqKey, contextePourDemande, phrase, readOnly);
       if (interpretedResult) providerUsed = "Groq";
     }
 
@@ -491,7 +492,12 @@ export async function handler(req: Request): Promise<Response> {
       }, 503);
     }
 
-    console.log(`Commande interprétée par ${providerUsed} en ${Date.now() - startedAt} ms`);
+    if (readOnly) {
+      // Défense en profondeur : une réponse IA mal classée ne devient jamais une écriture.
+      interpretedResult.action = "unknown";
+      interpretedResult.objectType = "unknown";
+    }
+    console.log(`Demande interprétée par ${providerUsed} en ${Date.now() - startedAt} ms (lecture seule: ${readOnly})`);
     return json({ result: interpretedResult });
   } catch (error) {
     console.error("Erreur voice-assistant :", error);
