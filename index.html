@@ -778,6 +778,31 @@ body.printing-doc #printPanel{
     </div>
   </header>
 
+  <div class="modal-backdrop" id="ownerSiteShareBackdrop" hidden>
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-head">
+        <h2>↗ Partager mon site</h2>
+        <button class="modal-close" id="closeOwnerSiteShareBtn" type="button" aria-label="Fermer">✕</button>
+      </div>
+      <div class="modal-content" style="padding:20px 24px 24px;">
+        <p style="margin:0 0 14px;color:var(--ink-soft);font-size:14px;">Votre site est prêt à être envoyé à vos voyageurs. Choisissez simplement comment le partager.</p>
+        <label for="ownerSiteShareUrl" style="display:block;font-weight:700;font-size:13px;margin-bottom:7px;">Lien public de votre site</label>
+        <div style="display:flex;gap:7px;align-items:stretch;">
+          <input id="ownerSiteShareUrl" type="text" readonly aria-label="Lien public de votre site" style="min-width:0;flex:1;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft,#f7f8f6);color:var(--ink);font-size:13px;">
+          <button class="btn primary" id="copyOwnerSiteLinkBtn" type="button" style="white-space:nowrap;">📋 Copier</button>
+        </div>
+        <div id="ownerSiteShareStatus" role="status" aria-live="polite" style="min-height:20px;margin-top:7px;font-size:12px;color:var(--accent-dark);"></div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px;">
+          <button class="btn" id="ownerSiteWhatsAppBtn" type="button">🟢 Envoyer par WhatsApp</button>
+          <button class="btn" id="ownerSiteEmailBtn" type="button">✉️ Envoyer par e-mail</button>
+          <button class="btn" id="ownerSiteNativeShareBtn" type="button">↗ Autres partages</button>
+          <button class="btn" id="ownerSitePreviewBtn" type="button">👁 Voir mon site</button>
+        </div>
+        <p style="margin:15px 0 0;font-size:12px;color:var(--ink-faint);">Astuce : vous pouvez aussi copier le lien et le coller dans Instagram, Facebook ou un SMS.</p>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="siteBookingRequestsBackdrop" hidden>
     <div class="modal" style="max-width:720px;">
       <div class="modal-head"><h2>🔔 Demandes de réservation du site</h2><button class="modal-close" id="closeSiteBookingRequestsBtn" type="button" aria-label="Fermer">✕</button></div>
@@ -2916,26 +2941,58 @@ async function decideSiteBookingRequest(request,decision,button,otherButton){
   await refreshSiteBookingRequests();
  }catch(error){if(messageWindow)messageWindow.close();alert('Impossible de traiter cette demande : '+error.message);button.disabled=false;if(otherButton)otherButton.disabled=false;}
 }
-async function shareOwnerPublicSite(){
+function shareOwnerPublicSite(){
   if(!ownerSiteSlug||!ownerSiteEnabled){
     alert('Votre site doit d’abord être publié par l’administrateur avant de pouvoir être partagé avec des clients.');
     return;
   }
   const url=ownerPublicSiteUrl();
-  const payload={title:'Découvrez nos locations en Guadeloupe',text:'Découvrez notre site de locations de vacances en Guadeloupe et nos hébergements disponibles.',url};
+  const field=document.getElementById('ownerSiteShareUrl');
+  const status=document.getElementById('ownerSiteShareStatus');
+  if(field)field.value=url;
+  if(status)status.textContent='';
+  const backdrop=document.getElementById('ownerSiteShareBackdrop');
+  if(backdrop)backdrop.hidden=false;
+}
+function closeOwnerSiteShare(){
+  const backdrop=document.getElementById('ownerSiteShareBackdrop');
+  if(backdrop)backdrop.hidden=true;
+}
+async function copyOwnerSiteLink(){
+  const url=ownerPublicSiteUrl();
+  const status=document.getElementById('ownerSiteShareStatus');
   try{
-    if(navigator.share){await navigator.share(payload);return;}
-    if(navigator.clipboard&&navigator.clipboard.writeText){
-      await navigator.clipboard.writeText(url);
-      alert('Lien du site copié. Vous pouvez maintenant le coller dans un message à vos clients.');
-      return;
+    if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
+    else{
+      const field=document.getElementById('ownerSiteShareUrl');
+      if(!field)throw new Error('Champ du lien introuvable');
+      field.focus();field.select();
+      if(!document.execCommand('copy'))throw new Error('Copie non disponible');
     }
-    window.prompt('Copiez le lien de votre site pour l’envoyer à vos clients :',url);
+    if(status)status.textContent='✓ Lien copié ! Vous pouvez le coller dans votre message.';
   }catch(e){
-    if(e&&e.name==='AbortError')return;
-    try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(url);alert('Lien du site copié.');return;}}catch(x){}
-    window.prompt('Copiez le lien de votre site :',url);
+    const field=document.getElementById('ownerSiteShareUrl');
+    if(field){field.focus();field.select();}
+    if(status)status.textContent='Sélectionnez le lien ci-dessus puis copiez-le.';
   }
+}
+function shareOwnerSiteWhatsApp(){
+  const url=ownerPublicSiteUrl();
+  const message='Découvrez notre site de locations de vacances en Guadeloupe et nos hébergements : '+url;
+  window.open('https://wa.me/?text='+encodeURIComponent(message),'_blank','noopener');
+}
+function shareOwnerSiteEmail(){
+  const url=ownerPublicSiteUrl();
+  const subject='Découvrez nos locations de vacances en Guadeloupe';
+  const body='Bonjour,\n\nDécouvrez notre site de locations de vacances en Guadeloupe et nos hébergements :\n'+url+'\n\nÀ bientôt !';
+  window.location.href='mailto:?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+}
+async function shareOwnerSiteNative(){
+  const url=ownerPublicSiteUrl();
+  const payload={title:'Découvrez nos locations en Guadeloupe',text:'Découvrez notre site de locations de vacances en Guadeloupe et nos hébergements disponibles.',url};
+  if(navigator.share){
+    try{await navigator.share(payload);}catch(e){if(!e||e.name!=='AbortError'){const status=document.getElementById('ownerSiteShareStatus');if(status)status.textContent='Le partage n’a pas pu être ouvert. Vous pouvez copier le lien.';}}
+  }else await copyOwnerSiteLink();
 }
 
 let LS_PREFIX = activeUserId ? ('conciergerie_user_'+activeUserId+'_') : 'conciergerie_locked_';
@@ -9205,6 +9262,13 @@ function bindEvents(){
   document.getElementById('ownerSiteRequestBtn').addEventListener('click',requestOwnerSiteCreation);
   document.getElementById('ownerSiteAccessBtn').addEventListener('click',openOwnerSiteSpace);
   document.getElementById('ownerSiteShareBtn').addEventListener('click',shareOwnerPublicSite);
+  document.getElementById('closeOwnerSiteShareBtn').addEventListener('click',closeOwnerSiteShare);
+  document.getElementById('ownerSiteShareBackdrop').addEventListener('click',e=>{if(e.target.id==='ownerSiteShareBackdrop')closeOwnerSiteShare();});
+  document.getElementById('copyOwnerSiteLinkBtn').addEventListener('click',copyOwnerSiteLink);
+  document.getElementById('ownerSiteWhatsAppBtn').addEventListener('click',shareOwnerSiteWhatsApp);
+  document.getElementById('ownerSiteEmailBtn').addEventListener('click',shareOwnerSiteEmail);
+  document.getElementById('ownerSiteNativeShareBtn').addEventListener('click',shareOwnerSiteNative);
+  document.getElementById('ownerSitePreviewBtn').addEventListener('click',()=>window.open(ownerPublicSiteUrl(),'_blank','noopener'));
   document.getElementById('siteBookingNotificationsBtn').addEventListener('click',openSiteBookingRequests);
   document.getElementById('closeSiteBookingRequestsBtn').addEventListener('click',()=>{document.getElementById('siteBookingRequestsBackdrop').hidden=true;});
   document.getElementById('siteBookingRequestsBackdrop').addEventListener('click',e=>{if(e.target.id==='siteBookingRequestsBackdrop')e.currentTarget.hidden=true;});
