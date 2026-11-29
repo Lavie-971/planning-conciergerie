@@ -3941,6 +3941,8 @@ const VX_RE = {
   aptField: /\b(?:proprietaire|bailleur|mandant|commission|pourcentage|capacite|couchages|chambres?|adresse|commune|ville|quartier|secteur|type de logement|duree du menage|temps de menage|accueill\w*|accueille)\b/,
   statsKw: /\b(?:repartition|par plateforme|par origine|par source|par canal|plateformes?|d ou viennent|provenance|canaux)\b/,
   bestKw: /\b(?:meilleur mois|mois (?:le )?plus (?:charge|rentable|occupe|rempli)|plus gros mois|meilleur\w* (?:logement|appartement|bien|villa)|(?:logement|appartement|bien|villa)\b.*\b(?:rapporte(?: le)? plus|plus rentable|mieux occupe|plus occupe|plus rempli|plus demande|meilleur))\b/,
+  missing: /\b(?:informations? manquantes?|donnees? manquantes?|incomplet\w*|a completer|non renseigne\w*|pas renseigne\w*|sans telephone|sans numero|sans montant|sans tarif|sans prix|sans heure|sans vol|sans logement|sans acompte|sans adresse)\b/,
+  conflicts: /\b(?:conflits?|chevauchements?|double reservations?|doublons? de reservations?|reservations? en meme temps|dates? qui se chevauchent)\b/,
   brief: /\b(?:resume|bilan|point sur|quoi de neuf|du nouveau|que se passe|quoi se passe|situation|vue d ensemble|synthese|recap\w*|programme du jour|journee)\b/,
   booking: /\b(?:reservations?|sejours?|bookings?|dossiers?|locations?|clients?|voyageurs?|locataires?|vacanciers?)\b/,
   apt: /\b(?:logements?|appartements?|villas?|studios?|maisons?|biens?|proprietes?|hebergements?|residences?|bungalows?|gites?)\b/,
@@ -4100,6 +4102,7 @@ VXH.help = () => vxR('Je peux consulter ton planning et préparer des actions da
     { t:'Agenda et interventions', s:'Créer, consulter, ouvrir, modifier ou supprimer un événement : ménage, linge, maintenance, visite, remise de clés, tâche ou rappel' },
     { t:'Prestations et services', s:'Retrouver les prestations ajoutées aux séjours et les services enregistrés par logement' },
     { t:'Statistiques', s:'Taux d’occupation, nuitées, durée moyenne, voyageurs, classement des logements, meilleurs mois et répartition des plateformes' },
+    { t:'Contrôle du planning', s:'Détecter les chevauchements de réservations et les fiches incomplètes : coordonnées manquantes, montants, acomptes, horaires ou vols' },
     { t:'Demandes naturelles', s:'Tu peux parler normalement, corriger une information, préciser « et demain ? », « pour ce logement ? » ou « plus de détails »' },
     { t:'Accès direct', s:'« Ouvre la fiche de Dupont », « nouvelle réservation », « ouvre l’Agenda » ou « ouvre les logements »' },
   ],
@@ -4457,6 +4460,86 @@ VXH.stats = F => {
   return vxR(vxPlural(act.length, noun) + ' ' + label + who + ' (' + vxPlural(nights, 'nuit') + ').', { intent:'stats', items: act.length ? items : [], speech: vxPlural(act.length, noun) + ' ' + label + who + ', soit ' + vxPlural(nights, 'nuit') + ' et ' + vxPlural(guests, 'voyageur') + '.' });
 };
 
+/* --- Contrôles qualité : informations manquantes et conflits de dates --- */
+VXH.missing = F => {
+  const p = F.period('auto'), today = todayISO();
+  let list = bookings.filter(b => b && b.status !== 'annulation' && b.status !== 'nemeconcerne');
+  if(p) list = list.filter(b => vxOverlap(b, p.start, p.end));
+  else list = list.filter(b => b.checkout && b.checkout >= today);
+  if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
+  if(F.source) list = list.filter(b => b.source === F.source);
+
+  const t = F.t;
+  const checks = [];
+  if(/\b(?:telephone|numero|portable|mobile|contact)\b/.test(t)) checks.push(['Téléphone', b => !String(b.phone||'').trim()]);
+  if(/\b(?:montant|prix|tarif|total|facture)\b/.test(t)) checks.push(['Montant', b => b.total == null || b.total === '' || !Number.isFinite(Number(b.total))]);
+  if(/\b(?:acompte|arrhes|avance)\b/.test(t)) checks.push(['Acompte', b => b.status === 'option' || !(Number(b.depositAmount) > 0)]);
+  if(/\b(?:heure|horaire|check ?in|arrivee)\b/.test(t)) checks.push(['Heure d’arrivée', b => !b.checkinTime]);
+  if(/\b(?:heure|horaire|check ?out|depart)\b/.test(t)) checks.push(['Heure de départ', b => !b.checkoutTime]);
+  if(/\b(?:vol|avion|aeroport)\b/.test(t)) checks.push(['Informations de vol', b => !b.flightNumber && !b.flightTime]);
+  if(/\b(?:adresse)\b/.test(t)) checks.push(['Adresse de facturation', b => !b.tenantAddress]);
+  if(!checks.length){
+    checks.push(
+      ['Nom du client', b => !String(b.client||'').trim()],
+      ['Logement', b => !b.apartmentId || !apartments.some(a => String(a.id) === String(b.apartmentId))],
+      ['Date d’arrivée', b => !b.checkin],
+      ['Date de départ', b => !b.checkout]
+    );
+  }
+  const rows = list.map(b => ({b, missing:checks.filter(([,test])=>test(b)).map(([label])=>label)})).filter(x=>x.missing.length);
+  rows.sort((a,b)=>(a.b.checkin||'').localeCompare(b.b.checkin||''));
+  const scope = p ? ' ' + p.label : ' à venir';
+  if(!rows.length) return vxR('Aucune réservation avec les informations demandées manquantes' + scope + '. 👍', {intent:'missing',chips:['Qui n’a pas de téléphone ?','Quelles réservations sont en option ?','Résumé de la journée']});
+  const {items,more}=vxItems(rows, x=>{
+    const it=vxBookingItem(x.b);
+    it.s=(it.s ? it.s+' • ' : '')+'À compléter : '+x.missing.join(', ');
+    return it;
+  },F);
+  return vxR(vxPlural(rows.length,'réservation')+' à compléter'+scope+' :', {
+    intent:'missing',items,more,
+    speech:vxSay(rows,x=>(x.b.client||'client sans nom')+' à '+vxAptName(x.b.apartmentId)+' : '+x.missing.join(', '),4)+'.',
+    chips:['Plus de détails','Qui n’a pas encore payé ?','Vérifie les conflits de dates']
+  });
+};
+
+VXH.conflicts = F => {
+  const p=F.period('auto');
+  let list=bookings.filter(b=>b && vxBlocking(b) && b.checkin && b.checkout);
+  if(p) list=list.filter(b=>vxOverlap(b,p.start,p.end));
+  if(F.apts.length) list=list.filter(b=>F.apts.some(a=>String(a.id)===String(b.apartmentId)));
+  const conflicts=[];
+  const byApt=new Map();
+  list.forEach(b=>{
+    const key=String(b.apartmentId||'');
+    if(!byApt.has(key)) byApt.set(key,[]);
+    byApt.get(key).push(b);
+  });
+  byApt.forEach((items,aptId)=>{
+    items.sort((a,b)=>a.checkin.localeCompare(b.checkin));
+    for(let i=0;i<items.length;i++){
+      for(let j=i+1;j<items.length;j++){
+        const a=items[i],b=items[j];
+        if(b.checkin>=a.checkout) break;
+        const start=a.checkin>b.checkin?a.checkin:b.checkin;
+        const end=a.checkout<b.checkout?a.checkout:b.checkout;
+        if(start<end) conflicts.push({aptId,a,b,start,end,nights:nightsBetween(start,end)});
+      }
+    }
+  });
+  conflicts.sort((a,b)=>a.start.localeCompare(b.start));
+  if(!conflicts.length) return vxR('Aucun chevauchement de réservations détecté'+(p?' '+p.label:' dans le planning')+'. 👍',{intent:'conflicts',chips:['Vérifie les informations manquantes','Quelles sont les arrivées demain ?']});
+  const {items,more}=vxItems(conflicts,x=>({
+    t:vxAptName(x.aptId),
+    s:(x.a.client||'Client 1')+' ('+vxDateLong(x.a.checkin)+' – '+vxDateLong(x.a.checkout)+') / '+(x.b.client||'Client 2')+' ('+vxDateLong(x.b.checkin)+' – '+vxDateLong(x.b.checkout)+')',
+    b:vxPlural(x.nights,'nuit')
+  }),F);
+  return vxR(vxPlural(conflicts.length,'chevauchement')+' détecté'+(conflicts.length>1?'s':'')+(p?' '+p.label:'')+' :',{
+    intent:'conflicts',items,more,
+    speech:vxSay(conflicts,x=>vxAptName(x.aptId)+' : '+(x.a.client||'premier séjour')+' et '+(x.b.client||'second séjour')+' se chevauchent du '+vxDateLong(x.start)+' au '+vxDateLong(x.end),3)+'.',
+    chips:['Plus de détails','Vérifie les informations manquantes']
+  });
+};
+
 /* --- Liste de réservations --- */
 VXH.list = F => {
   const today = todayISO(), p = F.period('auto');
@@ -4651,9 +4734,11 @@ function vxRoute(F){
   if(R.pronoun.test(tp) && (vxCtx.bookingId || voiceLastBookingId) && VX_FIELDS.some(([, re]) => re.test(t)) && !R.apt.test(t) && !(R.arr.test(t) && !/\b(?:il|elle)\b/.test(tp) && !/\b(?:son|sa|ses)\b/.test(tp))) return { h:'client', pronoun:true };
 
   // Relance : « et demain ? », « et pour la villa X ? », « en janvier ? »
-  const followable = ['arr','dep','moves','free','occ','money','opts','unpaid','clean','agenda','brief','stats','list','who','services'].includes(vxCtx.intent);
+  const followable = ['arr','dep','moves','free','occ','money','opts','unpaid','clean','agenda','brief','stats','list','who','services','missing','conflicts'].includes(vxCtx.intent);
   if(followable && !topic && ((R.follow.test(t) && (F.period() || F.apts.length || words <= 3)) || (words <= 4 && (F.period() || F.apts.length)))) return { follow:true };
 
+  if(R.conflicts.test(t)) return { h:'conflicts' };
+  if(R.missing.test(t)) return { h:'missing' };
   if(R.bestKw.test(t)) return { h:'stats' };
   if(R.brief.test(t) && !R.agenda.test(t.replace(/programme du jour/, ''))) return { h:'brief' };
   // Question sur un champ d'un logement (propriétaire, capacité, adresse…)
@@ -4757,6 +4842,8 @@ const VOICE_SUGGESTIONS = [
   'Quel est le taux d’occupation ce mois-ci ?',
   'Qui n’a pas encore payé ?',
   'Quelles réservations sont en option ?',
+  'Quelles réservations ont des informations manquantes ?',
+  'Y a-t-il des conflits de dates ?',
   'Quels ménages sont à faire ?',
   'Quels événements sont prévus cette semaine ?',
   'Quelles prestations ai-je facturées ?',
