@@ -4886,7 +4886,6 @@ function openVoiceChat(){
       '<div class="vx-head">' +
         '<div class="vx-avatar" aria-hidden="true">🎙️</div>' +
         '<div class="vx-title"><strong>Assistant vocal</strong><div class="vx-status"><span class="vx-dot"></span><span id="voiceChatStatus">Parle ou écris ta question</span></div></div>' +
-        '<button type="button" class="vx-iconbtn" id="voiceChatClear" aria-label="Effacer la conversation" title="Effacer la conversation">🗑</button>' +
         '<button type="button" class="vx-iconbtn" id="voiceChatMute" aria-label="Couper la voix" aria-pressed="false">🔊</button>' +
         '<button type="button" class="vx-iconbtn" id="voiceChatClose" aria-label="Fermer" title="Fermer">✕</button>' +
       '</div>' +
@@ -4903,12 +4902,6 @@ function openVoiceChat(){
     refreshVoiceMuteButton();
 
     document.getElementById('voiceChatClose').addEventListener('click', closeVoiceChat);
-    document.getElementById('voiceChatClear').addEventListener('click', () => {
-      const list = document.getElementById('voiceChatMessages');
-      if(list) list.textContent = '';
-      vxCtx.intent = null; vxCtx.F = null; vxCtx.result = null; vxCtx.bookingId = null; voiceLastBookingId = null;
-      voiceWelcome(); voiceSetChips();
-    });
     document.getElementById('voiceChatMute').addEventListener('click', () => {
       voiceSetMuted(!voiceIsMuted());
       if(voiceIsMuted()) voiceStopSpeaking();
