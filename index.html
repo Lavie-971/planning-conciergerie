@@ -4653,6 +4653,7 @@ VXH.client = (F, rec, viaPronoun) => {
 
 /* --- Logements --- */
 VXH.apts = F => {
+  if(F.apts && F.apts.length) vxCtx.aptIds = F.apts.map(a => String(a.id));
   if(!apartments.length) return vxR('Aucun logement enregistré.', { intent:'apts' });
   const t = F.t;
   if(F.apts.length){
@@ -4728,6 +4729,17 @@ function vxRoute(F){
 
   // « plus de détails » → relance de la dernière réponse
   if(R.more.test(t) && words <= 3 && vxCtx.intent) return { follow:true, verbose:true };
+
+  // Les questions suivantes sur « son adresse », « sa capacité », etc. gardent le logement évoqué.
+  if(!F.apts.length && vxCtx.aptIds && vxCtx.aptIds.length){
+    const aptFollow = /\\b(?:son|sa|ses|ce logement|cet appartement|cette villa|ce bien|le logement|l appartement|la villa|cette fiche)\\b/.test(t) || R.aptField.test(t);
+    if(aptFollow) F.apts = apartments.filter(a => vxCtx.aptIds.includes(String(a.id)));
+  }
+  // Une relance sur « cette réservation » ou « son téléphone » garde le dernier séjour identifié.
+  const bookingFollow = (vxCtx.bookingId || voiceLastBookingId) &&
+    (/\\b(?:son|sa|ses|ce client|cette reservation|la reservation|ce sejour|ce dossier|cette fiche)\\b/.test(t) ||
+     (R.pronoun.test(t) && (VX_FIELDS.some(([, re]) => re.test(t)) || R.booking.test(t))));
+  if(bookingFollow && !F.getClients().length && !F.apts.length) return { h:'client', pronoun:true };
 
   // Client (nom reconnu) — priorité aux fiches
   const clients = F.getClients();
@@ -5505,6 +5517,18 @@ function voiceContextAgenda(phrase){
 
 async function interpretVoiceCommandWithAI(phrase, readOnly=false){
   try{
+    let contextualPhrase = phrase;
+    const explicitClients = vxFindClients(phrase);
+    const explicitApts = vxFindApts(phrase);
+    if(!explicitClients.length && !explicitApts.length){
+      const currentBooking = bookings.find(b => String(b.id) === String(vxCtx.bookingId || voiceLastBookingId));
+      if(currentBooking){
+        contextualPhrase += '\n[Contexte : la réservation concernée est celle de ' + (currentBooking.client || 'client sans nom') + ', au logement ' + vxAptName(currentBooking.apartmentId) + ', du ' + currentBooking.checkin + ' au ' + currentBooking.checkout + '. La demande actuelle concerne cette réservation.]';
+      }else if(vxCtx.aptIds && vxCtx.aptIds.length){
+        const currentApts = apartments.filter(a => vxCtx.aptIds.includes(String(a.id)));
+        if(currentApts.length) contextualPhrase += '\n[Contexte : le logement concerné est ' + currentApts.map(a => a.name).join(', ') + '. La demande actuelle concerne ce logement.]';
+      }
+    }
     const token = await sbToken();
     const now = new Date();
     const today = [
@@ -5527,7 +5551,7 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
         },
         signal: AbortSignal.timeout(22000),
         body: JSON.stringify({
-          phrase,
+          phrase: contextualPhrase,
           today,
           readOnly,
           apartments: apartments.map(a=>({
