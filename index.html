@@ -5255,6 +5255,13 @@ async function submitVoicePhrase(phrase){
   voiceSetState('busy', 'Je cherche…');
   try{
     if(voiceHandleQuickOpen(phrase)) return;
+    // Une demande explicite de création contourne le moteur local de consultation.
+    if(vxIsExplicitNewBookingPhrase(phrase)){
+      voiceTyping(true);
+      voiceSetState('busy', 'Je prépare une nouvelle réservation…');
+      await interpretVoiceCommandWithAI(phrase, false);
+      return;
+    }
     const features = vxFeatures(phrase);
     const route = vxRoute(features);
     // Le moteur local répond d'abord aux questions métier qu'il sait traiter :
@@ -5515,9 +5522,16 @@ function voiceContextAgenda(phrase){
   return (period ? relevant.concat(recent) : recent).slice(0,60);
 }
 
+function vxIsExplicitNewBookingPhrase(phrase){
+  const t = vxPrep(phrase);
+  return /\b(?:nouvelle reservation|nouveau sejour|ajout\w*|rajout\w*|cre\w*|enregistr\w*|reserv\w*|mets?|mettre|inscri\w*|planifi\w*)\b/.test(t) &&
+    /\b(?:reservation|sejour|client)\b/.test(t) &&
+    !/\b(?:modifie\w*|change\w*|corrige\w*|prolonge\w*|decale\w*|annule\w*|supprime\w*)\b/.test(t);
+}
+
 async function interpretVoiceCommandWithAI(phrase, readOnly=false){
   try{
-    const explicitNewBooking = !readOnly && /\b(?:nouvelle reservation|nouveau sejour|ajoute(?:r)?|rajoute(?:r)?|cree(?:r)?|enregistre(?:r)?|reserve(?:r)?|mets?|inscris?|planifie(?:r)?)\b/.test(vxPrep(phrase)) && /\b(?:reservation|sejour|client)\b/.test(vxPrep(phrase)) && !/\b(?:modifie|modifier|change|changer|corrige|corriger|prolonge|prolonger|decale|decaler|annule|annuler|supprime|supprimer)\b/.test(vxPrep(phrase));
+    const explicitNewBooking = !readOnly && vxIsExplicitNewBookingPhrase(phrase);
     let contextualPhrase = phrase;
     if(explicitNewBooking) contextualPhrase += '\n[INSTRUCTION PRIORITAIRE : l’utilisateur demande explicitement de CRÉER UNE NOUVELLE réservation. Action obligatoire = create. Ne jamais choisir update ni cibler une réservation existante, même si les dates ou le logement chevauchent une réservation déjà présente. Le chevauchement doit être signalé comme une alerte séparée.]';
     const explicitClients = vxFindClients(phrase);
@@ -5612,9 +5626,12 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
     const result = data.result || {};
     // Une demande explicite de nouvelle réservation ne doit jamais être transformée
     // en modification d’un séjour existant, même si ses dates se chevauchent.
-    if(explicitNewBooking && result.objectType === 'reservation' && result.action === 'update'){
+    if(explicitNewBooking){
+      // Une intention explicite de création prime sur toute cible suggérée par l’IA.
+      result.objectType = 'reservation';
       result.action = 'create';
       result.target = null;
+      result.bookingId = null;
     }
 
     const aiAnswer = String(result.answer || '').trim();
@@ -8963,8 +8980,8 @@ function updateBalanceDisplay(){
 function findOverlaps(apartmentId, checkin, checkout, excludeId){
   const blocking = ['indisponible','option','arrhes','paye'];
   return bookings.filter(b=>
-    b.id!==excludeId &&
-    b.apartmentId===apartmentId &&
+    (excludeId == null || String(b.id)!==String(excludeId)) &&
+    String(b.apartmentId)===String(apartmentId) &&
     blocking.includes(b.status) &&
     b.checkin < checkout && checkin < b.checkout
   );
@@ -8977,7 +8994,7 @@ function saveBooking(){
     const ci = frToISO(document.getElementById('bkCheckin').value);
     const co = frToISO(document.getElementById('bkCheckout').value);
     if(apartmentId && ci && co && co > ci && BLOCKING_STATUSES.includes(selectedStatus)){
-      const clash = bookings.filter(b=> b.id!==editingBookingId && b.apartmentId===apartmentId
+      const clash = bookings.filter(b=> String(b.id)!==String(editingBookingId) && String(b.apartmentId)===String(apartmentId)
         && BLOCKING_STATUSES.includes(b.status) && b.checkin < co && b.checkout > ci);
       if(clash.length){
         const lines = clash.map(b=>'• '+(b.client||'(sans nom)')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\n');
