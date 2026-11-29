@@ -5566,7 +5566,7 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
           })),
           statuses: STATUSES.map(s=>({key:s.key,label:s.label})),
           sources: SOURCES.map(s=>({key:s.key,label:s.label})),
-          bookings: voiceContextBookings(phrase).map(b=>({
+          bookings: voiceContextBookings(contextualPhrase).map(b=>({
             id:b.id,
             apartmentId:b.apartmentId,
             client:b.client,
@@ -5590,7 +5590,7 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
             notes:b.notes,
             services:Array.isArray(b.services)?b.services.map(s=>({label:s.label,price:s.price})):[],
           })),
-          agenda: voiceContextAgenda(phrase).map(e=>({
+          agenda: voiceContextAgenda(contextualPhrase).map(e=>({
             id:e.id,
             title:e.title,
             description:e.description,
