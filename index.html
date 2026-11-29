@@ -4087,20 +4087,24 @@ VXH.dateq = () => {
   const today = todayISO(), now = new Date();
   return vxR('Nous sommes ' + VX_DAYS_FR[vxDow(today)] + ' ' + vxDateLong(today) + ', il est ' + now.getHours() + ' h ' + String(now.getMinutes()).padStart(2,'0') + '.', { intent:'dateq' });
 };
-VXH.help = () => vxR('Voici ce que je comprends :', {
+VXH.help = () => vxR('Je peux consulter ton planning et préparer des actions dans l’application :', {
   intent:'help',
   items: [
-    { t:'Qui est là', s:'« Qui loge en ce moment ? », « Qui sera là samedi ? »' },
-    { t:'Arrivées et départs', s:'« Qui arrive demain ? », « Départs de la semaine », « Les vols à l’arrivée »' },
-    { t:'Disponibilités', s:'« Villa X est libre du 10 au 15 décembre ? », « Quand est-ce libre ? »' },
-    { t:'Revenus et occupation', s:'« Combien ai-je gagné en octobre ? », « Taux d’occupation de l’année »' },
-    { t:'Paiements', s:'« Qui n’a pas encore payé ? », « Réservations en option »' },
-    { t:'Clients', s:'« Téléphone de Dupont », « Où loge Martin ? », puis « Et son solde ? »' },
-    { t:'Agenda et ménages', s:'« Ménages de la semaine », « Mon agenda demain », « Quand passe le plombier ? »' },
-    { t:'Statistiques', s:'« Combien de réservations Airbnb cette année ? », « Séjour le plus long »' },
-    { t:'Ordres', s:'« Ajoute une réservation… », « Annule la réservation de Dupont »' },
+    { t:'Réservations', s:'Créer, retrouver, ouvrir, modifier, annuler ou supprimer après confirmation' },
+    { t:'Fiches clients', s:'Téléphone, dates, logement, voyageurs, montant, acompte, solde, statut, vol, prestations et remarques' },
+    { t:'Calendrier et disponibilités', s:'Qui est présent, dates libres, périodes occupées, prochaines disponibilités et conflits' },
+    { t:'Arrivées et départs', s:'Aujourd’hui, demain, semaine, horaires, vols, voyageurs et équipements bébé' },
+    { t:'Revenus et commissions', s:'Chiffre d’affaires, commissions, montants en attente, comparaisons par mois, année, logement ou plateforme' },
+    { t:'Paiements', s:'Réservations en option, arrhes, soldes à encaisser, impayés et factures enregistrées' },
+    { t:'Logements', s:'Consulter les fiches, propriétaires, communes, capacité, chambres, commissions et durée de ménage ; ajouter, modifier ou supprimer' },
+    { t:'Agenda et interventions', s:'Créer, consulter, ouvrir, modifier ou supprimer un événement : ménage, linge, maintenance, visite, remise de clés, tâche ou rappel' },
+    { t:'Prestations et services', s:'Retrouver les prestations ajoutées aux séjours et les services enregistrés par logement' },
+    { t:'Statistiques', s:'Taux d’occupation, nuitées, durée moyenne, voyageurs, classement des logements, meilleurs mois et répartition des plateformes' },
+    { t:'Demandes naturelles', s:'Tu peux parler normalement, corriger une information, préciser « et demain ? », « pour ce logement ? » ou « plus de détails »' },
+    { t:'Accès direct', s:'« Ouvre la fiche de Dupont », « nouvelle réservation », « ouvre l’Agenda » ou « ouvre les logements »' },
   ],
-  speech:'Je peux te dire qui est là, les arrivées et les départs, les disponibilités, les revenus, les paiements en attente, les infos d’un client, l’Agenda et les ménages. Dis par exemple : qui arrive demain ?'
+  chips:['Résumé de la journée','Qui n’a pas encore payé ?','Quand est-ce libre ?','Nouvelle réservation','Que sais-tu faire ?'],
+  speech:'Je peux gérer les réservations, les clients, les logements, le calendrier, les disponibilités, les arrivées, les départs, les revenus, les commissions, les paiements, l’Agenda, les ménages, les prestations et les statistiques. Je peux aussi ouvrir directement une fiche ou préparer un formulaire. Les changements doivent être vérifiés et enregistrés par toi.'
 });
 VXH.repeat = () => vxCtx.result ? vxCtx.result : vxR('Je n’ai encore rien dit. Pose-moi une question !', { intent:'repeat' });
 
@@ -4746,12 +4750,18 @@ const VOICE_SUGGESTIONS = [
   'Quelles sont les arrivées demain ?',
   'Quels sont les prochains départs ?',
   'Quels logements sont libres ce mois-ci ?',
+  'Quand sera libre la Villa X ?',
   'Combien ai-je gagné ce mois-ci ?',
+  'Détaille mes commissions cette année',
+  'Quel logement rapporte le plus ?',
   'Quel est le taux d’occupation ce mois-ci ?',
   'Qui n’a pas encore payé ?',
   'Quelles réservations sont en option ?',
   'Quels ménages sont à faire ?',
-  'Mon agenda cette semaine',
+  'Quels événements sont prévus cette semaine ?',
+  'Quelles prestations ai-je facturées ?',
+  'Combien de réservations viennent de Booking ?',
+  'Ouvre la fiche de réservation de Dupont',
   'Que sais-tu faire ?',
 ];
 
@@ -5045,31 +5055,111 @@ function closeVoiceChat(){
 /* ---------- Soumission d'une phrase ---------- */
 function answerVoiceQuestion(phrase){ return vxAnswer(phrase, true); }
 
+/* ---------- Ouvertures directes depuis la voix ---------- */
+function voiceHandleQuickOpen(phrase){
+  const t = vxPrep(phrase);
+  const openIntent = /\\b(?:ouvre|ouvrir|affiche|montre|accede|va sur|aller sur)\\b/.test(t);
+  const simple = t.replace(/[.!?]+$/g,'').trim();
+
+  if(/^(?:nouvelle reservation|nouveau sejour|ouvre une nouvelle reservation|ajoute une reservation vide)$/.test(simple)){
+    openNewBookingBlank();
+    closeVoiceChat();
+    return true;
+  }
+  if(/^(?:nouvel evenement|nouveau rendez vous|nouvelle tache|ouvre agenda|ouvre mon agenda|ouvre l agenda|ajoute un evenement|cree un evenement)$/.test(simple)){
+    document.getElementById('agendaBtn').click();
+    closeVoiceChat();
+    return true;
+  }
+  if(/^(?:nouveau logement|ajoute un logement|ouvre les logements|ouvre la liste des logements)$/.test(simple)){
+    openApartmentsModal();
+    closeVoiceChat();
+    return true;
+  }
+  if(/^(?:ouvre le calendrier|affiche le calendrier|va au calendrier|retour au planning)$/.test(simple)){
+    document.getElementById('todayBtn').click();
+    closeVoiceChat();
+    return true;
+  }
+  if(!openIntent) return false;
+
+  if(/\\b(?:reservation|reservations|client|dossier|fiche)\\b/.test(t)){
+    const candidates = vxFindClients(t);
+    if(candidates.length && (candidates[0].strong || candidates[0].exactHit)){
+      const score = x => (x.strong ? 10 : 0) + x.hits + (x.longHit ? 1 : 0);
+      if(candidates[1] && score(candidates[0]) === score(candidates[1])){
+        voiceNotify('J’ai trouvé plusieurs clients possibles. Précise le nom complet pour ouvrir la bonne fiche.');
+        return true;
+      }
+      const list = candidates[0].bookings.slice().sort((a,b)=>{
+        const today=todayISO(), fa=a.checkout>=today?0:1, fb=b.checkout>=today?0:1;
+        return fa-fb || (fa===0 ? a.checkin.localeCompare(b.checkin) : b.checkin.localeCompare(a.checkin));
+      });
+      if(list[0]){
+        openEditBooking(list[0].id);
+        closeVoiceChat();
+        return true;
+      }
+    }
+  }
+
+  if(/\\b(?:logement|appartement|villa|maison|studio|fiche)\\b/.test(t)){
+    const found = vxFindApts(t);
+    if(found.length===1){
+      openApartmentsModal();
+      const item=document.querySelector('#apartmentsList [data-apt-id="'+CSS.escape(String(found[0].id))+'"]');
+      if(item){
+        startEditApartment(item,found[0].id);
+        closeVoiceChat();
+        return true;
+      }
+      voiceNotify('Je n’arrive pas à ouvrir cette fiche logement. Réessaie depuis le menu Logements.');
+      return true;
+    }
+    if(found.length>1){
+      voiceNotify('Plusieurs logements correspondent. Donne-moi le nom exact du logement à ouvrir.');
+      return true;
+    }
+  }
+
+  if(/\\b(?:evenement|tache|menage|intervention)\\b/.test(t)){
+    const words=t.split(' ').filter(w=>w.length>=4&&!VX_STOP.has(w));
+    const matches=(agendaEvents||[]).map(ev=>{
+      const hay=vxNorm((ev.title||'')+' '+(ev.description||''));
+      return {ev,score:words.filter(w=>hay.includes(w)).length};
+    }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+    if(matches.length && (!matches[1] || matches[0].score>matches[1].score)){
+      editAgendaEvent(matches[0].ev.id);
+      closeVoiceChat();
+      return true;
+    }
+    if(matches.length>1 && matches[0].score===matches[1].score){
+      voiceNotify('Plusieurs événements correspondent. Précise leur titre ou leur date.');
+      return true;
+    }
+  }
+  return false;
+}
+
 async function submitVoicePhrase(phrase){
   phrase = String(phrase || '').trim();
   if(!phrase || voiceBusy) return;
   voiceBusy = true;
   voiceChatAddMessage('user', phrase);
   voiceSetState('busy', 'Je cherche…');
+  if(voiceHandleQuickOpen(phrase)) return;
   try{
     const features = vxFeatures(phrase);
     const route = vxRoute(features);
-    const localMeta = route && !route.cmd && (
-      ['greet','whoami','dateq','help','repeat','thanks','bye'].includes(route.h) || route.follow
-    );
-    // Les échanges simples restent instantanés. Les questions métier passent
-    // d'abord par l'IA avec le contexte du planning, sans droit d'écriture.
-    if(localMeta){
+    // Le moteur local répond d'abord aux questions métier qu'il sait traiter :
+    // c'est immédiat, fiable et cela évite un appel IA inutile.
+    if(!vxIsCommand(features)){
       const local = answerVoiceQuestion(phrase);
       if(local){ voiceNotify(local); return; }
-    }
-    if(!vxIsCommand(features)){
       voiceTyping(true);
       voiceSetState('busy', 'Je consulte le planning…');
       const handled = await interpretVoiceCommandWithAI(phrase, true);
       if(handled) return;
-      const local = answerVoiceQuestion(phrase);
-      if(local){ voiceNotify(local); return; }
       voiceNotify(vxUnknownReply(phrase));
       return;
     }
@@ -5485,7 +5575,7 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
             Object.entries(fields).forEach(([key,id])=>{
               if(hasValue(result[key])) document.getElementById(id).value = result[key];
             });
-            voiceNotify('Le formulaire de modification est prêt. Vérifie les informations puis appuie sur « Enregistrer ».');
+            closeVoiceChat();
           }
         }
       );
@@ -5630,6 +5720,8 @@ if(result.objectType === 'agenda'){
       if(apartment) document.getElementById('agendaApartment').value = apartment.id;
 
       agendaForm.hidden = false;
+      if(result.action === 'update') closeVoiceChat();
+      else voiceNotify('Le formulaire de l’Agenda est prêt. Vérifie les informations puis enregistre-le.');
     }
   );
   return;
