@@ -5517,12 +5517,12 @@ function voiceContextAgenda(phrase){
 
 async function interpretVoiceCommandWithAI(phrase, readOnly=false){
   try{
-    const explicitNewBooking = !readOnly && /\\b(?:nouvelle reservation|nouveau sejour|ajoute(?:r)?|rajoute(?:r)?|cree(?:r)?|enregistre(?:r)?|reserve(?:r)?|mets?|inscris?|planifie(?:r)?)\\b/.test(vxPrep(phrase)) && /\\b(?:reservation|sejour|client)\\b/.test(vxPrep(phrase)) && !/\\b(?:modifie|modifier|change|changer|corrige|corriger|prolonge|prolonger|decale|decaler|annule|annuler|supprime|supprimer)\\b/.test(vxPrep(phrase));
+    const explicitNewBooking = !readOnly && /\b(?:nouvelle reservation|nouveau sejour|ajoute(?:r)?|rajoute(?:r)?|cree(?:r)?|enregistre(?:r)?|reserve(?:r)?|mets?|inscris?|planifie(?:r)?)\b/.test(vxPrep(phrase)) && /\b(?:reservation|sejour|client)\b/.test(vxPrep(phrase)) && !/\b(?:modifie|modifier|change|changer|corrige|corriger|prolonge|prolonger|decale|decaler|annule|annuler|supprime|supprimer)\b/.test(vxPrep(phrase));
     let contextualPhrase = phrase;
     if(explicitNewBooking) contextualPhrase += '\\n[INSTRUCTION PRIORITAIRE : l’utilisateur demande explicitement de CRÉER UNE NOUVELLE réservation. Action obligatoire = create. Ne jamais choisir update ni cibler une réservation existante, même si les dates ou le logement chevauchent une réservation déjà présente. Le chevauchement doit être signalé comme une alerte séparée.]';
     const explicitClients = vxFindClients(phrase);
     const explicitApts = vxFindApts(phrase);
-    if(!explicitClients.length && !explicitApts.length){
+    if(!explicitNewBooking && !explicitClients.length && !explicitApts.length){
       const currentBooking = vxCtx.focusType === 'apartment' ? null : bookings.find(b => String(b.id) === String(vxCtx.bookingId || voiceLastBookingId));
       if(currentBooking){
         contextualPhrase += '\n[Contexte : la réservation concernée est celle de ' + (currentBooking.client || 'client sans nom') + ', au logement ' + vxAptName(currentBooking.apartmentId) + ', du ' + currentBooking.checkin + ' au ' + currentBooking.checkout + '. La demande actuelle concerne cette réservation.]';
@@ -6015,7 +6015,7 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
     }else{
       const startDate = hasValue(result.startDate) ? String(result.startDate).slice(0,10) : '';
       const endDate = hasValue(result.endDate) ? String(result.endDate).slice(0,10) : '';
-      const overlaps = apartment && /^\\d{4}-\\d{2}-\\d{2}$/.test(startDate) && /^\\d{4}-\\d{2}-\\d{2}$/.test(endDate) && endDate > startDate
+      const overlaps = apartment && /^\d{4}-\d{2}-\d{2}$/.test(startDate) && /^\d{4}-\d{2}-\d{2}$/.test(endDate) && endDate > startDate
         ? findOverlaps(String(apartment.id), startDate, endDate, null)
         : [];
       const overlapAlert = overlaps.length
