@@ -5856,7 +5856,13 @@ if(result.objectType === 'agenda'){
 let targetBooking = null;
 
 if(result.action === 'update'){
-  targetBooking = bookings.find(
+  // La réservation déjà sélectionnée dans la conversation reste prioritaire.
+  // Les nouveaux logement/dates sont des champs à modifier, jamais un critère
+  // pour remplacer silencieusement la réservation cible par une réservation voisine.
+  const focusedBooking = vxCtx.focusType === 'booking'
+    ? bookings.find(b => String(b.id) === String(vxCtx.bookingId || voiceLastBookingId))
+    : null;
+  targetBooking = focusedBooking || bookings.find(
     b => String(b.id) === String(result.target)
   );
 
@@ -5864,6 +5870,7 @@ if(result.action === 'update'){
     voiceNotify('Je ne trouve pas la réservation à modifier. Précise le client et le logement.');
     return;
   }
+  if(focusedBooking) result.target = focusedBooking.id;
 }
     const apartment = apartments.find(a =>
       a.name.trim().toLowerCase() ===
@@ -6002,16 +6009,31 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
     };
 
     if(result.action === 'update'){
-      // Ouvrir directement la fiche de la réservation ciblée, sans étape de confirmation intermédiaire.
-      // L'enregistrement reste manuel : seule l'action « Enregistrer » valide les changements.
-      if(bookingIsOpen && editingBookingId !== targetBooking.id) closeBookingModal();
-      openEditBooking(targetBooking.id);
-      prepareBookingForm();
-      const modal = document.getElementById('modalBackdrop');
-      const content = modal && modal.querySelector('.modal');
-      if(content) content.scrollTop = 0;
-      // La fiche est maintenant au premier plan : fermer l’assistant vocal automatiquement.
-      closeVoiceChat();
+      // Vérifier le logement et les dates proposés sur la réservation ciblée,
+      // sans jamais exclure ni remplacer cette cible par une autre réservation.
+      const proposedApartmentId = apartment ? String(apartment.id) : String(targetBooking.apartmentId || '');
+      const proposedStart = hasValue(result.startDate) ? String(result.startDate).slice(0,10) : String(targetBooking.checkin || '');
+      const proposedEnd = hasValue(result.endDate) ? String(result.endDate).slice(0,10) : String(targetBooking.checkout || '');
+      const overlaps = proposedApartmentId && /^\\d{4}-\\d{2}-\\d{2}$/.test(proposedStart) && /^\\d{4}-\\d{2}-\\d{2}$/.test(proposedEnd) && proposedEnd > proposedStart
+        ? findOverlaps(proposedApartmentId, proposedStart, proposedEnd, targetBooking.id)
+        : [];
+      const openTargetForm = ()=>{
+        // L'enregistrement reste manuel : seule l'action « Enregistrer » valide les changements.
+        if(bookingIsOpen && editingBookingId !== targetBooking.id) closeBookingModal();
+        openEditBooking(targetBooking.id);
+        prepareBookingForm();
+        const modal = document.getElementById('modalBackdrop');
+        const content = modal && modal.querySelector('.modal');
+        if(content) content.scrollTop = 0;
+        closeVoiceChat();
+      };
+      if(overlaps.length){
+        const aptName = (apartments.find(a=>String(a.id)===proposedApartmentId)||{}).name || 'ce logement';
+        const lines = overlaps.map(b=>'• '+(b.client||'Client sans nom')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\\n');
+        showConfirm('⚠️ ALERTE CHEVAUCHEMENT\\n\\nLa réservation de '+(targetBooking.client||'client sans nom')+' reste celle qui sera modifiée. Le logement « '+aptName+' » et les dates proposées chevauchent :\\n'+lines+'\\n\\nVeux-tu quand même préparer cette modification ?', openTargetForm);
+      }else{
+        openTargetForm();
+      }
     }else{
       const startDate = hasValue(result.startDate) ? String(result.startDate).slice(0,10) : '';
       const endDate = hasValue(result.endDate) ? String(result.endDate).slice(0,10) : '';
@@ -8963,8 +8985,8 @@ function updateBalanceDisplay(){
 function findOverlaps(apartmentId, checkin, checkout, excludeId){
   const blocking = ['indisponible','option','arrhes','paye'];
   return bookings.filter(b=>
-    b.id!==excludeId &&
-    b.apartmentId===apartmentId &&
+    String(b.id)!==String(excludeId) &&
+    String(b.apartmentId)===String(apartmentId) &&
     blocking.includes(b.status) &&
     b.checkin < checkout && checkin < b.checkout
   );
@@ -8977,7 +8999,7 @@ function saveBooking(){
     const ci = frToISO(document.getElementById('bkCheckin').value);
     const co = frToISO(document.getElementById('bkCheckout').value);
     if(apartmentId && ci && co && co > ci && BLOCKING_STATUSES.includes(selectedStatus)){
-      const clash = bookings.filter(b=> b.id!==editingBookingId && b.apartmentId===apartmentId
+      const clash = bookings.filter(b=> String(b.id)!==String(editingBookingId) && String(b.apartmentId)===String(apartmentId)
         && BLOCKING_STATUSES.includes(b.status) && b.checkin < co && b.checkout > ci);
       if(clash.length){
         const lines = clash.map(b=>'• '+(b.client||'(sans nom)')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\n');
