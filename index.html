@@ -4463,7 +4463,7 @@ VXH.stats = F => {
 /* --- Contrôles qualité : informations manquantes et conflits de dates --- */
 VXH.missing = F => {
   const p = F.period('auto'), today = todayISO();
-  let list = bookings.filter(b => b && b.status !== 'annulation' && b.status !== 'nemeconcerne');
+  let list = bookings.filter(b => b && !['annulation','nemeconcerne','indisponible'].includes(b.status));
   if(p) list = list.filter(b => vxOverlap(b, p.start, p.end));
   else list = list.filter(b => !b.checkout || b.checkout >= today);
   if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
