@@ -997,8 +997,7 @@ body.printing-doc #printPanel{
 
     <div class="field" style="margin-top:-4px;">
       <label class="checkbox-label">
-        <input type="checkbox" id="bkTrackFlight"><span>✈️ Vol renseigné</span>
-      </label>
+        <input type="checkbox" id="bkTrackFlight"><span>✈️ Vol renseigné</span>      </label>
     </div>
     <div class="field-row" id="flightFields" style="display:none;">
       <div class="field">
@@ -1997,8 +1996,7 @@ function callSyncJsonp(url, params, timeoutMs){
 }
 async function postSyncLargePayload(payload, timeoutMs){
   const p=payload||{};
-  if(p.key==='bookings_batch') return sbBatchBookings(p.years||{},p.replaceAll===true);
-  const d=await callSyncJsonp(SB_URL,{action:'set_key',key:String(p.key||''),value:String(p.value==null?'':p.value)},timeoutMs);
+  if(p.key==='bookings_batch') return sbBatchBookings(p.years||{},p.replaceAll===true);  const d=await callSyncJsonp(SB_URL,{action:'set_key',key:String(p.key||''),value:String(p.value==null?'':p.value)},timeoutMs);
   if(!d || d.ok!==true) throw new Error((d&&d.error)||'Écriture refusée.');
   return d;
 }
@@ -2997,8 +2995,7 @@ function bookingYear(b){
 function groupBookingsByYear(list){
   const map = {};
   (list||[]).forEach(b=>{
-    const y = bookingYear(b);
-    if(!map[y]) map[y] = [];
+    const y = bookingYear(b);    if(!map[y]) map[y] = [];
     map[y].push(b);
   });
   return map;
@@ -3457,29 +3454,1294 @@ function renderMiniCalendar(inputId){
     });
   });
 }
+/* ======== ASSISTANT VOCAL v2 (moteur local + interface) ======== */
+/* ======================================================================
+   ASSISTANT VOCAL v2 — moteur de compréhension local
+   ----------------------------------------------------------------------
+   Tout ce qui est une QUESTION sur les données (réservations, logements,
+   agenda, revenus…) est compris ici, instantanément et sans réseau.
+   Seuls les ORDRES (créer / modifier / supprimer) partent vers l'IA.
+   Principes :
+   - normalisation (accents, apostrophes, tirets, nombres en lettres,
+     abréviations et erreurs de transcription courantes) ;
+   - un analyseur de dates/périodes (demain, ce week-end, du 10 au 15
+     décembre, dans 3 jours, fin du mois, Noël…) ;
+   - reconnaissance floue des logements et des clients ;
+   - une table d'intentions riche en synonymes ;
+   - une mémoire de conversation (« et demain ? », « son téléphone ? »).
+   ====================================================================== */
+const VX_MONTHS_FR = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const VX_DAYS_FR = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+const VX_MONTH_RE = '(janvier|janv|fevrier|fevr|mars|avril|avr|mai|juin|juillet|juil|aout|septembre|sept|octobre|oct|novembre|nov|decembre|dec)';
+const VX_DAY_RE = '(dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi)';
+
+const vxCtx = { intent:null, params:null, aptIds:null, bookingId:null, result:null };
+
+/* ---------- Normalisation ---------- */
+const VX_SYN = [
+  [/\bair ?b ?(?:and|n|en|&)? ?b\b|\bair ?bnb\b|\berbnb\b|\bair bi and bi\b|\bairbnb?\b/g, 'airbnb'],
+  [/\bbooking ?(?:com|point com)?\b|\bbouking\b|\bbookin\b|\bbouquin\b/g, 'booking'],
+  [/\bresas\b/g, 'reservations'], [/\bresa\b/g, 'reservation'],
+  [/\brese(?:rvation)?s?\b/g, m=>/s$/.test(m)?'reservations':'reservation'],
+  [/\bapparts\b/g, 'appartements'], [/\bappart\b/g, 'appartement'],
+  [/\bproprios\b/g, 'proprietaires'], [/\bproprio\b/g, 'proprietaire'],
+  [/\bchek ?in\b|\bcheck ?in\b|\bcheckin\b/g, 'checkin'], [/\bchek ?out\b|\bcheck ?out\b|\bcheckout\b/g, 'checkout'],
+  [/\bmenache\b|\bmenaj\b|\bmenages\b/g, 'menage'],
+  [/\bweek ?ends?\b|\bweekends?\b/g, 'weekend'], [/\bw ?e\b/g, 'weekend'],
+  [/\bsvp\b|\bstp\b|\bs il (?:te|vous) plait\b/g, ' '],
+  [/\bdispos\b|\bdispo\b/g, 'disponible'],
+  [/\bqu est ce qui\b|\bquest ce qui\b/g, 'quoi'], [/\bj ai\b/g, 'jai'], [/\bc est\b/g, 'cest'], [/\bqu est ce que?\b/g, 'quest ce que'],
+];
+const VX_NUM_UNITS = {zero:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16};
+const VX_NUM_TENS = {vingt:20,vingts:20,trente:30,quarante:40,cinquante:50,soixante:60};
+
+function vxNorm(s){
+  return String(s == null ? '' : s).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/œ/g,'oe').replace(/æ/g,'ae')
+    .replace(/[’'`´]/g,' ')
+    .replace(/-/g,' ')
+    .replace(/&/g,' et ')
+    .replace(/[^a-z0-9\/: ]/g,' ')
+    .replace(/\s+/g,' ').trim();
+}
+function vxNumberWords(t){
+  const tk = t.split(' '), out = [];
+  const isNum = w => /^\d+$/.test(w);
+  for(let i=0;i<tk.length;i++){
+    const w = tk[i];
+    if(w === 'premier' || w === 'premiere'){ out.push('1'); continue; }
+    if(w === 'sept' && out.length && isNum(out[out.length-1]) && Number(out[out.length-1]) <= 31){ out.push(w); continue; }
+    let v = null, j = i;
+    if(w === 'quatre' && (tk[i+1] === 'vingt' || tk[i+1] === 'vingts')){
+      v = 80; j = i+2;
+      if(tk[j] === 'dix'){ v = 90; j++; const u = VX_NUM_UNITS[tk[j]]; if(u >= 1 && u <= 9){ v += u; j++; } }
+      else { const u = VX_NUM_UNITS[tk[j]]; if(u >= 1 && u <= 9){ v += u; j++; } }
+    }else if(w === 'dix' && ['sept','huit','neuf'].includes(tk[i+1])){
+      v = 10 + VX_NUM_UNITS[tk[i+1]]; j = i+2;
+    }else if(w in VX_NUM_TENS){
+      v = VX_NUM_TENS[w]; j = i+1;
+      if(tk[j] === 'et' && (tk[j+1] === 'un' || tk[j+1] === 'une' || tk[j+1] === 'onze')){ v += tk[j+1] === 'onze' ? 11 : 1; j += 2; }
+      else if(w === 'soixante' && tk[j] === 'dix'){ v = 70; j++; const u = VX_NUM_UNITS[tk[j]]; if(u >= 1 && u <= 9){ v += u; j++; } }
+      else { const u = VX_NUM_UNITS[tk[j]]; if(u >= 1 && u <= 9 && tk[j] !== 'une'){ v += u; j++; } else if(tk[j] === 'un'){ v += 1; j++; } }
+    }else if(w in VX_NUM_UNITS){
+      v = VX_NUM_UNITS[w]; j = i+1;
+    }
+    if(v !== null){ out.push(String(v)); i = j-1; } else out.push(w);
+  }
+  return out.join(' ');
+}
+/* Texte « préparé » : normalisé + synonymes + nombres en chiffres. */
+function vxPrep(s){
+  let t = vxNorm(s);
+  VX_SYN.forEach(([re, rep]) => { t = t.replace(re, rep); });
+  t = vxNumberWords(t);
+  return t.replace(/\b(\d{1,2}) ?(?:er|eme|e)\b/g, '$1').replace(/\s+/g,' ').trim();
+}
+
+/* ---------- Dates ---------- */
+function vxDow(iso){ return new Date(utcVal(iso)).getUTCDay(); }
+function vxMonthIdx(w){
+  const s = w.slice(0,3);
+  if(s === 'jui') return w.startsWith('juil') ? 6 : 5;
+  return {jan:0,fev:1,mar:2,avr:3,mai:4,aou:7,sep:8,oct:9,nov:10,dec:11}[s];
+}
+function vxYearOf(iso){ return Number(String(iso).slice(0,4)); }
+function vxDayLabel(iso){
+  const today = todayISO(), d = Math.round((utcVal(iso) - utcVal(today)) / 86400000);
+  if(d === 0) return 'aujourd’hui'; if(d === 1) return 'demain'; if(d === 2) return 'après-demain';
+  if(d === -1) return 'hier'; if(d === -2) return 'avant-hier';
+  const p = parseISO(iso);
+  return VX_DAYS_FR[vxDow(iso)] + ' ' + p.d + (p.d === 1 ? 'er' : '') + ' ' + VX_MONTHS_FR[p.m] + (p.y !== vxYearOf(today) ? ' ' + p.y : '');
+}
+function vxDateLong(iso){
+  const p = parseISO(iso), ty = vxYearOf(todayISO());
+  return p.d + (p.d === 1 ? 'er' : '') + ' ' + VX_MONTHS_FR[p.m] + (p.y !== ty ? ' ' + p.y : '');
+}
+const VX_MONTHS_ABBR = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+function vxDateDay(iso){ // « lun. 5 déc. »
+  const p = parseISO(iso);
+  return VX_DAYS_FR[vxDow(iso)].slice(0,3) + '. ' + p.d + ' ' + VX_MONTHS_ABBR[p.m];
+}
+function vxMonthLabel(y, m){ return VX_MONTHS_FR[m] + (y !== vxYearOf(todayISO()) ? ' ' + y : ''); }
+function vxRangeLabel(start, endExcl){
+  const last = addDaysISO(endExcl, -1);
+  if(last <= start) return vxDayLabel(start);
+  const a = parseISO(start), b = parseISO(last), dd = n => n === 1 ? '1er' : n;
+  if(a.y === b.y && a.m === b.m) return 'du ' + dd(a.d) + ' au ' + dd(b.d) + ' ' + VX_MONTHS_FR[b.m] + (b.y !== vxYearOf(todayISO()) ? ' ' + b.y : '');
+  return 'du ' + vxDateLong(start) + ' au ' + vxDateLong(last);
+}
+function vxPickYear(month, day, prefer){
+  const today = todayISO(), ty = vxYearOf(today);
+  if(prefer === 'future'){ return toISO(ty, month, day) < today ? ty + 1 : ty; }
+  let best = ty, bestGap = Infinity;
+  [ty-1, ty, ty+1].forEach(y => {
+    const gap = Math.abs(utcVal(toISO(y, month, Math.min(day, daysInMonth(y, month)))) - utcVal(today));
+    if(gap < bestGap){ bestGap = gap; best = y; }
+  });
+  return best;
+}
+function vxEaster(y){
+  const a = y % 19, b = Math.floor(y/100), c = y % 100, d = Math.floor(b/4), e = b % 4, f = Math.floor((b+8)/25), g = Math.floor((b-f+1)/3);
+  const h = (19*a + b - d - g + 15) % 30, i = Math.floor(c/4), k = c % 4, l = (32 + 2*e + 2*i - h - k) % 7, m = Math.floor((a + 11*h + 22*l)/451);
+  const month = Math.floor((h + l - 7*m + 114)/31) - 1, day = ((h + l - 7*m + 114) % 31) + 1;
+  return toISO(y, month, day);
+}
+
+/* Analyse d'une période dans la phrase préparée. prefer : 'future' | 'past' */
+function vxPeriod(t, prefer){
+  const today = todayISO(), ty = vxYearOf(today), tm = parseISO(today).m, td = parseISO(today).d;
+  const mk = (start, end, label, kind, extra) => Object.assign({ start, end, label, name:label, kind }, extra || {});
+  const day = (iso, label) => mk(iso, addDaysISO(iso,1), label || vxDayLabel(iso), 'day');
+  const monthP = (y, m) => mk(toISO(y,m,1), toISO(m === 11 ? y+1 : y, (m+1)%12, 1), 'en ' + vxMonthLabel(y,m), 'month', { year:y, month:m, name:vxMonthLabel(y,m) });
+  let m;
+
+  // 1) « du 10 au 15 décembre », « entre le 10 et le 15 »
+  m = t.match(new RegExp('\\b(?:du|entre le|entre|a partir du|depuis le)\\s+(\\d{1,2})(?:\\s+'+VX_MONTH_RE+')?(?:\\s+(20\\d\\d))?\\s+(?:au|et le|et|jusqu au|jusqu a|a)\\s+(?:le\\s+)?(\\d{1,2})\\s+'+VX_MONTH_RE+'(?:\\s+(20\\d\\d))?'));
+  if(m){
+    const d1 = +m[1], d2 = +m[4], m2 = vxMonthIdx(m[5]);
+    let m1 = m[2] ? vxMonthIdx(m[2]) : (d1 > d2 ? (m2 + 11) % 12 : m2);
+    let y2 = m[6] ? +m[6] : (m[3] ? +m[3] : vxPickYear(m2, d2, prefer));
+    let y1 = m[3] ? +m[3] : (m1 > m2 ? y2 - 1 : y2);
+    const s = toISO(y1, m1, Math.min(d1, daysInMonth(y1,m1))), e = toISO(y2, m2, Math.min(d2, daysInMonth(y2,m2)));
+    if(e > s) return mk(s, addDaysISO(e,1), vxRangeLabel(s, addDaysISO(e,1)), 'stay', { stayEnd:e });
+  }
+  m = t.match(/\b(?:du|entre le|entre)\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+(?:au|et le|et|jusqu au|a)\s+(?:le\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if(m){
+    const yy = v => v ? (v.length === 2 ? 2000 + +v : +v) : null;
+    const m2 = +m[5]-1, d2 = +m[4], m1 = +m[2]-1, d1 = +m[1];
+    const y2 = yy(m[6]) || vxPickYear(m2, d2, prefer), y1 = yy(m[3]) || (m1 > m2 ? y2-1 : y2);
+    const s = toISO(y1,m1,d1), e = toISO(y2,m2,d2);
+    if(e > s && m1 >= 0 && m1 < 12 && m2 >= 0 && m2 < 12) return mk(s, addDaysISO(e,1), vxRangeLabel(s, addDaysISO(e,1)), 'stay', { stayEnd:e });
+  }
+  m = t.match(/\b(?:du|entre le)\s+(\d{1,2})\s+(?:au|et le|et|jusqu au)\s+(\d{1,2})\b(?! ?(?:h\b|heures?|:|\/))/);
+  if(m && +m[1] < +m[2] && +m[2] <= 31){
+    let y = ty, mo = tm;
+    if(prefer !== 'past' && +m[2] < td){ mo++; if(mo > 11){ mo = 0; y++; } }
+    const e = toISO(y, mo, Math.min(+m[2], daysInMonth(y,mo))), s0 = toISO(y, mo, +m[1]);
+    return mk(s0, addDaysISO(e,1), vxRangeLabel(s0, addDaysISO(e,1)), 'stay', { stayEnd:e });
+  }
+  // 1 bis) « à partir du 10 décembre », « jusqu'au 15 »
+  m = t.match(new RegExp('\\b(?:a partir du|a partir de|des le|depuis le)\\s+(\\d{1,2})\\s+'+VX_MONTH_RE+'(?:\\s+(20\\d\\d))?'));
+  if(m){
+    const mo = vxMonthIdx(m[2]), y = m[3] ? +m[3] : vxPickYear(mo, +m[1], prefer), s = toISO(y, mo, +m[1]);
+    return mk(s, addDaysISO(s, 60), 'à partir du ' + vxDateLong(s), 'from', { open:true });
+  }
+  // 2) date unique : « 15 décembre », « le 15/12/2026 »
+  m = t.match(new RegExp('\\b(?:le\\s+)?(\\d{1,2})\\s+'+VX_MONTH_RE+'(?:\\s+(20\\d\\d))?\\b'));
+  if(m){
+    const mo = vxMonthIdx(m[2]), d = +m[1];
+    if(d >= 1 && d <= 31){
+      const y = m[3] ? +m[3] : vxPickYear(mo, d, prefer);
+      if(d <= daysInMonth(y, mo)) return day(toISO(y, mo, d));
+    }
+  }
+  m = t.match(/\b(?:le\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+  if(m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31){
+    const mo = +m[2]-1, d = +m[1];
+    const y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : vxPickYear(mo, d, prefer);
+    if(d <= daysInMonth(y, mo)) return day(toISO(y, mo, d));
+  }
+  // 3) événements et saisons
+  if(/\bnoel\b/.test(t) && !/\bvacances\b/.test(t)){ const y = vxPickYear(11,24,prefer); return mk(toISO(y,11,24), toISO(y,11,27), 'à Noël', 'range'); }
+  if(/\bvacances de noel\b/.test(t)){ const y = vxPickYear(11,20,prefer); return mk(toISO(y,11,20), toISO(y+1,0,5), 'pendant les vacances de Noël', 'range'); }
+  if(/\b(?:nouvel an|reveillon|saint sylvestre|jour de l an)\b/.test(t)){ const y = vxPickYear(11,31,prefer); return mk(toISO(y,11,30), toISO(y+1,0,3), 'pour le Nouvel An', 'range'); }
+  if(/\bpaques\b/.test(t)){ let y = ty; let e = vxEaster(y); if(prefer === 'future' && addDaysISO(e,2) < today){ y++; e = vxEaster(y); } return mk(addDaysISO(e,-2), addDaysISO(e,2), 'à Pâques', 'range'); }
+  if(/\btoussaint\b/.test(t)){ const y = vxPickYear(10,1,prefer); return mk(toISO(y,9,31), toISO(y,10,3), 'à la Toussaint', 'range'); }
+  if(/\b(?:cet ete|l ete|vacances d ete|grandes vacances)\b/.test(t)){ const y = vxPickYear(6,15,prefer); return mk(toISO(y,6,1), toISO(y,8,1), 'cet été', 'range'); }
+
+  // 4) jours relatifs
+  if(/\bapres demain\b/.test(t)) return day(addDaysISO(today,2));
+  if(/\bavant hier\b/.test(t)) return day(addDaysISO(today,-2));
+  if(/\bdemain\b/.test(t)) return day(addDaysISO(today,1));
+  if(/\bhier\b/.test(t)) return day(addDaysISO(today,-1));
+  m = t.match(/\bdans (\d{1,3}) (jour|jours|semaine|semaines|mois)\b/);
+  if(m){
+    const n = +m[1];
+    if(/^jour/.test(m[2])) return day(addDaysISO(today, n), n === 1 ? 'demain' : 'dans ' + n + ' jours (' + vxDayLabel(addDaysISO(today,n)) + ')');
+    if(/^semaine/.test(m[2])){ const s = addDaysISO(today, 7*n); return mk(s, addDaysISO(s,7), 'dans ' + n + ' semaine' + (n>1?'s':''), 'range'); }
+    const d0 = new Date(Date.UTC(ty, tm + n, 1)); return monthP(d0.getUTCFullYear(), d0.getUTCMonth());
+  }
+  m = t.match(/\bil y a (\d{1,3}) (jour|jours|semaine|semaines|mois)\b/);
+  if(m){
+    const n = +m[1];
+    if(/^jour/.test(m[2])) return day(addDaysISO(today, -n));
+    if(/^semaine/.test(m[2])){ const s = addDaysISO(today, -7*n); return mk(s, addDaysISO(s,7), 'il y a ' + n + ' semaine' + (n>1?'s':''), 'range'); }
+    const d0 = new Date(Date.UTC(ty, tm - n, 1)); return monthP(d0.getUTCFullYear(), d0.getUTCMonth());
+  }
+  if(/\b(?:aujourd hui|ce jour|ce soir|ce matin|cet apres midi|cette nuit|cette journee|ce midi|tout de suite|en ce moment|actuellement|maintenant)\b/.test(t)) return day(today, 'aujourd’hui');
+
+  // 5) week-end
+  if(/\bweekend\b/.test(t)){
+    const dow = vxDow(today);
+    let fri = addDaysISO(today, (5 - dow + 7) % 7);
+    if(dow === 6) fri = addDaysISO(today,-1); else if(dow === 0) fri = addDaysISO(today,-2);
+    if(/\b(?:prochain|suivant|d apres|qui vient)\b/.test(t)) fri = addDaysISO(fri,7);
+    else if(/\b(?:dernier|precedent|passe)\b/.test(t)) fri = addDaysISO(fri,-7);
+    return mk(fri, addDaysISO(fri,3), 'le week-end du ' + vxDateLong(addDaysISO(fri,1)), 'range', { weekend:true });
+  }
+  // 6) jour de la semaine
+  m = t.match(new RegExp('\\b'+VX_DAY_RE+'\\b(?:\\s+(prochain|dernier|passe|precedent|suivant|qui vient))?'));
+  if(m){
+    const target = VX_DAYS_FR.indexOf(m[1]), dow = vxDow(today);
+    const past = m[2] && /dernier|passe|precedent/.test(m[2]);
+    let diff = past ? -(((dow - target) + 6) % 7 + 1) : (target - dow + 7) % 7;
+    if(!past && /prochain|suivant|qui vient/.test(m[2] || '') && diff === 0) diff = 7;
+    return day(addDaysISO(today, diff));
+  }
+  // 7) semaines et fenêtres glissantes
+  const monday = () => addDaysISO(today, -((vxDow(today) + 6) % 7));
+  if(/\b(?:semaine prochaine|semaine suivante|la semaine d apres|semaine qui vient|prochaine semaine)\b/.test(t)){ const s = addDaysISO(monday(),7); return mk(s, addDaysISO(s,7), 'la semaine prochaine', 'range'); }
+  if(/\b(?:semaine derniere|semaine precedente|semaine passee|derniere semaine)\b/.test(t)){ const s = addDaysISO(monday(),-7); return mk(s, addDaysISO(s,7), 'la semaine dernière', 'range'); }
+  if(/\b(?:cette semaine|de la semaine|la semaine|sur la semaine)\b/.test(t)){ const mon = monday(), end = addDaysISO(mon,7); return mk(prefer === 'future' && mon < today ? today : mon, end, 'cette semaine', 'range'); }
+  m = t.match(/\b(\d{1,3}) (?:prochains? )?jours?\b/);
+  if(m && /prochain|a venir|suivant/.test(t) && +m[1] >= 2 && +m[1] <= 366) return mk(today, addDaysISO(today, +m[1]), 'les ' + m[1] + ' prochains jours', 'range', { rolling:true });
+  if(/\b(?:quinzaine|quinze jours)\b/.test(t)) return mk(today, addDaysISO(today,15), 'les quinze prochains jours', 'range', { rolling:true });
+  if(/\b(?:prochains jours|jours a venir|jours qui viennent|prochainement|bientot|dans les jours)\b/.test(t)) return mk(today, addDaysISO(today,7), 'les 7 prochains jours', 'range', { rolling:true });
+
+  // 8) mois
+  if(/\bd ici la fin (?:du|de) mois\b|\bjusqu a la fin (?:du|de) mois\b|\bjusqu a fin (?:du )?mois\b/.test(t)){ return mk(today, toISO(ty, tm, daysInMonth(ty,tm)) < today ? today : addDaysISO(toISO(ty,tm,daysInMonth(ty,tm)),1), 'd’ici la fin du mois', 'range', { rolling:true }); }
+  if(/\bfin (?:du|de) mois\b/.test(t)){ const s = toISO(ty,tm,Math.max(21,td)); return mk(s, addDaysISO(toISO(ty,tm,daysInMonth(ty,tm)),1), 'la fin du mois', 'range'); }
+  if(/\b(?:mois prochain|mois suivant|le mois d apres|prochain mois|mois a venir)\b/.test(t)) return monthP(tm === 11 ? ty+1 : ty, (tm+1)%12);
+  if(/\b(?:mois dernier|mois precedent|mois passe|dernier mois)\b/.test(t)) return monthP(tm === 0 ? ty-1 : ty, (tm+11)%12);
+  m = t.match(new RegExp('\\b(debut|milieu|mi|fin)(?: de| d)?\\s+'+VX_MONTH_RE+'(?:\\s+(20\\d\\d))?\\b'));
+  if(m){
+    const mo = vxMonthIdx(m[2]), y = m[3] ? +m[3] : vxPickYear(mo, 15, prefer), n = daysInMonth(y, mo);
+    const [a, b] = m[1] === 'debut' ? [1,10] : (m[1] === 'fin' ? [21,n] : [11,20]);
+    return mk(toISO(y,mo,a), addDaysISO(toISO(y,mo,b),1), (m[1] === 'debut' ? 'début ' : m[1] === 'fin' ? 'fin ' : 'mi-') + VX_MONTHS_FR[mo] + (y !== ty ? ' ' + y : ''), 'range');
+  }
+  m = t.match(new RegExp('\\b'+VX_MONTH_RE+'(?:\\s+(20\\d\\d))?\\b'));
+  if(m){
+    const mo = vxMonthIdx(m[1]);
+    let y;
+    if(m[2]) y = +m[2];
+    else if(prefer === 'future') y = mo < tm ? ty + 1 : ty;
+    else y = (mo - tm) > 6 ? ty - 1 : ((tm - mo) > 6 ? ty + 1 : ty);
+    return monthP(y, mo);
+  }
+  if(/\b(?:ce mois|mois en cours|du mois|mois courant|ce mois ci|le mois)\b/.test(t)) return monthP(ty, tm);
+
+  // 9) trimestre / année
+  m = t.match(/\b(?:(1|2|3|4|premier|deuxieme|troisieme|quatrieme) )?trimestre\b/);
+  if(m){
+    const q = /^[1-4]$/.test(m[1] || '') ? +m[1] : (m[1] ? ['premier','deuxieme','troisieme','quatrieme'].indexOf(m[1]) + 1 : Math.floor(tm/3) + 1);
+    return mk(toISO(ty,(q-1)*3,1), toISO(q === 4 ? ty+1 : ty, (q*3)%12, 1), q + 'e trimestre ' + ty, 'range');
+  }
+  m = t.match(/\b(?:en |de |pour |sur |l annee |annee )?(20\d\d)\b/);
+  if(m && !/\b\d{1,2}\/\d{1,2}\/20\d\d\b/.test(t)){ const y = +m[1]; return mk(toISO(y,0,1), toISO(y+1,0,1), 'sur l’année ' + y, 'year', { year:y, name:'l’année ' + y }); }
+  if(/\b(?:cette annee|sur l annee|de l annee|l annee en cours|depuis janvier)\b/.test(t)) return mk(toISO(ty,0,1), toISO(ty+1,0,1), 'sur l’année ' + ty, 'year', { year:ty, name:'l’année ' + ty });
+  if(/\b(?:annee prochaine|l an prochain|annee suivante)\b/.test(t)) return mk(toISO(ty+1,0,1), toISO(ty+2,0,1), 'sur l’année ' + (ty+1), 'year', { year:ty+1, name:'l’année ' + (ty+1) });
+  if(/\b(?:annee derniere|l an dernier|annee passee|annee precedente)\b/.test(t)) return mk(toISO(ty-1,0,1), toISO(ty,0,1), 'sur l’année ' + (ty-1), 'year', { year:ty-1, name:'l’année ' + (ty-1) });
+
+  // 10) « le 15 » sans mois
+  m = t.match(/\ble (\d{1,2})\b(?! ?(?:h|heures?|:|e |eme))/);
+  if(m && +m[1] >= 1 && +m[1] <= 31){
+    const d = +m[1]; let y = ty, mo = tm;
+    if(prefer === 'past'){ if(d > td){ mo--; if(mo < 0){ mo = 11; y--; } } }
+    else if(d < td){ mo++; if(mo > 11){ mo = 0; y++; } }
+    if(d <= daysInMonth(y, mo)) return day(toISO(y, mo, d));
+  }
+  return null;
+}
+
+/* ---------- Accès aux données ---------- */
+const vxActive = b => !!b && b.status !== 'annulation' && b.status !== 'nemeconcerne';
+const vxBlocking = b => !!b && BLOCKING_STATUSES.includes(b.status);
+const vxAptName = id => { const a = apartments.find(x => String(x.id) === String(id)); return a ? a.name : 'logement inconnu'; };
+const vxStatusLabel = k => (STATUSES.find(s => s.key === k) || {}).label || k || 'statut non précisé';
+const vxPlural = (n, s, p) => n + ' ' + (n > 1 ? (p || s + 's') : s);
+const vxNights = b => Math.max(0, nightsBetween(b.checkin, b.checkout));
+const vxGuests = b => (Number(b.adults) || 0) + (Number(b.children) || 0) + (Number(b.babies) || 0);
+const vxOverlap = (b, start, end) => !!b.checkin && !!b.checkout && b.checkin < end && b.checkout > start;
+const vxMoney = n => fmtEuro(Math.round((Number(n) || 0) * 100) / 100);
+const vxCap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+const vxList = a => a.length <= 1 ? (a[0] || '') : a.slice(0,-1).join(', ') + ' et ' + a[a.length-1];
+
+/* ---------- Reconnaissance floue ---------- */
+function vxEdit(a, b){
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for(let i = 1; i <= a.length; i++){
+    let diag = prev[0]; prev[0] = i;
+    for(let j = 1; j <= b.length; j++){
+      const up = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j-1] + 1, diag + (a[i-1] === b[j-1] ? 0 : 1));
+      diag = up;
+    }
+  }
+  return prev[b.length];
+}
+function vxTokMatch(x, y){
+  if(x === y) return true;
+  const L = Math.max(x.length, y.length);
+  if(L < 5 || Math.abs(x.length - y.length) > 2) return false;
+  const d = vxEdit(x, y);
+  return d <= (L >= 8 ? 2 : 1) && 1 - d / L >= 0.75;
+}
+const VX_GENERIC_APT = new Set('le la les l un une de du des d et au aux villa appartement studio maison residence logement chez bungalow gite t1 t2 t3 t4 f1 f2 f3 loft duplex'.split(' '));
+const VX_STOP = new Set(('le la les l un une des de du d et ou a au aux en dans sur sous pour par avec sans chez ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs je tu il elle on nous vous ils elles me te se moi toi lui eux y qui que quoi dont quel quels quelle quelles quand comment combien pourquoi est sont suis es sommes etes etait sera seront ai as avons avez ont avait aura fait faire fais peux peut peuvent veux veut voudrais pourrais dis dit donne montre merci bonjour salut alors donc puis aussi encore deja toujours jamais plus moins tres trop bien mal tout tous toute toutes rien plusieurs autre autres meme ca cela ceci voici voila ici pas ne non oui si mais car comme entre vers jusqu depuis avant apres pendant ' +
+  'reservation reservations client clients sejour sejours logement logements appartement appartements villa studio maison arrivee arrivees arrive arrivent depart departs libre libres disponible disponibles occupe occupes occupation taux menage menages agenda evenement evenements gagne gagner gagnes revenus commission commissions option options prochain prochaine prochains prochaines dernier derniere demain hier aujourd hui semaine mois annee jour jours liste lister affiche afficher cherche chercher recherche rechercher retrouve retrouver trouve trouver numero telephone prix montant total nuits nuit personnes adultes enfants bebes statut origine source plateforme dossier fiche madame monsieur mme mlle quest jai cest').split(' '));
+
+function vxFindApts(t){
+  const words = t.split(' '), padded = ' ' + t + ' ';
+  const cand = apartments.filter(a => a && a.name).map(a => {
+    const n = vxNorm(a.name);
+    return { a, n, toks: n.split(' ').filter(w => w && !VX_GENERIC_APT.has(w) && !/^\d+$/.test(w)) };
+  }).filter(c => c.n);
+  const res = [];
+  cand.forEach(c => {
+    if(padded.includes(' ' + c.n + ' ')){ res.push({ a:c.a, score:1 }); return; }
+    if(!c.toks.length) return;
+    const matched = c.toks.filter(tk => words.some(w => vxTokMatch(tk, w)));
+    if(matched.length === c.toks.length){ res.push({ a:c.a, score:0.95 }); return; }
+    if(matched.length){
+      const distinct = matched.some(tk => !cand.some(o => o !== c && o.toks.includes(tk)));
+      if(distinct) res.push({ a:c.a, score:0.6 * matched.length / c.toks.length });
+    }
+  });
+  const best = Math.max(0, ...res.map(r => r.score));
+  return res.filter(r => r.score >= best - 0.01 || r.score >= 0.9).map(r => r.a);
+}
+function vxFindClients(t){
+  const words = t.split(' ').filter(w => w.length >= 3 && !VX_STOP.has(w) && !/^\d+$/.test(w));
+  const padded = ' ' + t + ' ', byName = new Map();
+  bookings.forEach(b => {
+    if(!b || !b.client) return;
+    const n = vxNorm(b.client);
+    if(n.replace(/ /g,'').length < 3) return;
+    let rec = byName.get(n);
+    if(rec === undefined){
+      const ctoks = n.split(' ').filter(w => w.length >= 3 && !VX_STOP.has(w));
+      const full = padded.includes(' ' + n + ' ');
+      let hits = 0;
+      ctoks.forEach(ct => { if(words.some(w => vxTokMatch(ct, w))) hits++; });
+      rec = (full || hits > 0) ? { name:b.client, n, hits:full ? Math.max(hits, 2) : hits, total:ctoks.length, exactHit: ctoks.some(ct => words.includes(ct)), longHit: ctoks.some(ct => (ct.length >= 5 && words.includes(ct)) || (ct.length >= 7 && words.some(w => vxTokMatch(ct, w)))), strong: full || hits >= 2 || (ctoks.length === 1 && hits === 1 && ctoks[0].length >= 5 && words.length <= 3), bookings:[] } : null;
+      byName.set(n, rec);
+    }
+    if(rec) rec.bookings.push(b);
+  });
+  return [...byName.values()].filter(Boolean).sort((a, b) => (b.strong - a.strong) || (b.hits - a.hits));
+}
+
+/* ---------- Lexique des intentions ---------- */
+const VX_RE = {
+  greet: /^(?:bonjour|bonsoir|salut|coucou|hello|hey|allo|yo)\b/,
+  thanks: /\b(?:merci|parfait|genial|nickel|excellent|bravo|impeccable|formidable|super|top|tres bien|c est bon|cest bon)\b/,
+  bye: /\b(?:au revoir|a plus|a bientot|bonne nuit|ciao|a tout a l heure|bonne (?:journee|soiree))\b/,
+  help: /\b(?:aide|aidez moi|que sais tu|que peux tu|tu sais faire|tu peux faire|sais tu faire|quest ce que tu (?:sais|peux)|comment (?:ca marche|t utiliser|utiliser)|exemples?|mode d emploi|tu fais quoi|fonctionnalites|commandes|quelles questions)\b/,
+  whoami: /\b(?:qui es tu|tu es qui|comment tu t appelles|ton nom|tu t appelles)\b/,
+  dateq: /\b(?:quel jour (?:on est|sommes)|on est quel jour|quelle date|quelle heure (?:est il|il est)|il est quelle heure|l heure qu il est|la date d aujourd hui|on est le combien|quel jour est on)\b/,
+  repeat: /\b(?:repete|repeter|redis|redire|encore une fois|je n ai pas (?:compris|entendu)|j ai pas compris|pas compris)\b/,
+  more: /^(?:et )?(?:plus de details|plus de detail|detaille\w*|developpe\w*|en detail|dis m en plus|lesquels|lesquelles|liste complete|toute la liste|montre tout|affiche tout|voir tout|tous|toutes|la liste|et apres|la suite|suite|continue)\b/,
+  follow: /^(?:et|pareil|meme chose|idem|aussi|alors|et si|et pour|et en|et le|et la|et les|et celui|et celle|ceux|celle)\b/,
+  arr: /\b(?:arriv\w*|checkin|entrees?|entrent|debarqu\w*|atterri\w*|accueil des voyageurs|remise des cles|prise des cles|nouveaux? (?:voyageurs?|clients?|locataires?|vacanciers?|arrivants?)|qui (?:vient|viennent))\b/,
+  dep: /\b(?:depart\w*|checkout|sortie|sortent|sortir|quitt\w*|liber\w*|repart(?:ent|ir|ira|iront)?|partent|partira\w*|part|partir|rendre les cles|restitution des cles|fin de sejour)\b/,
+  moves: /\b(?:mouvements?|rotations?|turn ?over|changements? de (?:locataires?|clients?|voyageurs?)|va et vient|ca bouge|noria)\b/,
+  free: /\b(?:libres?|disponibles?|disponibilites?|vacants?|vides?|inoccupes?|louables?|reservables?|creux|trous?|sans reservations?|pas (?:occupes?|reserves?|loues?)|non (?:occupes?|reserves?|loues?)|reste t il|reste de la place|il reste|de la place|peut on (?:louer|reserver)|puis je (?:louer|reserver)|je peux (?:louer|reserver)|possible de (?:louer|reserver)|on peut (?:louer|reserver)|periodes? (?:libres?|vides?)|quand (?:est|sera) (?:il|elle))\b/,
+  occ: /\b(?:taux (?:d |de )?(?:occupation|remplissage)|occupation|remplissage|rempli\w*|pourcentage d occupation)\b/,
+  money: /\b(?:gagn\w*|gains?|revenus?|chiffre d affaires|commissions?|benefices?|rapport\w*|touch\w*|encaiss\w*|recettes?|marges?|resultats?|rentabilite|rentables?|combien d argent|mes sous|performances?)\b/,
+  opt: /\b(?:options?|en attente|a confirmer|pas (?:encore )?confirm\w*|non confirm\w*|pre ?reservations?|provisoires?|en suspens|a valider|non valid\w*|sans confirmation)\b/,
+  unpaid: /\b(?:en attente de (?:paiement|reglement)|factures? (?:en attente|impayee\w*|a payer|non payee\w*)|impaye\w*|reste a payer|restant (?:du|a payer)|reliquat|soldes?|doit|doivent|redevable|pas (?:encore )?(?:paye\w*|regle\w*)|non (?:paye\w*|regle\w*)|n a pas paye|paiements? (?:en attente|manquants?|restants?)|a regler|a encaisser|relanc\w*|retard de paiement|me doit\w*|a payer)\b/,
+  deposit: /\b(?:acomptes?|arrhes|avances?|versements?)\b/,
+  clean: /\b(?:menages?|nettoy\w*|nettoie\w*|remise en etat|lessive|linge|draps|blanchisserie|femme de menage|preparer? le logement)\b/,
+  agenda: /\b(?:agenda|evenements?|rendez ?vous|rdv|taches?|a faire|programme|planning|prevu\w*|planifie\w*|calendrier|emploi du temps|interventions?|maintenance|entretien|reparations?|travaux|visites?|plombier|electricien|artisans?|rappels?|ma journee|ma semaine|jai quoi|jai des|jai quelque chose|rien de prevu|quoi de prevu|mon programme)\b/,
+  who: /\b(?:occupee?s?|qui (?:est|sont|sera\w*|serait|loge\w*|habite\w*|occupe\w*|dort\w*|sejourne\w*|se trouve\w*)|qui y a|y a t il quelqu un|occupants?|loges?|heberges?|presents?|sur place|en sejour|sejours? en cours|en cours)\b/,
+  count: /\b(?:combien|nombre|total|compte\w*|statistiques?|stats?|moyenne|moyen\w*|plus (?:long|court|gros|petit|cher)\w*|meilleur\w*|pire|repartition|classement|palmares|top|record)\b/,
+  nextOne: /\b(?:prochain|prochaine|premier|premiere|suivant|suivante)\s+(?:reservation|client|sejour|arrivee|depart|voyageur|locataire|vacancier)\b/,
+  prevOne: /\b(?:dernier|derniere|precedent|precedente)\s+(?:reservation|client|sejour|arrivee|depart|voyageur|locataire|vacancier)\b/,
+  clientCue: /\b(?:client\w*|monsieur|madame|mme|mr|mlle|famille|locataire|voyageur|vacancier|dossier|fiche|au nom de|reservation (?:de|du|au nom)|sejour (?:de|du)|chez)\b/,
+  pronoun: /\b(?:il|elle|lui|son|sa|ses|leur|leurs|eux|ils|elles|ce client|cette reservation|ce sejour|cette personne|ce dossier)\b/,
+  aptField: /\b(?:proprietaire|bailleur|mandant|commission|pourcentage|capacite|couchages|chambres?|adresse|commune|ville|quartier|secteur|type de logement|duree du menage|temps de menage|accueill\w*|accueille)\b/,
+  statsKw: /\b(?:repartition|par plateforme|par origine|par source|par canal|plateformes?|d ou viennent|provenance|canaux)\b/,
+  bestKw: /\b(?:meilleur mois|mois (?:le )?plus (?:charge|rentable|occupe|rempli)|plus gros mois|meilleur\w* (?:logement|appartement|bien|villa)|(?:logement|appartement|bien|villa)\b.*\b(?:rapporte(?: le)? plus|plus rentable|mieux occupe|plus occupe|plus rempli|plus demande|meilleur))\b/,
+  brief: /\b(?:resume|bilan|point sur|quoi de neuf|du nouveau|que se passe|quoi se passe|situation|vue d ensemble|synthese|recap\w*|programme du jour|journee)\b/,
+  booking: /\b(?:reservations?|sejours?|bookings?|dossiers?|locations?|clients?|voyageurs?|locataires?|vacanciers?)\b/,
+  apt: /\b(?:logements?|appartements?|villas?|studios?|maisons?|biens?|proprietes?|hebergements?|residences?|bungalows?|gites?)\b/,
+  services: /\b(?:prestations?|services?|supplements?|extras?|navettes?|petit dejeuner)\b/,
+  flights: /\b(?:vols?|avions?|aeroport|atterri\w*|aerien|pointe a pitre|numero de vol)\b/,
+  babies: /\b(?:bebes?|lits? bebe|lit parapluie|chaise haute|nourrissons?|tout petits?|enfants?)\b/,
+  startsQ: /^(?:et )?(?:qui|quel|quels|quelle|quelles|combien|quand|ou|comment|pourquoi|est ce|est il|est elle|sont ils|y a t il|a t il|a t elle|ai je|a t on|reste t il|lequel|lesquels|laquelle|lesquelles|quest ce|jai|cest quoi|c est quoi)\b/,
+  anyQ: /\b(?:qui|quel|quels|quelle|quelles|combien|quand|est ce que|est ce qu|y a t il|ai je|reste t il|lequel|lesquels|laquelle|lesquelles)\b/,
+};
+const VX_CMD = 'ajoute|ajouter|rajoute|rajouter|cree|creer|enregistre|enregistrer|saisis|saisir|inscris|inscrire|programme|programmer|planifie|planifier|prevois|prevoir|reserve|reserver|bloque|bloquer|modifie|modifier|change|changer|corrige|corriger|rectifie|rectifier|decale|decaler|deplace|deplacer|reporte|reporter|prolonge|prolonger|raccourcis|raccourcir|ecourte|ecourter|annule|annuler|supprime|supprimer|efface|effacer|retire|retirer|enleve|enlever|mets|met|mettre|passe|passer|marque|marquer|note|noter|renomme|renommer|remplace|remplacer|ajuste|ajuster|actualise|actualiser|complete|completer|renseigne|renseigner|confirme|confirmer|valide|valider|duplique|dupliquer|ouvre|ouvrir';
+const VX_CMD_LEAD = new RegExp('^(?:(?:alors|bon|ok|et|donc|peux tu|pouvez vous|pourrais tu|pourriez vous|tu peux|vous pouvez|je veux|je voudrais|j aimerais|il faut|il faudrait|n oublie pas de|merci de|essaie de|vas y|allez|s il te plait|rappelle moi de)\\s+)*(?:' + VX_CMD + ')\\b');
+const VX_CMD_ANY = /\b(?:ajoute|ajouter|rajoute|cree|creer|supprime|supprimer|efface|effacer|modifie|modifier|annule|annuler|decale|decaler|deplace|deplacer|prolonge|prolonger|enregistre|enregistrer|raccourcis|ecourte)\b/;
+
+const VX_SOURCES = [['airbnb', /\bairbnb\b/], ['booking', /\bbooking\b/], ['direct', /\b(?:directes?|en direct|sans plateforme|sans intermediaire)\b/]];
+const VX_STATUS_WORDS = [
+  ['option', /\b(?:options?|en option|pre ?reservations?|provisoires?)\b/],
+  ['arrhes', /\b(?:arrhes|acomptes?|avances?)\b/],
+  ['paye', /\b(?:payee?s?|soldee?s?|reglee?s?|confirmee?s?|validee?s?)\b/],
+  ['annulation', /\b(?:annulee?s?|annulations?|annul\w*)\b/],
+  ['indisponible', /\b(?:indisponibles?|bloquee?s?|blocages?)\b/],
+  ['nemeconcerne', /\b(?:ne me concerne pas|hors perimetre)\b/],
+];
+const VX_CATEGORIES = [
+  ['menage', /\b(?:menages?|nettoy\w*|linge|draps)\b/],
+  ['maintenance', /\b(?:maintenance|entretien|reparations?|plombier|electricien|panne|fuite|travaux|depannage|artisans?|piscine|jardin|climatisation)\b/],
+  ['proprietaire', /\b(?:proprietaires?|proprio\w*|bailleurs?)\b/],
+  ['administratif', /\b(?:administratif\w*|admin|papiers?|impots|declarations?|comptabilite|comptable)\b/],
+  ['personnel', /\b(?:personnels?|perso|personnel)\b/],
+];
+
+/* ---------- Extraction des « features » d'une phrase ---------- */
+function vxFeatures(phrase){
+  const raw = String(phrase || '');
+  const t = vxPrep(raw);
+  const F = { raw, t, words: t ? t.split(' ') : [] };
+  F.q = raw.indexOf('?') >= 0 || VX_RE.startsQ.test(t) || VX_RE.anyQ.test(t);
+  F.apts = t ? vxFindApts(t) : [];
+  F.perApt = /\bpar (?:logement|appartement|bien|villa)\b|\bchaque (?:logement|appartement|bien)\b|\btous les (?:logements|appartements|biens)\b|\bdetail par\b/.test(t);
+  F.source = (VX_SOURCES.find(([, re]) => re.test(t)) || [])[0] || null;
+  F.status = (VX_STATUS_WORDS.find(([, re]) => re.test(t)) || [])[0] || null;
+  F.category = (VX_CATEGORIES.find(([, re]) => re.test(t)) || [])[0] || null;
+  F.verbose = /\b(?:detail\w*|complet\w*|tout|toutes|tous|en entier|liste)\b/.test(t) && !/\btous les (?:logements|appartements)\b/.test(t);
+  const memo = {};
+  F.period = pref => { const k = pref || 'auto'; if(!(k in memo)) memo[k] = vxPeriod(t, pref); return memo[k]; };
+  F.clients = null;
+  F.getClients = () => F.clients || (F.clients = vxFindClients(t));
+  return F;
+}
+
+/* ---------- Calculs réutilisables ---------- */
+function vxOccupiedNights(aptId, start, end){
+  const n = Math.max(0, Math.round((utcVal(end) - utcVal(start)) / 86400000));
+  const used = bookings.filter(b => String(b.apartmentId) === String(aptId) && vxBlocking(b) && vxOverlap(b, start, end))
+    .reduce((sum, b) => {
+      const s = b.checkin < start ? start : b.checkin, e = b.checkout > end ? end : b.checkout;
+      return sum + Math.max(0, Math.round((utcVal(e) - utcVal(s)) / 86400000));
+    }, 0);
+  return { used: Math.min(n, used), n };
+}
+function vxRevenue(start, end, aptSet, source){
+  let com = 0, serv = 0, pend = 0, gross = 0, count = 0;
+  bookings.forEach(b => {
+    if(!b || !(b.checkin >= start && b.checkin < end)) return;
+    if(aptSet && !aptSet.has(String(b.apartmentId))) return;
+    if(source && b.source !== source) return;
+    if(['arrhes','paye'].includes(b.status)) com += getCommissionAmount(b) || 0;
+    if(b.status === 'option') pend += getCommissionAmount(b) || 0;
+    if(b.status !== 'annulation') serv += getServicesTotal(b) || 0;
+    if(vxActive(b)){ count++; if(b.total != null) gross += Number(b.total) || 0; }
+  });
+  if(!source) apartments.forEach(apt => { if(!aptSet || aptSet.has(String(apt.id))) serv += getGlobalServicesTotal(apt, start, end) || 0; });
+  return { com, serv, pend, gross, count, total: com + serv };
+}
+function vxFreeGaps(aptId, fromISO, horizonDays){
+  const limit = addDaysISO(fromISO, horizonDays || 400);
+  const list = bookings.filter(b => String(b.apartmentId) === String(aptId) && vxBlocking(b) && b.checkout > fromISO && b.checkin < limit)
+    .sort((a, b) => a.checkin.localeCompare(b.checkin));
+  const gaps = []; let cursor = fromISO;
+  list.forEach(b => {
+    if(b.checkin > cursor) gaps.push({ start: cursor, end: b.checkin });
+    if(b.checkout > cursor) cursor = b.checkout;
+  });
+  gaps.push({ start: cursor, end: null });
+  return { gaps, current: list.find(b => b.checkin <= fromISO && b.checkout > fromISO) || null };
+}
+
+const VX_STATUS_ADJ = { option:['en option','en option'], arrhes:['avec arrhes','avec arrhes'], paye:['payée','payées'], annulation:['annulée','annulées'], indisponible:['indisponible','indisponibles'], nemeconcerne:['hors périmètre','hors périmètre'] };
+const vxStatusAdj = (k, n) => (VX_STATUS_ADJ[k] || [k, k])[n > 1 ? 1 : 0];
+
+/* ---------- Fabrication des réponses ---------- */
+function vxR(text, o){ o = o || {}; return { text, items:o.items || [], speech:o.speech || null, chips:o.chips || [], intent:o.intent || null, tone:o.tone || 'info', more:o.more || 0 }; }
+function vxLimit(F){ return F && F.verbose ? 30 : 8; }
+function vxSay(arr, fn, max){
+  const n = arr.length, shown = arr.slice(0, max || 4).map(fn);
+  return vxList(shown) + (n > shown.length ? ' et ' + (n - shown.length) + ' autre' + (n - shown.length > 1 ? 's' : '') : '');
+}
+function vxBookingItem(b, extra){
+  const n = vxNights(b);
+  const parts = [vxAptName(b.apartmentId), n ? vxPlural(n, 'nuit') : null, vxGuests(b) ? vxPlural(vxGuests(b), 'voyageur') : null, extra].filter(Boolean);
+  return { t: b.client || 'Client sans nom', s: parts.join(' • '), b: vxDateDay(b.checkin) + ' → ' + vxDateDay(b.checkout), c: b.status };
+}
+function vxItems(list, fn, F, o){
+  const max = (o && o.max) || vxLimit(F);
+  const items = list.slice(0, max).map(fn);
+  return { items, more: Math.max(0, list.length - items.length) };
+}
+function vxPeriodOr(F, prefer, fallbackDays, fallbackLabel){
+  const p = F.period(prefer);
+  if(p) return p;
+  const today = todayISO();
+  return { start: today, end: addDaysISO(today, fallbackDays), label: fallbackLabel, kind: 'range', rolling: true, implicit: true };
+}
+const VX_CHIPS = {
+  arr: ['Et les départs ?', 'Les vols à l’arrivée', 'Plus de détails'],
+  dep: ['Et les arrivées ?', 'Quels ménages sont à faire ?', 'Plus de détails'],
+  free: ['Et le mois prochain ?', 'Quand est-ce libre ?', 'Taux d’occupation'],
+  occ: ['Et le mois dernier ?', 'Par logement', 'Combien ai-je gagné ?'],
+  money: ['Et le mois dernier ?', 'Par logement', 'Taux d’occupation'],
+  who: ['Quelles sont les arrivées demain ?', 'Quels ménages sont à faire ?'],
+  client: ['Son téléphone ?', 'Combien doit-il ?', 'Quand part-il ?'],
+  agenda: ['Et demain ?', 'Quels ménages sont à faire ?'],
+  options: ['Qui n’a pas encore payé ?', 'Prochaines arrivées'],
+  unpaid: ['Quelles réservations sont en option ?', 'Prochaines arrivées'],
+};
+
+/* ====================== LES INTENTIONS ====================== */
+const VXH = {};
+
+VXH.greet = F => {
+  const today = todayISO();
+  const arr = bookings.filter(b => vxActive(b) && b.checkin === today).length;
+  const dep = bookings.filter(b => vxActive(b) && b.checkout === today).length;
+  const here = apartments.filter(a => bookings.some(b => String(b.apartmentId) === String(a.id) && vxBlocking(b) && b.status !== 'indisponible' && b.checkin <= today && b.checkout > today)).length;
+  const hour = new Date().getHours();
+  const hello = /\bbonsoir\b/.test(F.t) ? 'Bonsoir' : /\b(?:salut|coucou|hello|hey|yo)\b/.test(F.t) ? 'Salut' : (hour >= 18 || hour < 5) && !/\bbonjour\b/.test(F.t) ? 'Bonsoir' : 'Bonjour';
+  const bits = [];
+  if(arr) bits.push(vxPlural(arr, 'arrivée')); if(dep) bits.push(vxPlural(dep, 'départ'));
+  if(here) bits.push(vxPlural(here, 'logement') + ' occupé' + (here > 1 ? 's' : ''));
+  return vxR(hello + ' ! ' + (bits.length ? 'Aujourd’hui : ' + vxList(bits) + '.' : 'Rien de particulier aujourd’hui.') + ' Que veux-tu savoir ?', { intent:'greet', chips:['Résumé de la journée', 'Qui est là en ce moment ?', 'Prochaines arrivées'] });
+};
+VXH.thanks = () => vxR(['Avec plaisir !', 'De rien !', 'Toujours là si besoin.'][Math.floor(Math.random() * 3)], { intent:'thanks' });
+VXH.bye = () => vxR('À bientôt !', { intent:'bye' });VXH.whoami = () => vxR('Je suis l’assistant de ta conciergerie : je réponds à tes questions sur les réservations, les logements, l’Agenda et les revenus, et je prépare les créations ou modifications à valider.', { intent:'whoami' });
+VXH.dateq = () => {
+  const today = todayISO(), now = new Date();
+  return vxR('Nous sommes ' + VX_DAYS_FR[vxDow(today)] + ' ' + vxDateLong(today) + ', il est ' + now.getHours() + ' h ' + String(now.getMinutes()).padStart(2,'0') + '.', { intent:'dateq' });
+};
+VXH.help = () => vxR('Voici ce que je comprends :', {
+  intent:'help',
+  items: [
+    { t:'Qui est là', s:'« Qui loge en ce moment ? », « Qui sera là samedi ? »' },
+    { t:'Arrivées et départs', s:'« Qui arrive demain ? », « Départs de la semaine », « Les vols à l’arrivée »' },
+    { t:'Disponibilités', s:'« Villa X est libre du 10 au 15 décembre ? », « Quand est-ce libre ? »' },
+    { t:'Revenus et occupation', s:'« Combien ai-je gagné en octobre ? », « Taux d’occupation de l’année »' },
+    { t:'Paiements', s:'« Qui n’a pas encore payé ? », « Réservations en option »' },
+    { t:'Clients', s:'« Téléphone de Dupont », « Où loge Martin ? », puis « Et son solde ? »' },
+    { t:'Agenda et ménages', s:'« Ménages de la semaine », « Mon agenda demain », « Quand passe le plombier ? »' },
+    { t:'Statistiques', s:'« Combien de réservations Airbnb cette année ? », « Séjour le plus long »' },
+    { t:'Ordres', s:'« Ajoute une réservation… », « Annule la réservation de Dupont »' },
+  ],
+  speech:'Je peux te dire qui est là, les arrivées et les départs, les disponibilités, les revenus, les paiements en attente, les infos d’un client, l’Agenda et les ménages. Dis par exemple : qui arrive demain ?'
+});
+VXH.repeat = () => vxCtx.result ? vxCtx.result : vxR('Je n’ai encore rien dit. Pose-moi une question !', { intent:'repeat' });
+
+/* --- Qui est là (à une date) --- */
+VXH.who = F => {
+  const p = F.period('future'), day = p && (p.kind === 'day') ? p.start : todayISO();
+  const list = F.apts.length ? F.apts : apartments;
+  if(!list.length) return vxR('Aucun logement enregistré.', { intent:'who' });
+  const rows = list.map(a => {
+    const cur = bookings.filter(b => String(b.apartmentId) === String(a.id) && vxBlocking(b) && b.checkin <= day && b.checkout > day).sort((x, y) => x.checkout.localeCompare(y.checkout))[0];
+    return { a, cur };
+  });
+  const when = day === todayISO() ? 'en ce moment' : vxDayLabel(day);
+  const items = rows.map(({ a, cur }) => !cur ? { t:a.name, s:'Libre', b:'libre', c:'libre' }
+    : cur.status === 'indisponible' ? { t:a.name, s:'Indisponible jusqu’au ' + vxDateLong(cur.checkout), b:'indisponible', c:'indisponible' }
+    : { t:a.name, s:(cur.client || 'Client non renseigné') + (cur.status === 'option' ? ' (option)' : '') + ' • départ ' + vxDayLabel(cur.checkout), b:vxGuests(cur) ? vxPlural(vxGuests(cur), 'voyageur') : '', c:cur.status });
+  const occ = rows.filter(r => r.cur && r.cur.status !== 'indisponible'), free = rows.filter(r => !r.cur);
+  const speech = (occ.length ? 'Occupés ' + when + ' : ' + vxSay(occ, r => r.a.name + ' par ' + (r.cur.client || 'un client'), 5) + '. ' : 'Personne ' + when + '. ') + (free.length ? 'Libres : ' + vxSay(free, r => r.a.name, 5) + '.' : '');
+  return vxR(occ.length + ' logement' + (occ.length > 1 ? 's' : '') + ' occupé' + (occ.length > 1 ? 's' : '') + ' sur ' + rows.length + ' ' + when + ' :', { intent:'who', items, speech, chips:VX_CHIPS.who });
+};
+
+/* --- Arrivées / départs / mouvements --- */
+function vxMovements(F, kind){
+  const p = vxPeriodOr(F, 'future', 8, 'les 7 prochains jours');
+  const arrOk = kind !== 'dep', depOk = kind !== 'arr';
+  const wantFlight = VX_RE.flights.test(F.t), wantBaby = VX_RE.babies.test(F.t) && /\b(?:bebes?|lits? bebe|chaise haute|nourrissons?)\b/.test(F.t);
+  const rows = [];
+  bookings.forEach(b => {
+    if(!vxActive(b)) return;
+    if(F.apts.length && !F.apts.some(a => String(a.id) === String(b.apartmentId))) return;
+    if(F.source && b.source !== F.source) return;
+    if(F.status && b.status !== F.status) return;
+    if(arrOk && b.checkin >= p.start && b.checkin < p.end) rows.push({ b, type:'arr', date:b.checkin });
+    if(depOk && b.checkout >= p.start && b.checkout < p.end) rows.push({ b, type:'dep', date:b.checkout });
+  });
+  let list = rows;
+  if(wantFlight) list = list.filter(r => r.type === 'arr' && (r.b.flightNumber || r.b.flightTime));
+  if(wantBaby) list = list.filter(r => Number(r.b.babies) > 0);
+  list.sort((a, b) => a.date.localeCompare(b.date) || (a.type === 'dep' ? -1 : 1));
+  const noun = kind === 'arr' ? 'arrivée' : kind === 'dep' ? 'départ' : 'mouvement';
+  const where = F.apts.length ? ' (' + vxList(F.apts.map(a => a.name)) + ')' : '';
+  const intent = kind === 'arr' ? 'arr' : kind === 'dep' ? 'dep' : 'moves';
+  if(!list.length){
+    const what = wantFlight ? 'Aucun vol renseigné pour les arrivées' : wantBaby ? 'Aucun bébé attendu' : 'Aucun' + (kind === 'arr' ? 'e arrivée' : kind === 'dep' ? ' départ' : ' mouvement');
+    return vxR(what + ' ' + p.label + where + '.', { intent, chips:VX_CHIPS[intent] });
+  }
+  const guests = list.reduce((s, r) => s + vxGuests(r.b), 0);
+  const head = (wantFlight ? 'Vols : ' : wantBaby ? 'Bébés attendus : ' : '') + vxPlural(list.length, noun, noun === 'mouvement' ? 'mouvements' : noun + 's') + ' ' + p.label + where + (guests && kind === 'arr' ? ' (' + vxPlural(guests, 'voyageur') + ')' : '') + ' :';
+  const { items, more } = vxItems(list, r => {
+    const extra = [];
+    if(r.type === 'arr' && r.b.checkinTime) extra.push('arrivée ' + r.b.checkinTime);
+    if(r.type === 'dep' && r.b.checkoutTime) extra.push('départ ' + r.b.checkoutTime);
+    if(r.type === 'arr' && (r.b.flightNumber || r.b.flightTime)) extra.push('vol ' + [r.b.flightNumber, r.b.flightTime].filter(Boolean).join(' '));
+    if(Number(r.b.babies) > 0) extra.push(vxPlural(Number(r.b.babies), 'bébé'));
+    const it = vxBookingItem(r.b, extra.join(' • '));
+    it.b = (kind === 'both' ? (r.type === 'arr' ? 'Arrivée · ' : 'Départ · ') : '') + vxDayLabel(r.date);
+    return it;
+  }, F);
+  const speech = head.replace(/ :$/, ' : ') + vxSay(list, r => (r.b.client || 'client sans nom') + ' à ' + vxAptName(r.b.apartmentId) + (p.kind !== 'day' ? ' ' + vxDayLabel(r.date) : '') + (kind === 'both' ? (r.type === 'arr' ? ', arrivée' : ', départ') : '') + (wantFlight && r.b.flightTime ? ', vol à ' + r.b.flightTime : ''), F.verbose ? 8 : 4) + '.';
+  return vxR(head, { intent, items, more, speech, chips:VX_CHIPS[intent] || [] });
+}
+VXH.arr = F => vxMovements(F, 'arr');
+VXH.dep = F => vxMovements(F, 'dep');
+VXH.moves = F => vxMovements(F, 'both');
+
+/* --- Disponibilités --- */
+VXH.free = F => {
+  const today = todayISO();
+  // « Quand est-ce libre ? » / prochaine disponibilité
+  if(/\b(?:quand|prochaine?s? (?:disponibilites?|dispo\w*|creneau\w*|periode\w*)|a partir de quand|jusqu a quand|premiere? (?:date|dispo\w*))\b/.test(F.t) && !F.period('future')){
+    const list = F.apts.length ? F.apts : apartments;
+    const items = list.map(a => {
+      const { gaps, current } = vxFreeGaps(a.id, today, 400);
+      const g = gaps[0];
+      if(!g) return { t:a.name, s:'Aucune période libre trouvée' };
+      const len = g.end ? nightsBetween(g.start, g.end) : null;
+      const s = (current ? 'Occupé jusqu’au ' + vxDateLong(current.checkout) + '. ' : '') + (g.start === today ? 'Libre dès maintenant' : 'Libre à partir du ' + vxDateLong(g.start)) + (g.end ? ' jusqu’au ' + vxDateLong(g.end) + ' (' + vxPlural(len, 'nuit') + ')' : ' sans limite connue');
+      return { t:a.name, s, b: g.start === today ? 'libre' : vxDayLabel(g.start), c: g.start === today ? 'libre' : 'option' };
+    });
+    const speech = vxSay(list.map((a, i) => ({ a, it: items[i] })), x => x.a.name + ' : ' + x.it.s.replace(/\.$/, ''), 3) + '.';
+    return vxR('Prochaines disponibilités :', { intent:'free', items, speech, chips:VX_CHIPS.free });
+  }
+  const p = vxPeriodOr(F, 'future', 1, 'ce soir');
+  if(p.implicit) { p.label = 'ce soir'; }
+  const isStay = p.kind === 'stay';
+  let start = p.start; const end = isStay ? p.stayEnd : p.end;
+  if(!isStay && p.start < today && p.end > today){ start = today; if(p.kind === 'month') p.label = 'd’ici la fin de ' + VX_MONTHS_FR[p.month]; }
+  const nights = Math.max(1, nightsBetween(start, end));
+  const lab = isStay ? p.label : (p.kind === 'day' ? 'la nuit ' + (p.start === today ? 'prochaine' : 'du ' + vxDateLong(p.start)) : p.label);
+
+  // Un ou plusieurs logements ciblés
+  if(F.apts.length){
+    const items = [], spoken = [];
+    F.apts.forEach(a => {
+      const conflicts = bookings.filter(b => String(b.apartmentId) === String(a.id) && vxBlocking(b) && vxOverlap(b, start, end)).sort((x, y) => x.checkin.localeCompare(y.checkin));
+      if(!conflicts.length){
+        items.push({ t:a.name, s:'Libre ' + (p.kind === 'day' ? lab : p.label) + ' (' + vxPlural(nights, 'nuit') + ')', b:'libre', c:'libre' });
+        spoken.push(a.name + ' est libre ' + (p.kind === 'day' ? lab : p.label));
+      }else{
+        const usedN = vxOccupiedNights(a.id, start, end).used, freeN = nights - usedN;
+        const c = conflicts[0];
+        items.push({ t:a.name, s: (freeN > 0 ? 'Partiellement libre (' + vxPlural(freeN, 'nuit') + ' sur ' + nights + ')' : 'Pas libre') + ' • ' + (c.client || 'réservation') + ' du ' + vxDateLong(c.checkin) + ' au ' + vxDateLong(c.checkout) + (c.status === 'option' ? ' (option)' : ''), b: freeN > 0 ? 'partiel' : 'occupé', c: freeN > 0 ? 'option' : 'paye' });
+        spoken.push(a.name + (freeN > 0 ? ' est partiellement libre, ' + vxPlural(freeN, 'nuit') + ' sur ' + nights : ' n’est pas libre') + ', occupé par ' + (c.client || 'une réservation') + ' du ' + vxDateLong(c.checkin) + ' au ' + vxDateLong(c.checkout));
+      }
+    });
+    return vxR((F.apts.length === 1 ? items[0].s.startsWith('Libre') ? 'Oui, ' + F.apts[0].name + ' est libre ' : 'Non, ' : 'Disponibilités ') + (F.apts.length === 1 ? (items[0].s.startsWith('Libre') ? (p.kind === 'day' ? lab : p.label) + '.' : F.apts[0].name + ' n’est pas entièrement libre ' + (p.kind === 'day' ? lab : p.label) + '.') : (p.kind === 'day' ? lab : p.label) + ' :'), { intent:'free', items: F.apts.length === 1 && items[0].s.startsWith('Libre') ? [] : items, speech: spoken.join('. ') + '.', chips:VX_CHIPS.free });
+  }
+  // Tous les logements
+  const full = [], partial = [], busy = [];
+  apartments.forEach(a => {
+    const { used, n } = vxOccupiedNights(a.id, start, end);
+    if(used === 0) full.push(a); else if(used < n) partial.push({ a, free: n - used }); else busy.push(a);
+  });
+  const items = [];
+  full.forEach(a => items.push({ t:a.name, s:'Libre ' + (p.kind === 'day' ? '' : 'toute la période'), b:'libre', c:'libre' }));
+  partial.forEach(x => items.push({ t:x.a.name, s:vxPlural(x.free, 'nuit') + ' libre' + (x.free > 1 ? 's' : ''), b:'partiel', c:'option' }));
+  const head = full.length ? vxPlural(full.length, 'logement') + ' libre' + (full.length > 1 ? 's' : '') + ' ' + lab + ' :' : 'Aucun logement n’est libre ' + (p.kind === 'day' ? lab : 'sur toute la période (' + p.label + ')') + (partial.length ? ', mais certains le sont en partie :' : '.');
+  const speech = (full.length ? 'Libres ' + lab + ' : ' + vxSay(full, a => a.name, 6) + '.' : 'Aucun logement n’est libre ' + (p.kind === 'day' ? lab : 'sur toute la période') + '.') + (partial.length ? ' Partiellement libres : ' + vxSay(partial, x => x.a.name + ', ' + vxPlural(x.free, 'nuit'), 4) + '.' : '');
+  return vxR(head, { intent:'free', items: items.length ? items : [], speech, chips:VX_CHIPS.free });
+};
+
+/* --- Taux d'occupation --- */
+VXH.occ = F => {
+  const p = vxPeriodOr(F, 'past', 0, '') ;
+  let start, end, label;
+  if(p.implicit){ const t0 = todayISO(), y = vxYearOf(t0), m = parseISO(t0).m; start = toISO(y, m, 1); end = addDaysISO(start, daysInMonth(y, m)); label = vxMonthLabel(y, m); }
+  else { start = p.start; end = p.end; label = p.name || p.label; }
+  const list = F.apts.length ? F.apts : apartments;
+  if(!list.length) return vxR('Aucun logement enregistré.', { intent:'occ' });
+  const per = list.map(a => ({ a, ...vxOccupiedNights(a.id, start, end) }));
+  const used = per.reduce((s, x) => s + x.used, 0), total = per.reduce((s, x) => s + x.n, 0);
+  const rate = total ? Math.round(used / total * 100) : 0;
+  let items = [];
+  if(p.kind === 'year' || (p.kind === 'range' && nightsBetween(start, end) > 70)){
+    // détail mensuel
+    const y0 = parseISO(start);
+    for(let k = 0; k < 14; k++){
+      const d0 = new Date(Date.UTC(y0.y, y0.m + k, 1)), ms = toISO(d0.getUTCFullYear(), d0.getUTCMonth(), 1);
+      if(ms >= end) break;
+      const me = toISO(d0.getUTCMonth() === 11 ? d0.getUTCFullYear() + 1 : d0.getUTCFullYear(), (d0.getUTCMonth() + 1) % 12, 1);
+      const agg = list.reduce((s, a) => { const o = vxOccupiedNights(a.id, ms < start ? start : ms, me > end ? end : me); return { used: s.used + o.used, n: s.n + o.n }; }, { used:0, n:0 });
+      if(agg.n && (agg.used || ms >= todayISO())) items.push({ t: vxCap(VX_MONTHS_FR[d0.getUTCMonth()]) + (d0.getUTCFullYear() !== vxYearOf(todayISO()) ? ' ' + d0.getUTCFullYear() : ''), s: agg.used + ' nuitées sur ' + agg.n, b: Math.round(agg.used / agg.n * 100) + ' %', c: agg.used / agg.n >= 0.6 ? 'paye' : agg.used / agg.n >= 0.3 ? 'option' : 'indisponible' });
+    }
+  }else if(list.length > 1 || F.perApt){
+    items = per.map(x => ({ t:x.a.name, s:x.used + ' nuitées sur ' + x.n, b:(x.n ? Math.round(x.used / x.n * 100) : 0) + ' %', c: x.used / x.n >= 0.6 ? 'paye' : x.used / x.n >= 0.3 ? 'option' : 'indisponible' }));
+  }
+  const head = 'Taux d’occupation ' + (/^(?:du |de la|de l’|des |d’|le |les |à |pour |pendant |cet |cette |ce |aujourd|demain|hier|la |dans |il y a|jusqu|avant|après)/.test(label) ? '' : 'de ') + label + (F.apts.length ? ' (' + vxList(F.apts.map(a => a.name)) + ')' : '') + ' : ' + rate + ' % (' + used + ' nuitées sur ' + total + ').';
+  return vxR(head, { intent:'occ', items, speech:'Taux d’occupation ' + (/^(?:du |de la|de l’|des |d’|le |les |à |pour |pendant |cet |cette |ce |aujourd|demain|hier|la |dans |il y a|jusqu|avant|après)/.test(label) ? '' : 'de ') + label + (F.apts.length ? ', ' + vxList(F.apts.map(a => a.name)) : '') + ' : ' + rate + ' pour cent.', chips:VX_CHIPS.occ });
+};
+
+/* --- Revenus --- */
+VXH.money = F => {
+  const p = vxPeriodOr(F, 'past', 0, '');
+  const t0 = todayISO(), ty = vxYearOf(t0), tm = parseISO(t0).m;
+  let start, end, label, prev = null;
+  if(p.implicit){ start = toISO(ty, tm, 1); end = addDaysISO(start, daysInMonth(ty, tm)); label = vxMonthLabel(ty, tm); }
+  else { start = p.start; end = p.end; label = p.name || p.label; }
+  if(p.kind === 'month' || p.implicit){
+    const y = parseISO(start).y, m = parseISO(start).m, py = m === 0 ? y - 1 : y, pm = (m + 11) % 12;
+    prev = { start: toISO(py, pm, 1), end: start, label: vxMonthLabel(py, pm) };
+  }
+  const aptSet = F.apts.length ? new Set(F.apts.map(a => String(a.id))) : null;
+  const r = vxRevenue(start, end, aptSet, F.source);
+  const items = [
+    { t:'Commissions encaissées', s:'Réservations « Arrhes payées » ou « Payé »', b:vxMoney(r.com) },
+    { t:'Prestations', s:'Liées aux réservations et services généraux', b:vxMoney(r.serv) },
+  ];
+  if(r.pend) items.push({ t:'Commissions en option', s:'Pas encore comptées dans le total', b:vxMoney(r.pend), c:'option' });
+  if(r.gross) items.push({ t:'Montant des séjours (brut)', s:vxPlural(r.count, 'réservation') + ' arrivant sur la période', b:vxMoney(r.gross) });
+  if((list => list.length > 1)(F.apts.length ? F.apts : apartments) && (F.perApt || !F.apts.length)){
+    (F.apts.length ? F.apts : apartments).forEach(a => { const x = vxRevenue(start, end, new Set([String(a.id)]), F.source); if(x.total || x.gross) items.push({ t:'· ' + a.name, s:'Commission + prestations', b:vxMoney(x.total) }); });
+  }
+  let cmp = '';
+  if(prev){
+    const pr = vxRevenue(prev.start, prev.end, aptSet, F.source);
+    if(pr.total || r.total){ const d = Math.round((r.total - pr.total) * 100) / 100; cmp = ' ' + (d === 0 ? 'Identique à ' : d > 0 ? 'En hausse de ' + vxMoney(d) + ' par rapport à ' : 'En baisse de ' + vxMoney(-d) + ' par rapport à ') + prev.label + ' (' + vxMoney(pr.total) + ').'; }
+  }
+  const who = F.apts.length ? ' (' + vxList(F.apts.map(a => a.name)) + ')' : '';
+  const src = F.source ? ' via ' + (SOURCES.find(s => s.key === F.source) || {}).label : '';
+  const head = 'Pour ' + label + who + src + ' : ' + vxMoney(r.total) + ' au total (commissions ' + vxMoney(r.com) + ', prestations ' + vxMoney(r.serv) + ').' + cmp;
+  return vxR(head, { intent:'money', items, speech:'Pour ' + label + (F.apts.length ? ', ' + vxList(F.apts.map(a => a.name)) : '') + src + ', tu as ' + vxMoney(r.total) + ' : ' + vxMoney(r.com) + ' de commissions et ' + vxMoney(r.serv) + ' de prestations.' + cmp, chips:VX_CHIPS.money });
+};
+
+/* --- Options (réservations à confirmer) --- */
+VXH.opts = F => {
+  const today = todayISO(), p = F.period('future');
+  let list = bookings.filter(b => b.status === 'option' && b.checkout && b.checkout >= today);
+  if(p) list = list.filter(b => vxOverlap(b, p.start, p.end));
+  if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
+  if(F.source) list = list.filter(b => b.source === F.source);
+  list.sort((a, b) => (a.checkin || '').localeCompare(b.checkin || ''));
+  if(!list.length) return vxR('Aucune réservation en option à confirmer' + (p ? ' ' + p.label : '') + '.', { intent:'opts', chips:VX_CHIPS.options });
+  const { items, more } = vxItems(list, b => vxBookingItem(b), F);
+  return vxR(vxPlural(list.length, 'réservation') + ' en option à confirmer' + (p ? ' ' + p.label : '') + ' :', { intent:'opts', items, more, speech: vxPlural(list.length, 'réservation') + ' en option : ' + vxSay(list, b => (b.client || 'client sans nom') + ' à ' + vxAptName(b.apartmentId) + ' du ' + vxDateLong(b.checkin), F.verbose ? 8 : 4) + '.', chips:VX_CHIPS.options });
+};
+
+/* --- Paiements à suivre --- */
+VXH.unpaid = F => {
+  const today = todayISO(), p = F.period('future');
+  let list = bookings.filter(b => (b.status === 'option' || b.status === 'arrhes') && b.checkout && b.checkout >= (p ? p.start : addDaysISO(today, -30)));
+  if(p) list = list.filter(b => vxOverlap(b, p.start, p.end));
+  if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
+  if(F.source) list = list.filter(b => b.source === F.source);
+  const onlyDeposit = VX_RE.deposit.test(F.t) && !/\b(?:solde|reste|doit)\b/.test(F.t);
+  const depMissing = VX_RE.deposit.test(F.t) && /\b(?:pas|non|manqu\w*|sans|encore|attente)\b/.test(F.t);
+  if(depMissing) list = list.filter(b => b.status === 'option' || (b.status === 'arrhes' && !(Number(b.depositAmount) > 0)));
+  else if(onlyDeposit) list = list.filter(b => b.status === 'arrhes');
+  const rows = list.map(b => {
+    const total = b.total != null ? Number(b.total) : null, dep = b.depositAmount != null ? Number(b.depositAmount) : null;
+    const rest = b.status === 'arrhes' ? (total != null ? Math.max(0, total - (dep || 0)) : null) : total;
+    return { b, rest };
+  }).sort((x, y) => (x.b.checkin || '').localeCompare(y.b.checkin || ''));
+  if(!rows.length) return vxR('Aucun paiement en attente' + (p ? ' ' + p.label : '') + '. 👍', { intent:'unpaid', chips:VX_CHIPS.unpaid });
+  const sum = rows.reduce((s, r) => s + (r.rest || 0), 0);
+  const { items, more } = vxItems(rows, r => {
+    const it = vxBookingItem(r.b, r.b.status === 'option' ? 'aucun acompte reçu' : 'arrhes reçues');
+    it.b = r.rest != null ? vxMoney(r.rest) : 'à régler'; return it;
+  }, F);
+  return vxR(vxPlural(rows.length, 'réservation') + ' avec un paiement à suivre' + (sum ? ' (reste à encaisser : ' + vxMoney(sum) + ')' : '') + ' :', { intent:'unpaid', items, more, speech: vxPlural(rows.length, 'réservation') + ' avec un paiement à suivre' + (sum ? ', soit ' + vxMoney(sum) + ' à encaisser' : '') + '. ' + vxSay(rows, r => (r.b.client || 'client sans nom') + (r.rest != null ? ' ' + vxMoney(r.rest) : ''), 4) + '.', chips:VX_CHIPS.unpaid });
+};
+
+/* --- Agenda / ménages --- */
+function vxAgendaList(F, cat){
+  const p = vxPeriodOr(F, 'future', 8, 'les 7 prochains jours');
+  let list = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(ev => ev && ev.start_at && ev.start_at.slice(0,10) >= p.start && ev.start_at.slice(0,10) < p.end);
+  if(cat) list = list.filter(ev => ev.category === cat);
+  if(F.apts.length) list = list.filter(ev => F.apts.some(a => String(a.id) === String(ev.apartment_id)));
+  // recherche libre (« quand passe le plombier ? »)
+  const key = F.words.filter(w => w.length >= 4 && !VX_STOP.has(w) && !VX_RE.agenda.test(w) && !F.apts.some(a => vxNorm(a.name).includes(w)));
+  if(!cat && key.length){
+    const hit = list.filter(ev => { const hay = vxNorm((ev.title || '') + ' ' + (ev.description || '') + ' ' + (ev.location || '')); return key.some(k => hay.includes(k)); });
+    if(hit.length) list = hit;
+  }
+  list.sort((a, b) => a.start_at.localeCompare(b.start_at));
+  return { list, p };
+}
+function vxNextEvent(F, cat, afterISO){
+  const ev = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(e => e && e.start_at && e.start_at.slice(0,10) >= afterISO && (!cat || e.category === cat) && (!F.apts.length || F.apts.some(a => String(a.id) === String(e.apartment_id)))).sort((a, b) => a.start_at.localeCompare(b.start_at))[0];
+  if(!ev) return '';
+  const apt = apartments.find(a => String(a.id) === String(ev.apartment_id));
+  return ' Le prochain est « ' + (ev.title || 'événement') + ' »' + (apt ? ' (' + apt.name + ')' : '') + ' ' + vxDayLabel(ev.start_at.slice(0,10)) + '.';
+}
+const VX_CAT_LABEL = { menage:'ménage', maintenance:'maintenance', proprietaire:'propriétaire', administratif:'administratif', personnel:'personnel' };
+VXH.clean = F => {
+  const { list, p } = vxAgendaList(F, 'menage');
+  const sameDay = ev => { const d = ev.start_at.slice(0,10); return bookings.some(b => vxActive(b) && String(b.apartmentId) === String(ev.apartment_id) && b.checkin === d); };
+  if(!list.length){
+    const deps = bookings.filter(b => vxActive(b) && b.checkout >= p.start && b.checkout < p.end && (!F.apts.length || F.apts.some(a => String(a.id) === String(b.apartmentId)))).sort((a, b) => a.checkout.localeCompare(b.checkout));
+    if(!deps.length) return vxR('Aucun ménage planifié dans l’Agenda ' + p.label + ', et aucun départ à nettoyer.' + vxNextEvent(F, 'menage', p.end), { intent:'clean', chips:VX_CHIPS.agenda });
+    const { items, more } = vxItems(deps, b => ({ t:vxAptName(b.apartmentId), s:'Départ de ' + (b.client || 'client sans nom'), b:vxDayLabel(b.checkout), c:b.status }), F);
+    return vxR('Aucun ménage planifié dans l’Agenda ' + p.label + '. Départs à prévoir :', { intent:'clean', items, more, speech:'Aucun ménage planifié ' + p.label + '. Départs à prévoir : ' + vxSay(deps, b => vxAptName(b.apartmentId) + ' ' + vxDayLabel(b.checkout), 4) + '.', chips:VX_CHIPS.agenda });
+  }
+  const { items, more } = vxItems(list, ev => {
+    const apt = apartments.find(a => String(a.id) === String(ev.apartment_id)), d = ev.start_at.slice(0,10);
+    return { t:apt ? apt.name : (ev.title || 'Ménage'), s:vxDayLabel(d) + ' à ' + new Date(ev.start_at).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }), b:sameDay(ev) ? 'arrivée le jour même' : '', c:sameDay(ev) ? 'annulation' : 'paye' };
+  }, F);
+  return vxR(vxPlural(list.length, 'ménage') + ' planifié' + (list.length > 1 ? 's' : '') + ' ' + p.label + ' :', { intent:'clean', items, more, speech: vxPlural(list.length, 'ménage') + ' ' + p.label + ' : ' + vxSay(list, ev => { const apt = apartments.find(a => String(a.id) === String(ev.apartment_id)); return (apt ? apt.name : 'logement non précisé') + ' ' + vxDayLabel(ev.start_at.slice(0,10)) + (sameDay(ev) ? ', arrivée le jour même' : ''); }, 4) + '.', chips:VX_CHIPS.agenda });
+};
+VXH.agenda = F => {
+  const { list, p } = vxAgendaList(F, F.category === 'menage' ? null : F.category);
+  const catLabel = F.category && VX_CAT_LABEL[F.category] ? ' (' + VX_CAT_LABEL[F.category] + ')' : '';
+  if(!list.length) return vxR('Rien de prévu dans l’Agenda' + catLabel + ' ' + p.label + '.' + vxNextEvent(F, F.category === 'menage' ? null : F.category, p.end), { intent:'agenda', chips:VX_CHIPS.agenda });
+  const { items, more } = vxItems(list, ev => {
+    const apt = apartments.find(a => String(a.id) === String(ev.apartment_id));
+    return { t:ev.title || vxCap(VX_CAT_LABEL[ev.category] || 'Événement'), s:vxDayLabel(ev.start_at.slice(0,10)) + ' à ' + new Date(ev.start_at).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }) + (apt ? ' • ' + apt.name : ev.location ? ' • ' + ev.location : ''), b:VX_CAT_LABEL[ev.category] || '' };
+  }, F);
+  return vxR(vxPlural(list.length, 'événement') + ' dans l’Agenda' + catLabel + ' ' + p.label + ' :', { intent:'agenda', items, more, speech: vxPlural(list.length, 'événement') + ' ' + p.label + ' : ' + vxSay(list, ev => (ev.title || 'événement') + ' ' + vxDayLabel(ev.start_at.slice(0,10)) + ' à ' + new Date(ev.start_at).getHours() + ' h' + (new Date(ev.start_at).getMinutes() ? String(new Date(ev.start_at).getMinutes()).padStart(2,'0') : ''), F.verbose ? 8 : 4) + '.', chips:VX_CHIPS.agenda });
+};
+
+/* --- Résumé de la journée --- */
+VXH.brief = F => {
+  const p = vxPeriodOr(F, 'future', 1, 'aujourd’hui');
+  const act = bookings.filter(b => vxActive(b));
+  const arr = act.filter(b => b.checkin >= p.start && b.checkin < p.end), dep = act.filter(b => b.checkout >= p.start && b.checkout < p.end);
+  const here = apartments.filter(a => bookings.some(b => String(b.apartmentId) === String(a.id) && vxBlocking(b) && b.status !== 'indisponible' && b.checkin <= p.start && b.checkout > p.start));
+  const events = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(ev => ev && ev.start_at && ev.start_at.slice(0,10) >= p.start && ev.start_at.slice(0,10) < p.end);
+  const opts = bookings.filter(b => b.status === 'option' && b.checkout >= todayISO()).length;
+  const items = [
+    { t:'Arrivées', s: arr.length ? vxSay(arr, b => (b.client || 'client sans nom') + ' (' + vxAptName(b.apartmentId) + ')', 4) : 'Aucune', b:String(arr.length), c: arr.length ? 'paye' : '' },
+    { t:'Départs', s: dep.length ? vxSay(dep, b => (b.client || 'client sans nom') + ' (' + vxAptName(b.apartmentId) + ')', 4) : 'Aucun', b:String(dep.length), c: dep.length ? 'option' : '' },
+    { t:'Logements occupés', s: here.length ? vxSay(here, a => a.name, 5) : 'Aucun', b: here.length + '/' + apartments.length },
+    { t:'Agenda', s: events.length ? vxSay(events, ev => ev.title || 'événement', 4) : 'Rien de prévu', b:String(events.length) },
+  ];
+  if(opts) items.push({ t:'À confirmer', s:vxPlural(opts, 'réservation') + ' en option', b:String(opts), c:'option' });
+  return vxR('Résumé ' + (p.label.startsWith('aujourd') || p.label === 'demain' ? (p.label === 'demain' ? 'de demain' : 'd’aujourd’hui') : p.label) + ' :', {
+    intent:'brief', items,
+    speech: 'Résumé ' + p.label + ' : ' + vxPlural(arr.length, 'arrivée') + ', ' + vxPlural(dep.length, 'départ') + ', ' + vxPlural(here.length, 'logement') + ' occupé' + (here.length > 1 ? 's' : '') + ' et ' + vxPlural(events.length, 'événement') + ' dans l’Agenda' + (opts ? '. ' + vxPlural(opts, 'réservation') + ' en option à confirmer' : '') + '.',
+    chips:['Les arrivées', 'Les départs', 'Quels ménages sont à faire ?'] });
+};
+
+/* --- Statistiques --- */
+VXH.stats = F => {
+  const t = F.t, p = vxPeriodOr(F, 'past', 0, '');
+  const t0 = todayISO(), ty = vxYearOf(t0), tm = parseISO(t0).m;
+  let start, end, label;
+  if(p.implicit){ start = toISO(ty, 0, 1); end = toISO(ty + 1, 0, 1); label = 'sur l’année ' + ty; }
+  else { start = p.start; end = p.end; label = p.label; }
+  let list = bookings.filter(b => b && b.checkin && b.checkin >= start && b.checkin < end);
+  if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
+  if(F.source) list = list.filter(b => b.source === F.source);
+  const wantCancel = F.status === 'annulation';
+  const act = list.filter(b => wantCancel ? b.status === 'annulation' : vxActive(b));
+  const who = (F.apts.length ? ' pour ' + vxList(F.apts.map(a => a.name)) : '') + (F.source ? ' via ' + (SOURCES.find(s => s.key === F.source) || {}).label : '');
+  if(/\b(?:meilleur\w*|plus (?:charge|rentable|occupe|rempli|gros)|top)\b/.test(t) && /\b(?:mois)\b/.test(t)){
+    const y = p.implicit ? ty : (p.year || parseISO(start).y);
+    const rows = VX_MONTHS_FR.map((nm, m) => { const s = toISO(y, m, 1), e = toISO(m === 11 ? y + 1 : y, (m + 1) % 12, 1); const r = vxRevenue(s, e, F.apts.length ? new Set(F.apts.map(a => String(a.id))) : null, F.source); const nights = (F.apts.length ? F.apts : apartments).reduce((sum, a) => sum + vxOccupiedNights(a.id, s, e).used, 0); return { nm, r, nights }; });
+    const byRev = rows.slice().sort((a, b) => b.r.total - a.r.total)[0], byNights = rows.slice().sort((a, b) => b.nights - a.nights)[0];
+    const items = rows.filter(x => x.nights || x.r.total).map(x => ({ t:vxCap(x.nm), s:x.nights + ' nuitées', b:vxMoney(x.r.total) }));
+    return vxR('En ' + y + ', le mois le plus rentable est ' + byRev.nm + ' (' + vxMoney(byRev.r.total) + ') et le plus occupé ' + byNights.nm + ' (' + byNights.nights + ' nuitées).', { intent:'stats', items, speech:'En ' + y + ', le mois le plus rentable est ' + byRev.nm + ' avec ' + vxMoney(byRev.r.total) + ', et le plus occupé est ' + byNights.nm + ' avec ' + byNights.nights + ' nuitées.' });
+  }
+  if(/\b(?:meilleur\w*|plus (?:rentable|occupe|rempli|demande|reserve)|rapporte(?: le)? plus|top)\b/.test(t) && /\b(?:logements?|appartements?|villas?|biens?)\b/.test(t)){
+    const rows = apartments.map(a => ({ a, r: vxRevenue(start, end, new Set([String(a.id)]), F.source), occ: vxOccupiedNights(a.id, start, end) })).sort((x, y) => y.r.total - x.r.total);
+    if(!rows.length) return vxR('Aucun logement enregistré.', { intent:'stats' });
+    return vxR('Le logement le plus rentable ' + label + ' est ' + rows[0].a.name + ' (' + vxMoney(rows[0].r.total) + ').', { intent:'stats', items: rows.map(x => ({ t:x.a.name, s:x.occ.used + ' nuitées sur ' + x.occ.n, b:vxMoney(x.r.total) })), speech:'Le logement le plus rentable ' + label + ' est ' + rows[0].a.name + ' avec ' + vxMoney(rows[0].r.total) + '.' });
+  }
+  if(/\b(?:plus long\w*|plus court\w*|plus gros\w*|plus cher\w*|plus petit\w*|record)\b/.test(t)){
+    const longest = /\bplus long/.test(t), shortest = /\bplus court/.test(t), biggest = /\bplus (?:gros|cher)/.test(t), smallest = /\bplus petit/.test(t);
+    const key = (longest || shortest) ? vxNights : (b => Number(b.total) || 0);
+    const sorted = act.filter(b => key(b) > 0).sort((a, b) => (longest || biggest) ? key(b) - key(a) : key(a) - key(b));
+    if(!sorted.length) return vxR('Aucune réservation à comparer ' + label + '.', { intent:'stats' });
+    const b = sorted[0];
+    const what = longest ? 'Le séjour le plus long' : shortest ? 'Le séjour le plus court' : biggest ? 'La plus grosse réservation' : 'La plus petite réservation';
+    const detail = (b.client || 'client sans nom') + ', ' + vxAptName(b.apartmentId) + ', du ' + vxDateLong(b.checkin) + ' au ' + vxDateLong(b.checkout) + ' (' + vxPlural(vxNights(b), 'nuit') + (b.total != null ? ', ' + vxMoney(b.total) : '') + ')';
+    return vxR(what + ' ' + label + who + ' : ' + detail + '.', { intent:'stats', items:[vxBookingItem(b)], speech: what + ' : ' + detail + '.' });
+  }
+  if(/\b(?:repartition|par plateforme|par origine|par source|plateformes?|origines?|d ou viennent|provenance)\b/.test(t)){
+    const by = {};
+    act.forEach(b => { const k = b.source || 'autre'; by[k] = by[k] || { n:0, nights:0, gross:0 }; by[k].n++; by[k].nights += vxNights(b); by[k].gross += Number(b.total) || 0; });
+    const keys = Object.keys(by).sort((a, b) => by[b].n - by[a].n);
+    if(!keys.length) return vxR('Aucune réservation ' + label + '.', { intent:'stats' });
+    const lab = k => (SOURCES.find(s => s.key === k) || {}).label || k;
+    return vxR('Répartition des réservations par origine ' + label + who + ' :', { intent:'stats', items: keys.map(k => ({ t:lab(k), s:vxPlural(by[k].nights, 'nuit') + ' • ' + vxMoney(by[k].gross), b:vxPlural(by[k].n, 'réservation') })), speech:vxCap(label) + ' : ' + vxList(keys.map(k => by[k].n + ' ' + lab(k))) + '.' });
+  }
+  const nights = act.reduce((s, b) => s + vxNights(b), 0), guests = act.reduce((s, b) => s + vxGuests(b), 0);
+  const avg = act.length ? Math.round(nights / act.length * 10) / 10 : 0;
+  const gross = act.reduce((s, b) => s + (b.total != null ? Number(b.total) : 0), 0);
+  const noun = wantCancel ? 'annulation' : 'réservation';
+  if(/\bduree moyenne|\bmoyenne\b.*\b(?:sejour|nuits?)\b|\bnuits? en moyenne\b/.test(t))
+    return vxR('Durée moyenne des séjours ' + label + who + ' : ' + String(avg).replace('.', ',') + ' nuits (' + vxPlural(act.length, 'réservation') + ').', { intent:'stats' });
+  if(/\bnuit(?:ee)?s?\b|\bnuitees\b/.test(t) && !/\bmoyenne\b/.test(t))
+    return vxR(vxPlural(nights, 'nuit') + ' réservée' + (nights > 1 ? 's' : '') + ' ' + label + who + ' (' + vxPlural(act.length, 'réservation') + ').', { intent:'stats' });
+  if(/\b(?:voyageurs?|personnes?|adultes?|enfants?|bebes?|monde)\b/.test(t) && !/\b(?:reservations?|sejours?)\b/.test(t))
+    return vxR(vxPlural(guests, 'voyageur') + ' ' + label + who + ' (' + vxPlural(act.length, 'réservation') + ').', { intent:'stats' });
+  if(/\bclients?\b/.test(t) && !/\b(?:reservations?|sejours?)\b/.test(t)){
+    const names = new Set(act.map(b => vxNorm(b.client)).filter(Boolean));
+    return vxR(vxPlural(names.size, 'client') + ' différent' + (names.size > 1 ? 's' : '') + ' ' + label + who + '.', { intent:'stats' });
+  }
+  const items = [{ t:'Nuitées', s:'Total des nuits réservées', b:String(nights) }, { t:'Durée moyenne', s:'Par séjour', b:String(avg).replace('.', ',') + ' nuits' }, { t:'Voyageurs', s:'Adultes, enfants et bébés', b:String(guests) }];
+  if(gross) items.push({ t:'Montant des séjours', s:'Total brut', b:vxMoney(gross) });
+  return vxR(vxPlural(act.length, noun) + ' ' + label + who + ' (' + vxPlural(nights, 'nuit') + ').', { intent:'stats', items: act.length ? items : [], speech: vxPlural(act.length, noun) + ' ' + label + who + ', soit ' + vxPlural(nights, 'nuit') + ' et ' + vxPlural(guests, 'voyageur') + '.' });
+};
+
+/* --- Liste de réservations --- */
+VXH.list = F => {
+  const today = todayISO(), p = F.period('auto');
+  let list = bookings.filter(b => b && b.checkin && b.checkout);
+  if(p) list = list.filter(b => vxOverlap(b, p.start, p.end)); else list = list.filter(b => b.checkout >= today);
+  if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
+  if(F.source) list = list.filter(b => b.source === F.source);
+  if(F.status) list = list.filter(b => b.status === F.status); else list = list.filter(b => b.status !== 'nemeconcerne');
+  list.sort((a, b) => a.checkin.localeCompare(b.checkin));
+  const what = (F.status ? vxStatusAdj(F.status, list.length) + ' ' : '');
+  const lab = p ? p.label : 'à venir', who = (F.apts.length ? ' (' + vxList(F.apts.map(a => a.name)) + ')' : '') + (F.source ? ' via ' + (SOURCES.find(s => s.key === F.source) || {}).label : '');
+  if(!list.length) return vxR('Aucune réservation ' + what + lab + who + '.', { intent:'list' });
+  const { items, more } = vxItems(list, b => vxBookingItem(b, F.status ? '' : vxStatusLabel(b.status)), F);
+  return vxR(vxPlural(list.length, 'réservation') + ' ' + what + lab + who + ' :', { intent:'list', items, more, speech: vxPlural(list.length, 'réservation') + ' ' + what + lab + ' : ' + vxSay(list, b => (b.client || 'client sans nom') + ' à ' + vxAptName(b.apartmentId) + ' du ' + vxDateLong(b.checkin), F.verbose ? 8 : 4) + '.', chips:['Plus de détails', 'Combien de nuits ?', 'Combien ai-je gagné ?'] });
+};
+
+/* --- Prochaine / dernière réservation --- */
+VXH.nextOne = (F, dir) => {
+  const today = todayISO();
+  let list = bookings.filter(b => vxActive(b) && b.checkin);
+  if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
+  if(F.source) list = list.filter(b => b.source === F.source);
+  let b;
+  const byDep = /\bdepart\w*/.test(F.t) && !/\barriv\w*/.test(F.t);
+  if(dir === 'prev'){ b = list.filter(b => b.checkout <= today).sort((x, y) => y.checkout.localeCompare(x.checkout))[0]; }
+  else if(byDep) b = list.filter(b => b.checkout >= today).sort((x, y) => x.checkout.localeCompare(y.checkout))[0];
+  else b = list.filter(b => b.checkin >= today).sort((x, y) => x.checkin.localeCompare(y.checkin))[0];
+  const who = F.apts.length ? ' pour ' + vxList(F.apts.map(a => a.name)) : '';
+  if(!b) return vxR((dir === 'prev' ? 'Aucun séjour terminé' : 'Aucune réservation à venir') + who + '.', { intent:'nextOne' });
+  vxCtx.bookingId = b.id; voiceLastBookingId = b.id;
+  const d = Math.round((utcVal(dir === 'prev' || byDep ? b.checkout : b.checkin) - utcVal(today)) / 86400000);
+  const when = dir === 'prev' ? 'terminé ' + (d === 0 ? 'aujourd’hui' : 'il y a ' + vxPlural(-d, 'jour')) : byDep ? (d === 0 ? 'part aujourd’hui' : 'part dans ' + vxPlural(d, 'jour')) : (d === 0 ? 'arrive aujourd’hui' : 'arrive dans ' + vxPlural(d, 'jour'));
+  return vxR((dir === 'prev' ? 'Dernier séjour' : byDep ? 'Prochain départ' : 'Prochaine réservation') + who + ' : ' + (b.client || 'client sans nom') + ', ' + vxAptName(b.apartmentId) + ', du ' + vxDateLong(b.checkin) + ' au ' + vxDateLong(b.checkout) + ' (' + when + ').', { intent:'nextOne', items:[vxBookingItem(b, vxStatusLabel(b.status))], chips:VX_CHIPS.client });
+};
+
+/* --- Fiche client --- */
+const VX_FIELDS = [
+  ['flight', /\b(?:vol|avion|aeroport|atterri\w*|numero de vol)\b/],
+  ['phone', /\b(?:telephone|numero|joindre|appeler|contact|portable|mobile|tel|coordonnees|rappeler)\b/],
+  ['hours', /\b(?:heure|a quelle heure|horaire)\b/],
+  ['balance', /\b(?:doit|reste|solde|a payer|paye|regle|impaye|acompte|arrhes|avance|verse)\b/],
+  ['total', /\b(?:prix|tarif|montant|cout|coute|total|somme|facture|combien (?:ca|il|elle|vaut)|combien est)\b/],
+  ['guests', /\b(?:personnes|voyageurs|adultes|enfants|bebes|monde|combien sont)\b/],
+  ['nights', /\b(?:nuits?|duree|combien de temps|combien de jours)\b/],
+  ['apt', /\b(?:ou (?:loge|est|dort|habite|sejourne)|quel logement|dans quel|logement|appartement|villa)\b/],
+  ['dates', /\b(?:quand|date|dates|arrive|arrivee|part|depart|repart|sejour|du|jusqu)\b/],
+  ['source', /\b(?:origine|source|plateforme|airbnb|booking|par ou|via|canal)\b/],
+  ['notes', /\b(?:remarques?|notes?|commentaires?|infos? (?:en plus|supplementaires?)|precisions?)\b/],
+  ['services', /\b(?:prestations?|services?|supplements?|options?)\b/],
+  ['status', /\b(?:statut|etat|confirme\w*|valide\w*|annule\w*)\b/],
+];
+VXH.client = (F, rec, viaPronoun) => {
+  const today = todayISO();
+  let bk = rec ? rec.bookings.slice() : [bookings.find(b => String(b.id) === String(vxCtx.bookingId || voiceLastBookingId))].filter(Boolean);
+  if(!bk.length) return null;
+  bk.sort((a, b) => { const fa = a.checkout >= today ? 0 : 1, fb = b.checkout >= today ? 0 : 1; return fa - fb || (fa === 0 ? a.checkin.localeCompare(b.checkin) : b.checkin.localeCompare(a.checkin)); });
+  const b = bk[0], name = b.client || 'Ce client';
+  vxCtx.bookingId = b.id; voiceLastBookingId = b.id;
+  const field = (VX_FIELDS.find(([, re]) => re.test(F.t)) || [])[0];
+  const fmtPhone = p => String(p).replace(/\D/g, '').replace(/(\d{2})(?=\d)/g, '$1 ').trim();
+  const dates = 'du ' + vxDateLong(b.checkin) + ' au ' + vxDateLong(b.checkout) + ' (' + vxPlural(vxNights(b), 'nuit') + ')';
+  const total = b.total != null ? Number(b.total) : null, dep = b.depositAmount != null ? Number(b.depositAmount) : null;
+  const many = bk.length > 1 ? ' ' + bk.length + ' séjours trouvés, voici le plus proche.' : '';
+  let text = null;
+  switch(field){
+    case 'phone': text = b.phone ? 'Téléphone de ' + name + ' : ' + b.phone + '.' : 'Aucun numéro de téléphone renseigné pour ' + name + '.'; if(b.phone) return vxR(text, { intent:'client', speech:'Le numéro de ' + name + ' est le ' + fmtPhone(b.phone) + '.', chips:VX_CHIPS.client }); break;
+    case 'flight': text = (b.flightNumber || b.flightTime) ? 'Vol de ' + name + ' : ' + [b.flightNumber, b.flightTime ? 'à ' + b.flightTime : ''].filter(Boolean).join(' ') + '.' : 'Aucun vol renseigné pour ' + name + '.'; break;
+    case 'hours': text = (b.checkinTime || b.checkoutTime) ? name + ' : ' + [b.checkinTime ? 'arrivée à ' + b.checkinTime : '', b.checkoutTime ? 'départ à ' + b.checkoutTime : ''].filter(Boolean).join(', ') + '.' : 'Aucune heure d’arrivée ou de départ renseignée pour ' + name + '.'; break;
+    case 'balance': {
+      if(b.status === 'paye') text = name + ' a tout payé (statut « Payé »).';
+      else if(b.status === 'arrhes') text = name + ' a versé des arrhes' + (dep != null ? ' (' + vxMoney(dep) + ')' : '') + (total != null ? ', il reste ' + vxMoney(Math.max(0, total - (dep || 0))) + ' à régler sur ' + vxMoney(total) : '') + '.';
+      else if(b.status === 'option') text = 'Réservation de ' + name + ' encore en option : aucun acompte reçu' + (total != null ? ' (' + vxMoney(total) + ' au total)' : '') + '.';
+      else text = 'Statut de ' + name + ' : ' + vxStatusLabel(b.status) + '.';
+      break; }
+    case 'total': text = total != null ? 'Séjour de ' + name + ' : ' + vxMoney(total) + (b.pricePerNight != null ? ' (' + vxMoney(b.pricePerNight) + ' la nuit)' : '') + '.' : 'Aucun montant renseigné pour ' + name + '.'; break;
+    case 'guests': text = vxGuests(b) ? name + ' : ' + [b.adults ? vxPlural(Number(b.adults), 'adulte') : '', Number(b.children) > 0 ? vxPlural(Number(b.children), 'enfant') : '', Number(b.babies) > 0 ? vxPlural(Number(b.babies), 'bébé') : ''].filter(Boolean).join(', ') + '.' : 'Nombre de voyageurs non renseigné pour ' + name + '.'; break;
+    case 'nights': text = name + ' reste ' + vxPlural(vxNights(b), 'nuit') + ', ' + dates.replace(/ \(.*\)$/, '') + '.'; break;
+    case 'apt': text = name + ' loge à ' + vxAptName(b.apartmentId) + ', ' + dates + '.'; break;
+    case 'source': text = 'Réservation de ' + name + ' : origine ' + ((SOURCES.find(s => s.key === b.source) || {}).label || 'non précisée') + '.'; break;
+    case 'notes': text = b.notes ? 'Remarques sur ' + name + ' : ' + b.notes : 'Aucune remarque enregistrée pour ' + name + '.'; break;
+    case 'services': text = (b.services && b.services.length) ? 'Prestations de ' + name + ' : ' + b.services.map(s => s.label + (s.price != null ? ' (' + vxMoney(s.price) + ')' : '')).join(', ') + '.' : 'Aucune prestation pour ' + name + '.'; break;
+    case 'status': text = 'Statut de ' + name + ' : ' + vxStatusLabel(b.status) + '.'; break;
+    case 'dates': {
+      const d1 = Math.round((utcVal(b.checkin) - utcVal(today)) / 86400000);
+      text = name + ' : ' + dates + ' à ' + vxAptName(b.apartmentId) + (d1 > 0 ? ', arrivée ' + vxDayLabel(b.checkin) : d1 === 0 ? ', arrive aujourd’hui' : b.checkout >= today ? ', actuellement sur place' : ', séjour terminé') + '.'; break; }
+  }
+  if(text) return vxR(text + (many && rec ? many : ''), { intent:'client', items: rec && bk.length > 1 ? bk.slice(0, 6).map(x => vxBookingItem(x, vxStatusLabel(x.status))) : [], chips:VX_CHIPS.client });
+  // fiche complète
+  const items = [
+    { t:'Séjour', s:dates, b:vxStatusLabel(b.status), c:b.status },
+    { t:'Logement', s:vxAptName(b.apartmentId) },
+  ];
+  if(vxGuests(b)) items.push({ t:'Voyageurs', s:[b.adults ? vxPlural(Number(b.adults), 'adulte') : '', Number(b.children) > 0 ? vxPlural(Number(b.children), 'enfant') : '', Number(b.babies) > 0 ? vxPlural(Number(b.babies), 'bébé') : ''].filter(Boolean).join(', ') });
+  if(total != null) items.push({ t:'Montant', s:b.pricePerNight != null ? vxMoney(b.pricePerNight) + ' la nuit' : 'Total', b:vxMoney(total) });
+  if(dep != null) items.push({ t:'Acompte', s:'Versé', b:vxMoney(dep) });
+  if(b.phone) items.push({ t:'Téléphone', s:b.phone });
+  if(b.source) items.push({ t:'Origine', s:(SOURCES.find(s => s.key === b.source) || {}).label || b.source });
+  if(b.flightNumber || b.flightTime) items.push({ t:'Vol', s:[b.flightNumber, b.flightTime].filter(Boolean).join(' ') });
+  if(b.notes) items.push({ t:'Remarques', s:b.notes });
+  if(b.services && b.services.length) items.push({ t:'Prestations', s:b.services.map(s => s.label).join(', ') });
+  const speech = name + ' : ' + dates + ' à ' + vxAptName(b.apartmentId) + ', statut ' + vxStatusLabel(b.status).toLowerCase() + (total != null ? ', ' + vxMoney(total) : '') + '.' + (many ? many : '');
+  return vxR('Voici le séjour de ' + name + '.' + many, { intent:'client', items, speech, chips:VX_CHIPS.client });
+};
+
+/* --- Logements --- */
+VXH.apts = F => {
+  if(!apartments.length) return vxR('Aucun logement enregistré.', { intent:'apts' });
+  const t = F.t;
+  if(F.apts.length){
+    const fieldRules = [
+      ['owner', /\b(?:proprietaire|bailleur|mandant)\b/, a => a.owner ? 'Le propriétaire de ' + a.name + ' est ' + a.owner + '.' : 'Aucun propriétaire renseigné pour ' + a.name + '.'],
+      ['phone', /\b(?:telephone|numero|joindre|appeler)\b/, a => a.ownerPhone ? 'Téléphone du propriétaire de ' + a.name + ' : ' + a.ownerPhone + '.' : 'Aucun téléphone propriétaire pour ' + a.name + '.'],
+      ['commission', /\b(?:commission|pourcentage|taux|frais de gestion)\b/, a => a.commissionPercent != null ? 'Commission sur ' + a.name + ' : ' + a.commissionPercent + ' %.' : 'Aucune commission renseignée pour ' + a.name + '.'],
+      ['capacity', /\b(?:capacite|couchages|places|maximum|combien de (?:personnes|voyageurs))\b/, a => a.maxGuests != null ? a.name + ' accueille ' + vxPlural(Number(a.maxGuests), 'voyageur') + ' au maximum.' : 'Capacité non renseignée pour ' + a.name + '.'],
+      ['bedrooms', /\b(?:chambres?)\b/, a => a.bedroomCount != null ? a.name + ' a ' + vxPlural(Number(a.bedroomCount), 'chambre') + '.' : 'Nombre de chambres non renseigné pour ' + a.name + '.'],
+      ['address', /\b(?:adresse|situe|ou (?:est|se trouve)|localisation|commune|ville|quartier|secteur)\b/, a => (a.propertyAddress || a.commune) ? a.name + ' : ' + [a.propertyAddress, a.commune].filter(Boolean).join(', ') + '.' : 'Aucune adresse renseignée pour ' + a.name + '.'],
+      ['cleaning', /\b(?:duree|temps|minutes?)\b.*\bmenage\b|\bmenage\b.*\b(?:dure|duree|temps|minutes?)\b/, a => a.cleaningDurationMinutes ? 'Le ménage de ' + a.name + ' dure ' + a.cleaningDurationMinutes + ' minutes.' : 'Durée du ménage non renseignée pour ' + a.name + '.'],
+      ['type', /\b(?:type|quel genre)\b/, a => a.propertyType ? a.name + ' est de type : ' + a.propertyType + '.' : 'Type non renseigné pour ' + a.name + '.'],
+    ];
+    const fr = fieldRules.find(([, re]) => re.test(t));
+    if(fr) return vxR(F.apts.map(a => fr[2](a)).join(' '), { intent:'apts' });
+    const items = F.apts.map(a => {
+      const d = [];
+      if(a.propertyType) d.push(a.propertyType); if(a.commune) d.push(a.commune);
+      if(a.bedroomCount != null) d.push(vxPlural(Number(a.bedroomCount), 'chambre')); if(a.maxGuests != null) d.push(vxPlural(Number(a.maxGuests), 'voyageur') + ' max');
+      if(a.owner) d.push('propriétaire ' + a.owner); if(a.commissionPercent != null) d.push('commission ' + a.commissionPercent + ' %');
+      if(a.cleaningDurationMinutes) d.push('ménage ' + a.cleaningDurationMinutes + ' min'); if(a.propertyAddress) d.push(a.propertyAddress);
+      return { t:a.name, s:d.length ? d.join(' • ') : 'Aucune information complémentaire enregistrée' };
+    });
+    return vxR(F.apts.length === 1 ? 'Fiche de ' + F.apts[0].name + ' :' : 'Fiches des logements :', { intent:'apts', items, speech: items.map(i => i.t + ' : ' + i.s).join('. ') + '.' });
+  }
+  if(/\bcombien\b/.test(t)) return vxR('Tu as ' + vxPlural(apartments.length, 'logement') + ' enregistré' + (apartments.length > 1 ? 's' : '') + '.', { intent:'apts', items: apartments.map(a => ({ t:a.name, s:[a.propertyType, a.commune].filter(Boolean).join(' • ') })) });
+  return vxR('Logements enregistrés (' + apartments.length + ') :', { intent:'apts', items: apartments.map(a => ({ t:a.name, s:[a.propertyType, a.commune, a.maxGuests != null ? vxPlural(Number(a.maxGuests), 'voyageur') + ' max' : ''].filter(Boolean).join(' • ') })), speech:'Tu as ' + vxPlural(apartments.length, 'logement') + ' : ' + vxList(apartments.map(a => a.name)) + '.' });
+};
+
+/* --- Prestations --- */
+VXH.services = F => {
+  const p = F.period('auto'), items = [];
+  bookings.filter(b => b.status !== 'annulation' && (!p || vxOverlap(b, p.start, p.end))).forEach(b => (b.services || []).forEach(s => { if(s && s.label) items.push({ label:s.label, price:s.price, apt:vxAptName(b.apartmentId), date:b.checkin }); }));
+  apartments.forEach(a => (a.globalServices || []).forEach(s => { if(s && s.label && (!p || (s.date >= p.start && s.date < p.end))) items.push({ label:s.label, price:s.price, apt:a.name, date:s.date }); }));
+  const f = items.filter(x => !F.apts.length || F.apts.some(a => a.name === x.apt));
+  if(!f.length) return vxR('Aucune prestation enregistrée' + (F.apts.length ? ' pour ' + vxList(F.apts.map(a => a.name)) : '') + (p ? ' ' + p.label : '') + '.', { intent:'services' });
+  const total = f.reduce((s, x) => s + (Number(x.price) || 0), 0), shown = f.slice(-vxLimit(F));
+  return vxR(vxPlural(f.length, 'prestation') + (p ? ' ' + p.label : '') + ' — total ' + vxMoney(total) + ' :', { intent:'services', items: shown.map(x => ({ t:x.label, s:x.apt + ' • ' + vxDateLong(x.date), b:vxMoney(x.price || 0) })), more: Math.max(0, f.length - shown.length), speech: vxPlural(f.length, 'prestation') + ' pour un total de ' + vxMoney(total) + '.' });
+};
+
+/* ====================== ROUTEUR ====================== */
+function vxIsCommand(F){
+  const t = F.t;
+  if(!t) return false;
+  if(/^(?:nouvelle|nouveau|nouvel) (?:reservation|client|evenement|tache|rendez ?vous|logement|menage|sejour)\b/.test(t)) return true;
+  if(/\b(?:peut on|puis je|je peux|est il possible|est ce possible|possible de|on peut)\b/.test(t) && /\b(?:reserver|louer)\b/.test(t)) return false;
+  if(VX_CMD_LEAD.test(t)){
+    // « note » / « passe » / « met » ne sont des ordres que s'ils débutent la phrase
+    return true;
+  }
+  if(!VX_RE.startsQ.test(t) && VX_CMD_ANY.test(t) && !/\b(?:qui|quel|quels|quelle|quelles|combien|quand)\b/.test(t)) return true;
+  // dictée sans verbe : « client Dupont du 10 au 15 décembre Villa X »
+  const p = F.period('future');
+  if(F.apts.length && p && p.kind === 'stay' && /\bclient\b/.test(t) && !F.q) return true;
+  return false;
+}
+
+function vxRoute(F){
+  const t = F.t, words = F.words.length;
+  if(!t) return null;
+  if(vxIsCommand(F)) return { cmd:true };
+  const R = VX_RE;
+  const short = words <= 4;
+
+  // Social / méta
+  if(R.greet.test(t) && words <= 5 && !R.arr.test(t) && !R.free.test(t)) return { h:'greet' };
+  if(R.whoami.test(t)) return { h:'whoami' };
+  if(R.dateq.test(t)) return { h:'dateq' };
+  if(R.help.test(t) && !R.booking.test(t.replace(/exemples?/, ''))) return { h:'help' };
+  if(R.repeat.test(t) && short) return { h:'repeat' };
+  if(R.bye.test(t) && short) return { h:'bye' };
+  if(R.thanks.test(t) && short && !F.q) return { h:'thanks' };
+
+  // « plus de détails » → relance de la dernière réponse
+  if(R.more.test(t) && words <= 3 && vxCtx.intent) return { follow:true, verbose:true };
+
+  // Client (nom reconnu) — priorité aux fiches
+  const clients = F.getClients();
+  const cue = R.clientCue.test(t);
+  const topic = R.arr.test(t) || R.dep.test(t) || R.free.test(t) || R.occ.test(t) || R.money.test(t) || R.clean.test(t) || R.opt.test(t) || R.moves.test(t) || R.unpaid.test(t) || R.agenda.test(t) || R.who.test(t) || R.count.test(t) || R.booking.test(t) || R.services.test(t) || R.flights.test(t) || R.aptField.test(t) || R.brief.test(t) || R.bestKw.test(t) || R.statsKw.test(t);
+  const fieldQ = !topic && VX_FIELDS.some(([, re]) => re.test(t));
+  const distinct = rec => rec && rec.hits >= 1 && (rec.strong || cue || rec.longHit || fieldQ || (words <= 2 && rec.exactHit));
+  const topClient = clients.length && distinct(clients[0]) && !(F.apts.length && clients[0].bookings.every(b => String(b.apartmentId) !== String(F.apts[0].id)) && !cue && !clients[0].strong) ? clients[0] : null;
+  if(topClient) return { h:'client', rec:topClient };
+  const tp = t.replace(/\b(?:y a t il|il y a|reste t il|il reste|il faut|il est|est il)\b/g, ' ');
+  if(R.pronoun.test(tp) && (vxCtx.bookingId || voiceLastBookingId) && VX_FIELDS.some(([, re]) => re.test(t)) && !R.apt.test(t) && !(R.arr.test(t) && !/\b(?:il|elle)\b/.test(tp) && !/\b(?:son|sa|ses)\b/.test(tp))) return { h:'client', pronoun:true };
+
+  // Relance : « et demain ? », « et pour la villa X ? », « en janvier ? »
+  const followable = ['arr','dep','moves','free','occ','money','opts','unpaid','clean','agenda','brief','stats','list','who','services'].includes(vxCtx.intent);
+  if(followable && !topic && ((R.follow.test(t) && (F.period() || F.apts.length || words <= 3)) || (words <= 4 && (F.period() || F.apts.length)))) return { follow:true };
+
+  if(R.bestKw.test(t)) return { h:'stats' };
+  if(R.brief.test(t) && !R.agenda.test(t.replace(/programme du jour/, ''))) return { h:'brief' };
+  // Question sur un champ d'un logement (propriétaire, capacité, adresse…)
+  if(F.apts.length && R.aptField.test(t) && !/\b(?:gagn\w*|revenus?|touch\w*|encaiss\w*|rapport\w*|chiffre|resultats?)\b/.test(t) && !R.arr.test(t) && !R.dep.test(t) && !R.free.test(t) && !R.occ.test(t)) return { h:'apts' };
+  if(R.statsKw.test(t) || R.bestKw.test(t)) return { h:'stats' };
+
+  // Prochain / dernier (singulier)
+  if(R.nextOne.test(t)) return { h:'nextOne', dir:'next' };
+  if(R.prevOne.test(t)) return { h:'nextOne', dir:'prev' };
+
+  // Questions de gestion
+  if(R.flights.test(t) && (R.arr.test(t) || !R.dep.test(t))) return { h:'arr' };
+  if(R.babies.test(t) && /\b(?:bebes?|lits? bebe|chaise haute|nourrissons?)\b/.test(t)) return { h:'arr' };
+  if(R.unpaid.test(t) || (R.deposit.test(t) && /\b(?:pas|non|manqu\w*|sans|attente|verse)\b/.test(t))) return { h:'unpaid' };
+  if(R.opt.test(t) && !R.free.test(t) && !R.agenda.test(t) && !R.services.test(t.replace(/options?/g, ''))) return { h:'opts' };
+  if(R.clean.test(t)) return { h:'clean' };
+  if(R.money.test(t) && !R.agenda.test(t) && !(R.count.test(t) && /\b(?:reservations?|sejours?|nuits?)\b/.test(t) && !/\b(?:gagn\w*|revenus?|commissions?|chiffre|rapport\w*|touch\w*)\b/.test(t))) return { h:'money' };
+  if(R.occ.test(t)) return { h:'occ' };
+  if(R.free.test(t) && !R.agenda.test(t)) return { h:'free' };
+  if(R.who.test(t) && !R.arr.test(t) && !R.dep.test(t)) return { h:'who' };
+  if(R.moves.test(t)) return { h:'moves' };
+  const arr = R.arr.test(t), dep = R.dep.test(t);
+  if(arr && dep) return { h:'moves' };
+  if(arr && !R.count.test(t.replace(/combien de (?:personnes|voyageurs)/g, ''))) return { h:'arr' };
+  if(dep && !R.count.test(t)) return { h:'dep' };
+  if(R.agenda.test(t) && !R.booking.test(t)) return { h:'agenda' };
+  if((arr || dep) && R.count.test(t)) return { h: arr && !dep ? 'arr' : 'dep' };
+  if(R.agenda.test(t) && F.category) return { h:'agenda' };
+  if(R.count.test(t) && (R.booking.test(t) || /\b(?:nuit|nuits|nuitees?|voyageurs?|personnes|moyenne|duree|plus long\w*|plus court\w*|plus gros\w*|meilleur\w*|repartition|annulations?|plateformes?|origines?|classement|top|record)\b/.test(t))) return { h:'stats' };
+  if(R.services.test(t) && !R.apt.test(t)) return { h:'services' };
+  if(!R.booking.test(t) && (R.apt.test(t) || F.apts.length)) return { h:'apts' };
+  if(R.booking.test(t) || F.status || F.source) return { h:'list' };
+  if(/\b(?:resume|bilan|point|programme|quoi de neuf|du nouveau|que se passe|qu est ce qui se passe|quest ce qui se passe|situation|vue d ensemble|synthese|recap\w*)\b/.test(t)) return { h:'brief' };
+
+  // Relance (« et demain ? », « et pour Villa X ? »)
+  if(followable && (R.follow.test(t) || F.period() || F.apts.length) && words <= 8) return { follow:true };
+  return null;
+}
+
+function vxAnswer(phrase, commit){
+  const F = vxFeatures(phrase);
+  let route = vxRoute(F);
+  if(!route) return null;
+  if(route.cmd) return null;
+  let h = route.h, FF = F;
+  if(route.follow && vxCtx.intent){
+    // relance : on rejoue la dernière intention avec les nouveaux paramètres
+    h = vxCtx.intent;
+    FF = Object.assign({}, vxCtx.F || F);
+    const np = F.period();
+    if(np) FF.period = () => np;
+    if(F.apts.length) FF.apts = F.apts;
+    if(route.verbose) FF.verbose = true;
+    if(F.source) FF.source = F.source;
+    if(F.status) FF.status = F.status;
+    // « et les départs ? » : l'intention elle-même peut changer
+    const R = VX_RE;
+    if(R.dep.test(F.t) && !R.arr.test(F.t) && (h === 'arr' || h === 'moves')) h = 'dep';
+    else if(R.arr.test(F.t) && !R.dep.test(F.t) && (h === 'dep' || h === 'moves')) h = 'arr';
+    if(R.money.test(F.t)) h = 'money'; else if(R.occ.test(F.t)) h = 'occ';
+    if(!VXH[h]) return null;
+  }
+  let res;
+  try{
+    if(h === 'client') res = VXH.client(FF, route.rec, route.pronoun);
+    else if(h === 'nextOne') res = VXH.nextOne(FF, route.dir);
+    else res = VXH[h] ? VXH[h](FF) : null;
+  }catch(error){
+    console.error('Assistant vocal (moteur local) :', error);
+    return null;
+  }
+  if(!res) return null;
+  if(commit){
+    if(h !== 'repeat'){ vxCtx.intent = h; vxCtx.F = FF; vxCtx.result = res; }
+  }
+  return res;
+}
+
+/* ======================================================================
+   ASSISTANT VOCAL v2 — interface (panneau, micro, voix)
+   ====================================================================== */
 let voiceChatOpen = false;
 let voiceRecognition = null;
 let voiceListening = false;
 let voiceBusy = false;
 let voiceSpeaking = false;
 let voiceLastBookingId = null;
+let voiceSpeakToken = 0;
+let voiceVoiceCache = null;
 
 const VOICE_SUGGESTIONS = [
+  'Résumé de la journée',
   'Qui est là en ce moment ?',
-  'Quels logements sont libres ce mois-ci ?',
   'Quelles sont les arrivées demain ?',
   'Quels sont les prochains départs ?',
-  'Quel est le taux d’occupation ce mois-ci ?',
+  'Quels logements sont libres ce mois-ci ?',
   'Combien ai-je gagné ce mois-ci ?',
+  'Quel est le taux d’occupation ce mois-ci ?',
+  'Qui n’a pas encore payé ?',
   'Quelles réservations sont en option ?',
-  'Quels ménages sont à faire ?'
+  'Quels ménages sont à faire ?',
+  'Mon agenda cette semaine',
+  'Que sais-tu faire ?',
 ];
 
+const VX_CSS = `
+.vx-panel{position:fixed;right:18px;bottom:18px;width:min(430px,calc(100vw - 24px));height:min(690px,calc(100dvh - 36px));z-index:10050;display:flex;flex-direction:column;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 24px 70px rgba(20,44,39,.30);overflow:hidden;font-family:inherit;animation:vx-in .22s ease-out;}
+.vx-panel[hidden]{display:none;}
+@media (max-width:560px){.vx-panel{right:0;bottom:0;left:0;width:100%;height:min(94dvh,780px);border-radius:22px 22px 0 0;border-bottom:0;}}
+@keyframes vx-in{from{opacity:0;transform:translateY(14px) scale(.98);}to{opacity:1;transform:none;}}
+.vx-head{display:flex;align-items:center;gap:12px;padding:14px 10px 13px 16px;background:linear-gradient(135deg,var(--accent-dark),var(--accent));color:#fff;}
+.vx-avatar{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:19px;flex:0 0 auto;}
+.vx-title{flex:1;min-width:0;}
+.vx-title strong{display:block;font-size:15px;letter-spacing:.01em;}
+.vx-status{display:flex;align-items:center;gap:6px;font-size:12px;opacity:.92;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vx-dot{width:8px;height:8px;border-radius:50%;background:#9be39b;flex:0 0 auto;}
+.vx-panel.is-listening .vx-dot{background:#ff8a80;animation:vx-blink 1s infinite;}
+.vx-panel.is-busy .vx-dot{background:#ffd27a;animation:vx-blink .7s infinite;}
+.vx-panel.is-speaking .vx-dot{background:#8ec9ff;animation:vx-blink .9s infinite;}
+@keyframes vx-blink{50%{opacity:.25;}}
+.vx-iconbtn{border:0;background:transparent;color:#fff;font-size:18px;width:40px;height:40px;border-radius:12px;cursor:pointer;display:grid;place-items:center;touch-action:manipulation;}
+.vx-iconbtn:hover,.vx-iconbtn:focus-visible{background:rgba(255,255,255,.16);outline:0;}
+.vx-msgs{flex:1;overflow-y:auto;padding:14px 12px 6px;display:flex;flex-direction:column;gap:10px;background:var(--bg);scroll-behavior:smooth;overscroll-behavior:contain;}
+.vx-b{max-width:92%;font-size:14px;line-height:1.45;animation:vx-pop .18s ease-out;}
+@keyframes vx-pop{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+.vx-user{align-self:flex-end;background:var(--accent);color:#fff;padding:9px 13px;border-radius:16px 16px 4px 16px;white-space:pre-wrap;word-break:break-word;}
+.vx-ghost{align-self:flex-end;border:1.5px dashed var(--accent);color:var(--accent-dark);padding:8px 12px;border-radius:16px 16px 4px 16px;font-style:italic;background:transparent;}
+.vx-bot{align-self:flex-start;width:min(100%,400px);background:var(--surface);border:1px solid var(--line);padding:11px 12px 10px;border-radius:16px 16px 16px 4px;box-shadow:0 1px 2px rgba(20,44,39,.05);}
+.vx-bot p{margin:0;white-space:pre-wrap;word-break:break-word;}
+.vx-rows{display:flex;flex-direction:column;gap:6px;margin-top:9px;}
+.vx-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--bg);border-left:4px solid var(--vx-c,var(--line));}
+.vx-row-main{flex:1;min-width:0;}
+.vx-row-t{font-weight:700;font-size:13.5px;line-height:1.25;overflow-wrap:anywhere;}
+.vx-row-s{font-size:12px;color:var(--ink-soft);margin-top:2px;line-height:1.35;overflow-wrap:anywhere;}
+.vx-row-b{flex:0 0 auto;max-width:44%;text-align:right;font-size:12px;font-weight:700;color:var(--accent-dark);line-height:1.25;}
+.vx-more{margin-top:8px;border:1px dashed var(--accent);background:transparent;color:var(--accent-dark);border-radius:10px;padding:8px 10px;width:100%;font-size:12.5px;font-weight:700;cursor:pointer;}
+.vx-more:hover{background:var(--accent-soft);}
+.vx-foot{display:flex;gap:4px;margin-top:6px;justify-content:flex-end;}
+.vx-mini{border:0;background:transparent;color:var(--ink-faint);font-size:15px;width:32px;height:30px;border-radius:8px;cursor:pointer;}
+.vx-mini:hover{background:var(--line-soft);color:var(--ink);}
+.vx-typing{align-self:flex-start;display:flex;gap:5px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:16px 16px 16px 4px;}
+.vx-typing i{width:7px;height:7px;border-radius:50%;background:var(--ink-faint);animation:vx-bounce 1s infinite;}
+.vx-typing i:nth-child(2){animation-delay:.15s;}.vx-typing i:nth-child(3){animation-delay:.3s;}
+@keyframes vx-bounce{0%,60%,100%{transform:none;opacity:.5;}30%{transform:translateY(-5px);opacity:1;}}
+.vx-chips{display:flex;gap:7px;overflow-x:auto;padding:9px 12px 4px;background:var(--bg);scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.vx-chips::-webkit-scrollbar{display:none;}
+.vx-chip{flex:0 0 auto;min-height:36px;padding:0 13px;border:1px solid var(--accent);border-radius:999px;background:var(--surface);color:var(--ink);font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;touch-action:manipulation;}
+.vx-chip:hover,.vx-chip:focus-visible{background:var(--accent-soft);outline:0;}
+.vx-composer{display:flex;align-items:center;gap:8px;padding:8px 10px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);}
+.vx-input{flex:1;min-width:0;border:1px solid var(--line);border-radius:999px;padding:11px 15px;background:var(--surface);color:var(--ink);font-size:14px;font-family:inherit;}
+.vx-input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent;}
+.vx-send{border:0;border-radius:50%;width:42px;height:42px;background:var(--accent-soft);color:var(--accent-dark);font-size:17px;cursor:pointer;flex:0 0 auto;}
+.vx-send:disabled{opacity:.45;cursor:default;}
+.vx-mic{position:relative;border:0;border-radius:50%;width:48px;height:48px;background:var(--accent);color:#fff;font-size:21px;cursor:pointer;flex:0 0 auto;display:grid;place-items:center;touch-action:manipulation;box-shadow:0 4px 12px rgba(47,111,98,.35);}
+.vx-mic.is-on{background:#D2574B;box-shadow:0 4px 12px rgba(210,87,75,.4);}
+.vx-mic.is-on::before,.vx-mic.is-on::after{content:'';position:absolute;inset:0;border-radius:50%;border:2px solid #D2574B;animation:vx-ring 1.6s ease-out infinite;}
+.vx-mic.is-on::after{animation-delay:.8s;}
+@keyframes vx-ring{from{transform:scale(1);opacity:.65;}to{transform:scale(1.75);opacity:0;}}
+.vx-wave{display:none;gap:3px;align-items:center;height:20px;}
+.vx-mic.is-on .vx-wave{display:flex;}.vx-mic.is-on .vx-micico{display:none;}
+.vx-wave i{width:3px;border-radius:2px;background:#fff;animation:vx-wave .9s ease-in-out infinite;height:8px;}
+.vx-wave i:nth-child(2){animation-delay:.1s}.vx-wave i:nth-child(3){animation-delay:.2s}.vx-wave i:nth-child(4){animation-delay:.3s}.vx-wave i:nth-child(5){animation-delay:.4s}
+@keyframes vx-wave{0%,100%{height:6px}50%{height:19px}}
+@media (prefers-reduced-motion:reduce){.vx-panel,.vx-b,.vx-mic::before,.vx-mic::after,.vx-wave i,.vx-typing i,.vx-dot{animation:none!important;}}
+`;
+
+function voiceEnsureStyle(){
+  if(document.getElementById('vxStyle')) return;
+  const st = document.createElement('style');
+  st.id = 'vxStyle';
+  st.textContent = VX_CSS;
+  document.head.appendChild(st);
+}
+const VX_TONE = { libre:'#3F9142', partiel:'var(--st-option)', paye:'var(--st-paye)', arrhes:'var(--st-arrhes)', option:'var(--st-option)', annulation:'var(--st-annulation)', indisponible:'var(--st-indisponible)', nemeconcerne:'var(--st-nemeconcerne)' };
+
 function voiceIsMuted(){
-  try{ return localStorage.getItem(LS_PREFIX+'voiceMuted') === '1'; }catch(e){ return false; }
+  try{ return localStorage.getItem(LS_PREFIX + 'voiceMuted') === '1'; }catch(e){ return false; }
 }
 function voiceSetMuted(value){
-  try{ localStorage.setItem(LS_PREFIX+'voiceMuted', value ? '1' : '0'); }catch(e){}
+  try{ localStorage.setItem(LS_PREFIX + 'voiceMuted', value ? '1' : '0'); }catch(e){}
 }
 function refreshVoiceMuteButton(){
   const button = document.getElementById('voiceChatMute');
@@ -3488,134 +4750,210 @@ function refreshVoiceMuteButton(){
   button.textContent = muted ? '🔇' : '🔊';
   button.setAttribute('aria-pressed', muted ? 'true' : 'false');
   button.setAttribute('aria-label', muted ? 'Activer la voix' : 'Couper la voix');
+  button.title = muted ? 'Activer la voix' : 'Couper la voix';
 }
-function voiceShowInterim(text){
+function voiceSetState(state, text){
+  const panel = document.getElementById('voiceChatPanel');
+  if(panel){
+    panel.classList.toggle('is-listening', state === 'listening');
+    panel.classList.toggle('is-busy', state === 'busy');
+    panel.classList.toggle('is-speaking', state === 'speaking');
+  }
   const status = document.getElementById('voiceChatStatus');
-  if(status) status.textContent = text ? '… '+text : 'Je vous écoute…';
+  if(status && text != null) status.textContent = text;
 }
-
+function voiceIdleText(){ return voiceListening ? 'Je t’écoute…' : 'Parle ou écris ta question'; }
+function voiceShowInterim(text){
+  const list = document.getElementById('voiceChatMessages');
+  if(!list) return;
+  let ghost = document.getElementById('vxGhost');
+  if(!text){ if(ghost) ghost.remove(); return; }
+  if(!ghost){ ghost = document.createElement('div'); ghost.id = 'vxGhost'; ghost.className = 'vx-b vx-ghost'; list.appendChild(ghost); }
+  ghost.textContent = text + ' …';
+  list.scrollTop = list.scrollHeight;
+}
+function voiceTyping(on){
+  const list = document.getElementById('voiceChatMessages');
+  if(!list) return;
+  let el = document.getElementById('vxTyping');
+  if(!on){ if(el) el.remove(); return; }
+  if(el) return;
+  el = document.createElement('div'); el.id = 'vxTyping'; el.className = 'vx-typing'; el.setAttribute('aria-label', 'L’assistant réfléchit');
+  el.innerHTML = '<i></i><i></i><i></i>';
+  list.appendChild(el);
+  list.scrollTop = list.scrollHeight;
+}
+function voiceSetChips(chips){
+  const box = document.getElementById('voiceChatChips');
+  if(!box) return;
+  const list = (chips && chips.length ? chips : VOICE_SUGGESTIONS).slice(0, 12);
+  box.textContent = '';
+  list.forEach(question => {
+    const chip = document.createElement('button');
+    chip.type = 'button'; chip.className = 'vx-chip'; chip.textContent = question; chip.title = 'Poser cette question';
+    chip.addEventListener('click', async event => {
+      event.preventDefault(); event.stopPropagation();
+      if(voiceBusy) return;
+      await submitVoicePhrase(question);
+    });
+    box.appendChild(chip);
+  });
+  box.scrollLeft = 0;
+}
 function resumeVoiceListening(){
   if(voiceChatOpen && !voiceBusy && !voiceSpeaking && voiceRecognition && !voiceListening){
     startVoiceRecognition();
   }
 }
 
+/* ---------- Messages ---------- */
 function voiceChatAddMessage(role, message){
   const list = document.getElementById('voiceChatMessages');
-  if(!list) return;
+  if(!list) return null;
+  voiceShowInterim('');
+  voiceTyping(false);
+  const res = (message && typeof message === 'object') ? message : null;
   const bubble = document.createElement('div');
-  bubble.style.cssText = 'max-width:88%;padding:10px 13px;border-radius:14px;white-space:pre-wrap;line-height:1.45;font-size:14px;'+
-    (role === 'user'
-      ? 'align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px;'
-      : 'align-self:flex-start;background:var(--surface-2,var(--line));color:var(--ink);border-bottom-left-radius:4px;');
-  bubble.textContent = String(message || '');
+  if(role === 'user'){
+    bubble.className = 'vx-b vx-user';
+    bubble.textContent = String(message || '');
+  }else{
+    bubble.className = 'vx-b vx-bot';
+    const p = document.createElement('p');
+    p.textContent = String(res ? res.text : message || '');
+    bubble.appendChild(p);
+    if(res && res.items && res.items.length){
+      const rows = document.createElement('div'); rows.className = 'vx-rows';
+      res.items.forEach(it => {
+        const row = document.createElement('div'); row.className = 'vx-row';
+        if(it.c && VX_TONE[it.c]) row.style.setProperty('--vx-c', VX_TONE[it.c]);
+        const main = document.createElement('div'); main.className = 'vx-row-main';
+        const t = document.createElement('div'); t.className = 'vx-row-t'; t.textContent = it.t || '';
+        main.appendChild(t);
+        if(it.s){ const s = document.createElement('div'); s.className = 'vx-row-s'; s.textContent = it.s; main.appendChild(s); }
+        row.appendChild(main);
+        if(it.b){ const b = document.createElement('div'); b.className = 'vx-row-b'; b.textContent = it.b; row.appendChild(b); }
+        rows.appendChild(row);
+      });
+      bubble.appendChild(rows);
+      if(res.more){
+        const more = document.createElement('button'); more.type = 'button'; more.className = 'vx-more';
+        more.textContent = '+ ' + res.more + ' autre' + (res.more > 1 ? 's' : '') + ' — tout voir';
+        more.addEventListener('click', () => { if(!voiceBusy) submitVoicePhrase('Plus de détails'); });
+        bubble.appendChild(more);
+      }
+    }
+    if(res){
+      const foot = document.createElement('div'); foot.className = 'vx-foot';
+      const replay = document.createElement('button'); replay.type = 'button'; replay.className = 'vx-mini'; replay.textContent = '🔊'; replay.title = 'Écouter'; replay.setAttribute('aria-label', 'Écouter la réponse');
+      replay.addEventListener('click', () => speakAnswer(res, true));
+      const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'vx-mini'; copy.textContent = '⧉'; copy.title = 'Copier'; copy.setAttribute('aria-label', 'Copier la réponse');
+      copy.addEventListener('click', () => {
+        const txt = [res.text].concat((res.items || []).map(i => '• ' + [i.t, i.s, i.b].filter(Boolean).join(' — '))).join('\n');
+        try{ navigator.clipboard.writeText(txt); copy.textContent = '✓'; setTimeout(() => { copy.textContent = '⧉'; }, 1200); }catch(e){}
+      });
+      foot.appendChild(replay); foot.appendChild(copy); bubble.appendChild(foot);
+    }
+  }
   list.appendChild(bubble);
   list.scrollTop = list.scrollHeight;
+  return bubble;
 }
 
 function voiceNotify(message){
+  const res = (message && typeof message === 'object') ? message : null;
+  const text = res ? res.text : String(message || '');
   if(voiceChatOpen){
-    voiceChatAddMessage('assistant', message);
-    speakAnswer(message);
+    voiceChatAddMessage('assistant', res || text);
+    if(res) voiceSetChips(res.chips);
+    speakAnswer(res || text);
   }else{
-    alert(message);
+    alert(text);
   }
 }
 
+/* ---------- Panneau ---------- */
 function openVoiceChat(){
+  voiceEnsureStyle();
   let panel = document.getElementById('voiceChatPanel');
   if(!panel){
     panel = document.createElement('section');
     panel.id = 'voiceChatPanel';
-    panel.setAttribute('role','dialog');
-    panel.setAttribute('aria-label','Assistant vocal');
-    panel.style.cssText = 'position:fixed;right:18px;bottom:18px;width:min(420px,calc(100vw - 24px));height:min(620px,calc(100dvh - 36px));z-index:10050;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 16px 50px rgba(0,0,0,.22);display:flex;flex-direction:column;overflow:hidden;';
-    panel.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);">'+
-      '<div><strong>🎙️ Assistant vocal</strong><div id="voiceChatStatus" style="font-size:12px;color:var(--ink-faint);margin-top:3px;">Prêt à vous écouter</div></div>'+
-      '<div style="display:flex;align-items:center;gap:2px;">'+
-      '<button type="button" id="voiceChatMute" aria-label="Couper la voix" aria-pressed="false" style="font-size:18px;border:0;background:transparent;color:var(--ink);min-width:40px;min-height:40px;">🔊</button>'+
-      '<button type="button" id="voiceChatClose" aria-label="Fermer" style="font-size:20px;border:0;background:transparent;color:var(--ink);min-width:40px;min-height:40px;">✕</button></div></div>'+
-      '<div id="voiceChatMessages" aria-live="polite" style="flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;">'+
-      '<div style="align-self:flex-start;max-width:88%;padding:10px 13px;border-radius:14px;background:var(--surface-2,var(--line));font-size:14px;line-height:1.45;">Bonjour ! Je peux répondre à vos questions sur les réservations, les logements, les revenus et l’Agenda. Vous pouvez parler ou écrire.</div></div>'+
-      '<div id="voiceChatChips" style="display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;border-top:1px solid var(--line);"></div>'+
-      '<form id="voiceChatForm" style="display:flex;gap:8px;padding:8px 12px 12px;">'+
-      '<input id="voiceChatInput" type="text" placeholder="Écrire un message…" autocomplete="off" style="min-width:0;flex:1;border:1px solid var(--line);border-radius:12px;padding:11px;background:var(--surface);color:var(--ink);">'+
-      '<button type="button" id="voiceChatMic" aria-label="Parler" style="border:0;border-radius:12px;padding:0 13px;background:var(--accent);color:#fff;">🎙️</button>'+
-      '<button type="submit" style="border:0;border-radius:12px;padding:0 14px;background:var(--accent);color:#fff;">➤</button></form>';
+    panel.className = 'vx-panel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'Assistant vocal');
+    panel.innerHTML =
+      '<div class="vx-head">' +
+        '<div class="vx-avatar" aria-hidden="true">🎙️</div>' +
+        '<div class="vx-title"><strong>Assistant vocal</strong><div class="vx-status"><span class="vx-dot"></span><span id="voiceChatStatus">Parle ou écris ta question</span></div></div>' +
+        '<button type="button" class="vx-iconbtn" id="voiceChatClear" aria-label="Effacer la conversation" title="Effacer la conversation">🗑</button>' +
+        '<button type="button" class="vx-iconbtn" id="voiceChatMute" aria-label="Couper la voix" aria-pressed="false">🔊</button>' +
+        '<button type="button" class="vx-iconbtn" id="voiceChatClose" aria-label="Fermer" title="Fermer">✕</button>' +
+      '</div>' +
+      '<div class="vx-msgs" id="voiceChatMessages" aria-live="polite"></div>' +
+      '<div class="vx-chips" id="voiceChatChips"></div>' +
+      '<form class="vx-composer" id="voiceChatForm" autocomplete="off">' +
+        '<input class="vx-input" id="voiceChatInput" type="text" placeholder="Écrire une question…" enterkeyhint="send" autocomplete="off" autocapitalize="sentences">' +
+        '<button type="submit" class="vx-send" id="voiceChatSend" aria-label="Envoyer">➤</button>' +
+        '<button type="button" class="vx-mic" id="voiceChatMic" aria-label="Parler" title="Parler"><span class="vx-micico">🎙️</span><span class="vx-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>' +
+      '</form>';
     document.body.appendChild(panel);
-    document.getElementById('voiceChatClose').addEventListener('click', closeVoiceChat);
-    const chipBox = document.getElementById('voiceChatChips');
-    VOICE_SUGGESTIONS.forEach(question=>{
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.textContent = question;
-      chip.style.cssText = 'flex:0 0 auto;min-height:40px;padding:0 14px;border:1px solid var(--accent);border-radius:999px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;touch-action:manipulation;pointer-events:auto;';
-      chip.title = 'Cliquer pour poser cette question';
-      chip.addEventListener('click', async event=>{
-        event.preventDefault();
-        event.stopPropagation();
-        if(voiceBusy) return;
-        const input = document.getElementById('voiceChatInput');
-        if(input) input.value = question;
-        await submitVoicePhrase(question);
-        if(input) input.value = '';
-      });
-      chipBox.appendChild(chip);
-    });
+    voiceWelcome();
+    voiceSetChips();
     refreshVoiceMuteButton();
-    document.getElementById('voiceChatMute').addEventListener('click', ()=>{
+
+    document.getElementById('voiceChatClose').addEventListener('click', closeVoiceChat);
+    document.getElementById('voiceChatClear').addEventListener('click', () => {
+      const list = document.getElementById('voiceChatMessages');
+      if(list) list.textContent = '';
+      vxCtx.intent = null; vxCtx.F = null; vxCtx.result = null; vxCtx.bookingId = null; voiceLastBookingId = null;
+      voiceWelcome(); voiceSetChips();
+    });
+    document.getElementById('voiceChatMute').addEventListener('click', () => {
       voiceSetMuted(!voiceIsMuted());
-      if(voiceIsMuted() && 'speechSynthesis' in window){
-        try{ window.speechSynthesis.cancel(); }catch(e){}
-        voiceSpeaking = false;
-      }
+      if(voiceIsMuted()) voiceStopSpeaking();
       refreshVoiceMuteButton();
     });
-    document.getElementById('voiceChatMic').addEventListener('click', ()=>{
-      // Un clic sur le micro interrompt immédiatement la voix de l'assistante.
-      if('speechSynthesis' in window && (voiceSpeaking || window.speechSynthesis.speaking || window.speechSynthesis.pending)){
-        try{ window.speechSynthesis.cancel(); }catch(e){}
-        voiceSpeaking = false;
-      }
-      // Le bouton sert aussi à arrêter une écoute déjà en cours.
-      if(voiceListening && voiceRecognition){
-        try{ voiceRecognition.stop(); }catch(e){}
-        return;
-      }
-      if(!voiceBusy) startVoiceRecognition();
+    document.getElementById('voiceChatMic').addEventListener('click', () => {
+      // Un clic sur le micro interrompt immédiatement la voix de l'assistant.
+      if(voiceSpeaking || ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending))) voiceStopSpeaking();
+      if(voiceListening && voiceRecognition){ try{ voiceRecognition.stop(); }catch(e){} return; }
+      if(!voiceBusy) startVoiceRecognition(true);
     });
-    document.getElementById('voiceChatForm').addEventListener('submit', async e=>{
+    document.getElementById('voiceChatForm').addEventListener('submit', async e => {
       e.preventDefault();
       const input = document.getElementById('voiceChatInput');
       const phrase = input.value.trim();
       if(!phrase || voiceBusy) return;
       input.value = '';
+      voiceStopSpeaking();
       await submitVoicePhrase(phrase);
     });
+    panel.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.stopPropagation(); closeVoiceChat(); } });
   }
   panel.hidden = false;
   voiceChatOpen = true;
-  // Ne pas donner automatiquement le focus au champ texte : cela ouvre le clavier mobile.
-  // Le clavier apparaîtra uniquement si l’utilisateur touche le champ.
+  // Pas de focus automatique sur le champ texte : cela ouvrirait le clavier mobile.
 }
-
+function voiceWelcome(){
+  voiceChatAddMessage('assistant', vxR('Bonjour ! Pose-moi une question sur tes réservations, tes logements, l’Agenda ou tes revenus. Tu peux parler ou écrire, et dire « plus de détails » ou « et demain ? » pour poursuivre.', { intent:'welcome' }));
+}
+function voiceStopSpeaking(){
+  voiceSpeakToken++;
+  if('speechSynthesis' in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+  if(voiceSpeaking){ voiceSpeaking = false; voiceSetState(voiceListening ? 'listening' : 'idle', voiceIdleText()); }
+}
 function closeVoiceChat(){
-  // Fermer le chat coupe immédiatement l'écoute et toute réponse vocale en cours.
+  // Fermer le panneau coupe immédiatement l'écoute et toute réponse vocale.
   voiceChatOpen = false;
-  if('speechSynthesis' in window){
-    try{ window.speechSynthesis.cancel(); }catch(e){}
-  }
+  voiceStopSpeaking();
   const recognition = voiceRecognition;
   voiceRecognition = null;
   voiceListening = false;
   voiceBusy = false;
   if(recognition){
-    recognition.onresult = null;
-    recognition.onend = null;
-    recognition.onerror = null;
-    try{ recognition.abort(); }catch(e){
-      try{ recognition.stop(); }catch(_){}
-    }
+    recognition.onresult = null; recognition.onend = null; recognition.onerror = null; recognition.onstart = null;
+    try{ recognition.abort(); }catch(e){ try{ recognition.stop(); }catch(_){} }
   }
   const panel = document.getElementById('voiceChatPanel');
   if(panel) panel.remove();
@@ -3623,28 +4961,59 @@ function closeVoiceChat(){
   if(button) button.textContent = '🎙️ Assistant vocal';
 }
 
+/* ---------- Soumission d'une phrase ---------- */
+function answerVoiceQuestion(phrase){ return vxAnswer(phrase, true); }
+
 async function submitVoicePhrase(phrase){
-  if(voiceBusy) return;
+  phrase = String(phrase || '').trim();
+  if(!phrase || voiceBusy) return;
   voiceBusy = true;
   voiceChatAddMessage('user', phrase);
-  const status = document.getElementById('voiceChatStatus');
-  if(status) status.textContent = 'Réflexion en cours…';
+  voiceSetState('busy', 'Je cherche…');
   try{
-    await interpretVoiceCommandWithAI(phrase);
+    const local = answerVoiceQuestion(phrase);          // instantané, sans réseau
+    if(local){ voiceNotify(local); return; }
+    voiceTyping(true);
+    voiceSetState('busy', 'Je réfléchis…');
+    await interpretVoiceCommandWithAI(phrase);          // ordres et questions inhabituelles
+  }catch(error){
+    voiceNotify('Oups, une erreur est survenue : ' + (error && error.message ? error.message : error));
   }finally{
+    voiceTyping(false);
     voiceBusy = false;
-    const currentStatus = document.getElementById('voiceChatStatus');
-    if(currentStatus) currentStatus.textContent = voiceListening ? 'Je vous écoute…' : 'Vous pouvez parler ou écrire';
-    if(voiceChatOpen && !voiceSpeaking && voiceRecognition && !voiceListening) startVoiceRecognition();
+    if(voiceChatOpen){
+      voiceSetState(voiceSpeaking ? 'speaking' : (voiceListening ? 'listening' : 'idle'), voiceSpeaking ? 'Je réponds…' : voiceIdleText());
+      if(!voiceSpeaking && voiceRecognition && !voiceListening) startVoiceRecognition();
+    }
   }
 }
 
-function startVoiceRecognition(){
-  // Ne jamais ouvrir le micro pendant que la synthèse vocale de l'assistante parle.
+/* ---------- Reconnaissance vocale ---------- */
+function voicePickAlternative(result){
+  const alts = [];
+  for(let k = 0; k < result.length && k < 4; k++){
+    const tr = result[k] && result[k].transcript ? String(result[k].transcript).trim() : '';
+    if(tr && !alts.includes(tr)) alts.push(tr);  }
+  if(alts.length < 2) return alts[0] || '';
+  let best = alts[0], bestScore = -1;
+  alts.forEach((a, i) => {
+    let score = 0;
+    try{
+      const route = vxRoute(vxFeatures(a));
+      if(route) score = route.cmd ? 1 : (route.h === 'client' ? 3 : 2);
+    }catch(e){}
+    score -= i * 0.1;
+    if(score > bestScore){ bestScore = score; best = a; }
+  });
+  return best;
+}
+
+function startVoiceRecognition(manual){
+  // Ne jamais ouvrir le micro pendant que l'assistant parle.
   if(voiceSpeaking || ('speechSynthesis' in window && window.speechSynthesis.speaking)) return;
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SpeechRecognition){
-    voiceNotify("La reconnaissance vocale n'est pas disponible dans ce navigateur. Vous pouvez toujours écrire votre demande.");
+    voiceNotify('La reconnaissance vocale n’est pas disponible dans ce navigateur (essaie Chrome ou Safari). Tu peux toujours écrire ta demande.');
     return;
   }
   if(voiceListening || voiceBusy) return;
@@ -3653,45 +5022,48 @@ function startVoiceRecognition(){
     voiceRecognition.lang = 'fr-FR';
     voiceRecognition.continuous = false;
     voiceRecognition.interimResults = true;
-    voiceRecognition.onstart = ()=>{
+    voiceRecognition.maxAlternatives = 3;
+    voiceRecognition.onstart = () => {
       voiceListening = true;
-      const status = document.getElementById('voiceChatStatus');
-      if(status) status.textContent = 'Je vous écoute…';
+      voiceSetState('listening', 'Je t’écoute…');
       const mic = document.getElementById('voiceChatMic');
-      if(mic) mic.textContent = '🔴';
+      if(mic){ mic.classList.add('is-on'); mic.setAttribute('aria-label', 'Arrêter l’écoute'); }
       const topButton = document.getElementById('voiceCommandBtn');
       if(topButton) topButton.textContent = '🎙️ Je t’écoute…';
     };
-    voiceRecognition.onresult = async event=>{
-      // Ignore tout résultat tardif provenant du micro pendant une réponse vocale.
+    voiceRecognition.onresult = async event => {
+      // Ignore tout résultat tardif capté pendant une réponse vocale.
       if(voiceSpeaking || ('speechSynthesis' in window && window.speechSynthesis.speaking)) return;
       let finalText = '', interim = '';
-      for(let i=event.resultIndex;i<event.results.length;i++){
-        const part=event.results[i];
-        const piece=part && part[0] ? part[0].transcript : '';
-        if(part.isFinal) finalText+=piece; else interim+=piece;
+      for(let i = event.resultIndex; i < event.results.length; i++){
+        const part = event.results[i];
+        if(part.isFinal) finalText += (finalText ? ' ' : '') + voicePickAlternative(part);
+        else interim += (part[0] ? part[0].transcript : '');
       }
       if(!finalText){ voiceShowInterim(interim.trim()); return; }
       voiceShowInterim('');
       if(finalText.trim()) await submitVoicePhrase(finalText.trim());
     };
-    voiceRecognition.onerror = event=>{
-      const code=event && event.error;
-      if(code==='no-speech'||code==='aborted') return;
-      let message="Je n'ai pas réussi à comprendre. Vous pouvez réessayer ou écrire votre demande.";
-      if(code==='not-allowed'||code==='service-not-allowed') message="Le micro est bloqué. Autorisez-le dans les réglages du navigateur pour ce site.";
-      else if(code==='network') message="La reconnaissance vocale a besoin d’Internet. Vous pouvez aussi écrire votre demande.";
-      else if(code==='audio-capture') message="Aucun micro n’a été détecté sur cet appareil.";
-      voiceChatAddMessage('assistant',message);
+    voiceRecognition.onerror = event => {
+      const code = event && event.error;
+      if(code === 'aborted') return;
+      if(code === 'no-speech'){ voiceSetState('idle', 'Rien entendu — touche le micro pour reparler'); return; }
+      let message = 'Je n’ai pas réussi à comprendre. Réessaie ou écris ta demande.';
+      if(code === 'not-allowed' || code === 'service-not-allowed') message = 'Le micro est bloqué. Autorise-le dans les réglages du navigateur pour ce site.';
+      else if(code === 'network') message = 'La reconnaissance vocale a besoin d’Internet. Tu peux aussi écrire ta demande.';
+      else if(code === 'audio-capture') message = 'Aucun micro n’a été détecté sur cet appareil.';
+      voiceChatAddMessage('assistant', message);
     };
-    voiceRecognition.onend = ()=>{
+    voiceRecognition.onend = () => {
       voiceListening = false;
       const mic = document.getElementById('voiceChatMic');
-      if(mic) mic.textContent = '🎙️';
+      if(mic){ mic.classList.remove('is-on'); mic.setAttribute('aria-label', 'Parler'); }
       const topButton = document.getElementById('voiceCommandBtn');
       if(topButton) topButton.textContent = '🎙️ Assistant vocal';
-      const status = document.getElementById('voiceChatStatus');
-      if(status && !voiceBusy) status.textContent = 'Vous pouvez parler ou écrire';
+      if(voiceChatOpen && !voiceBusy && !voiceSpeaking){
+        const status = document.getElementById('voiceChatStatus');
+        if(status && !/Rien entendu/.test(status.textContent)) voiceSetState('idle', voiceIdleText());
+      }
     };
   }
   try{ voiceRecognition.start(); }catch(e){}
@@ -3699,486 +5071,98 @@ function startVoiceRecognition(){
 
 function startVoiceCommand(){
   openVoiceChat();
-  startVoiceRecognition();
+  startVoiceRecognition(true);
 }
-  function handleVoiceCommand(phrase){
-  const normaliser = texte => texte
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g,'')
-    .trim();
 
-  const texte = normaliser(phrase);
-
-  // Recherche du logement
-  const apartment = apartments.find(a =>
-    a.name && texte.includes(normaliser(a.name))
-  );
-
-  if(!apartment){
-    alert("Je n'ai pas reconnu le logement. Logements disponibles : " +
-      apartments.map(a=>a.name).join(', '));
-    return;
-  }
-
-  // Recherche du nom du client
-  const clientMatch = phrase.match(
-    /client\s+(.+?)(?=\s*(?:,|;|arrivée|arrivee|départ|depart|$))/i
-  );
-
-  if(!clientMatch){
-    alert("Je n'ai pas reconnu le nom du client.");
-    return;
-  }
-
-  const client = clientMatch[1].trim();
-
-  // Recherche des dates
-  const mois = {
-    janvier:1, fevrier:2, mars:3, avril:4,
-    mai:5, juin:6, juillet:7, aout:8,
-    septembre:9, octobre:10, novembre:11, decembre:12
-  };
-
-  const dates = [];
-
-  const numeriques = [...phrase.matchAll(
-    /\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/g
-  )];
-
-  numeriques.forEach(m=>{
-    dates.push({
-      position:m.index,
-      jour:Number(m[1]),
-      mois:Number(m[2]),
-      annee:Number(m[3])
-    });
-  });
-
-  const ecrites = [...phrase.matchAll(
-    /\b(\d{1,2})\s+([a-zàâçéèêëîïôûùüÿñæœ]+)\s+(\d{4})\b/gi
-  )];
-
-  ecrites.forEach(m=>{
-    const nomMois = normaliser(m[2]);
-    if(mois[nomMois]){
-      dates.push({
-        position:m.index,
-        jour:Number(m[1]),
-        mois:mois[nomMois],
-        annee:Number(m[3])
-      });
-    }
-  });
-
-  dates.sort((a,b)=>a.position-b.position);
-
-  if(dates.length < 2){
-    alert("Je n'ai pas reconnu les deux dates. Indique l'arrivée et le départ avec leur année.");
-    return;
-  }
-
-  const convertirDate = d=>{
-    const date = new Date(d.annee,d.mois-1,d.jour);
-    if(date.getFullYear()!==d.annee ||
-       date.getMonth()!==d.mois-1 ||
-       date.getDate()!==d.jour) return null;
-
-    return d.annee+'-'+
-      String(d.mois).padStart(2,'0')+'-'+
-      String(d.jour).padStart(2,'0');
-  };
-
-  const arrivee = convertirDate(dates[0]);
-  const depart = convertirDate(dates[1]);
-
-  if(!arrivee || !depart || depart <= arrivee){
-    alert("Les dates dictées ne sont pas valides.");
-    return;
-  }
-
-  // Ouverture du formulaire prérempli
-  openNewBookingForCell(apartment.id, arrivee);
-
-  document.getElementById('bkClient').value = client;
-  document.getElementById('bkCheckout').value = isoToFR(depart);
-
-  updateNightsBadge();
-
-  alert("Réservation préremplie. Vérifie les informations puis enregistre-la manuellement.");
-}
-  
-
+/* ---------- Synthèse vocale ---------- */
 function voiceDateFR(v){
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(v||'')) ? isoToFR(v) : String(v||'');
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? isoToFR(v) : String(v || '');
 }
-
-function speakAnswer(text){
+function voiceBestVoice(){
+  if(!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if(!voices.length) return voiceVoiceCache;
+  if(voiceVoiceCache && voices.includes(voiceVoiceCache)) return voiceVoiceCache;
+  const score = v => {
+    if(!/^fr/i.test(v.lang)) return -1;
+    let s = /^fr[-_]FR$/i.test(v.lang) ? 10 : 5;
+    if(/google|amelie|amélie|thomas|audrey|aurelie|marie|denise|henri|eloise|siri|premium|enhanced|natural|neural/i.test(v.name)) s += 6;
+    if(/compact|espeak/i.test(v.name)) s -= 4;
+    if(v.localService) s += 1;
+    return s;
+  };
+  const best = voices.map(v => ({ v, s: score(v) })).filter(x => x.s >= 0).sort((a, b) => b.s - a.s)[0];
+  voiceVoiceCache = best ? best.v : null;
+  return voiceVoiceCache;
+}
+if('speechSynthesis' in window){
+  try{ window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener('voiceschanged', () => { voiceVoiceCache = null; voiceBestVoice(); }); }catch(e){}
+}
+function voiceCleanSpeech(text){
+  const ty = vxYearOf(todayISO());
+  return String(text || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g, (m, d, mo, y) => (+d === 1 ? '1er' : +d) + ' ' + VX_MONTHS_FR[+mo - 1] + (+y !== ty ? ' ' + y : ''))
+    .replace(/(\d)[\u202f\u00a0 ](?=\d{3}(?!\d))/g, '$1')
+    .replace(/(\d),(\d)/g, '$1 virgule $2')
+    .replace(/€/g, ' euros').replace(/%/g, ' pour cent')
+    .replace(/\b(\d+) ?h ?(\d{2})\b/g, '$1 heures $2')
+    .replace(/[•·→⧉]/g, ', ').replace(/\s*—\s*/g, ', ')
+    .replace(/\n+/g, '. ').replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim();
+}
+function voiceChunks(text){
+  const parts = text.match(/[^.!?;:]+[.!?;:]*\s*/g) || [text];
+  const chunks = []; let cur = '';
+  parts.forEach(p => {
+    if((cur + p).length > 190 && cur){ chunks.push(cur.trim()); cur = p; } else cur += p;
+  });
+  if(cur.trim()) chunks.push(cur.trim());
+  return chunks;
+}
+function speakAnswer(content, force){
   try{
-    if(!('speechSynthesis' in window) || voiceIsMuted()) return;
-    // Couper le micro pendant toute la réponse pour éviter que l'assistante
-    // ne retranscrive sa propre voix comme une nouvelle demande.
+    if(!('speechSynthesis' in window) || (voiceIsMuted() && !force)) return;
+    const res = (content && typeof content === 'object') ? content : null;
+    let source = res ? (res.speech || ([res.text].concat((res.items || []).slice(0, 4).map(i => [i.t, i.s].filter(Boolean).join(' '))).join('. '))) : content;
+    const spoken = voiceCleanSpeech(source);
+    if(!spoken) return;
+    // Couper le micro pendant toute la réponse : l'assistant ne doit pas se retranscrire lui-même.
+    const token = ++voiceSpeakToken;
     voiceSpeaking = true;
-    if(voiceRecognition && voiceListening){
-      try{ voiceRecognition.stop(); }catch(e){}
-    }
-    speechSynthesis.cancel();
-    const spoken = String(text||'').replace(/[•⚠️✅]/g,'').replace(/\n+/g,'. ');
-    const u = new SpeechSynthesisUtterance(spoken);
-    u.lang = 'fr-FR';
-    const voices = window.speechSynthesis.getVoices() || [];
-    const frenchVoice = voices.find(v=>/^fr[-_]FR$/i.test(v.lang)) || voices.find(v=>/^fr/i.test(v.lang));
-    if(frenchVoice) u.voice = frenchVoice;
-    const finishSpeaking = ()=>{
+    voiceSetState('speaking', 'Je réponds…');
+    if(voiceRecognition && voiceListening){ try{ voiceRecognition.stop(); }catch(e){} }
+    window.speechSynthesis.cancel();
+    const voice = voiceBestVoice();
+    const chunks = voiceChunks(spoken);
+    const finish = () => {
+      if(token !== voiceSpeakToken) return;
       voiceSpeaking = false;
-      // Reprendre l'écoute uniquement après la fin réelle de la lecture audio.
-      resumeVoiceListening();
+      if(voiceChatOpen) voiceSetState('idle', voiceIdleText());
+      resumeVoiceListening();     // reprise de l'écoute uniquement après la fin réelle de la lecture
     };
-    u.onend = finishSpeaking;
-    u.onerror = finishSpeaking;
-    speechSynthesis.speak(u);
+    chunks.forEach((chunk, idx) => {
+      const u = new SpeechSynthesisUtterance(chunk);
+      u.lang = 'fr-FR'; u.rate = 1.04; u.pitch = 1;
+      if(voice) u.voice = voice;
+      if(idx === chunks.length - 1){ u.onend = finish; }
+      u.onerror = ev => { if(!ev || ev.error !== 'canceled' && ev.error !== 'interrupted') finish(); };
+      window.speechSynthesis.speak(u);
+    });
   }catch(e){
     voiceSpeaking = false;
     resumeVoiceListening();
   }
 }
 
-function answerVoiceQuestion(phrase){
-  const t = phrase.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,' ');
-  // Les ordres (créer, modifier, supprimer…) et les dictées de dates restent pour l'assistant IA
-  if(/\b(cree|creer|ajoute|ajouter|modifie|modifier|supprime|supprimer|efface|change|mets|met)\b/.test(t)) return null;
-  if(/\d{1,2}\s*[\/\-]\s*\d{1,2}\s*[\/\-]\s*\d{2,4}/.test(t)) return null;
-
-  const today = todayISO();
-  const ty = parseInt(today.slice(0,4),10), tm = parseInt(today.slice(5,7),10)-1;
-  const active = b => b.status!=='annulation' && b.status!=='nemeconcerne';
-  const aptLabel = id => { const a = apartments.find(x=>x.id===id); return a ? a.name : 'logement inconnu'; };
-  const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const MOIS = ['janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre'];
-  const MOIS_FR = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
-  const mentioned = apartments.filter(a=> a.name && t.includes(norm(a.name)));
-
-  // Consultation complémentaire du dernier séjour identifié.
-  if(voiceLastBookingId && /consulter|consulte|details|detail|informations|information|fiche|affiche|montre|voir/.test(t)){
-    const previousBooking = bookings.find(b=>String(b.id)===String(voiceLastBookingId));
-    if(!previousBooking){ voiceLastBookingId = null; return "Le séjour retrouvé n'est plus disponible. Redonne-moi le nom du client."; }
-    const b = previousBooking;
-    const status = (STATUSES.find(s=>s.key===b.status)||{}).label || b.status || 'non précisé';
-    const details = ['Client : '+(b.client||'non renseigné'), 'Séjour du '+fmtDateShort(b.checkin)+' au '+fmtDateShort(b.checkout), 'Logement : '+aptLabel(b.apartmentId), 'Statut : '+status];
-    if(b.source) details.push('Origine : '+b.source);
-    if(b.phone) details.push('Téléphone : '+b.phone);
-    if(b.adults!=null) details.push('Adultes : '+b.adults);
-    if(b.children!=null) details.push('Enfants : '+b.children);
-    if(b.babies!=null) details.push('Bébés : '+b.babies);
-    if(b.total!=null) details.push('Montant total : '+fmtEuro(b.total));
-    if(b.pricePerNight!=null) details.push('Prix par nuit : '+fmtEuro(b.pricePerNight));
-    if(b.depositAmount!=null) details.push('Acompte : '+fmtEuro(b.depositAmount));
-    if(b.notes) details.push('Remarques : '+b.notes);
-    if(Array.isArray(b.services) && b.services.length) details.push('Prestations : '+b.services.map(s=>s.label).join(', '));
-    return 'Voici les informations du séjour retrouvé : '+details.join('. ')+'.';
-  }
-
-  // Situation actuelle des logements et des voyageurs.
-  if(/\b(en ce moment|actuellement|maintenant|aujourd hui|ce soir)\b/.test(t) &&
-     (/\b(qui|log(e|ent)|present|presentes|occupe|occupes|libre|libres|disponible|disponibles)\b/.test(t))){
-    const list = mentioned.length ? mentioned : apartments;
-    if(!list.length) return 'Aucun logement enregistré.';
-    const lines = list.map(a=>{
-      const current = bookings
-        .filter(b=>b.apartmentId===a.id && BLOCKING_STATUSES.includes(b.status) && b.checkin<=today && b.checkout>today)
-        .sort((x,y)=>x.checkout.localeCompare(y.checkout))[0];
-      if(!current) return a.name+' : libre';
-      if(current.status==='indisponible') return a.name+' : indisponible';
-      return a.name+' : '+(current.client||'client non renseigné')+
-        (current.status==='option'?' (en option)':'')+', départ le '+fmtDateShort(current.checkout);
-    });
-    return 'Situation actuelle : '+lines.join(' ; ')+'.';
-  }
-
-  // Taux d’occupation mensuel, calculé avec les mêmes statuts bloquants que le planning.
-  if(/\b(taux d occupation|occupation)\b/.test(t)){
-    let y=ty, m=tm;
-    const explicitYear=t.match(/\b(20\d{2})\b/);
-    const idx=MOIS.findIndex(n=>new RegExp('\\\\b'+n+'\\\\b').test(t));
-    if(/mois (dernier|precedent)/.test(t)){ m=tm===0?11:tm-1; y=tm===0?ty-1:ty; }
-    else if(/mois prochain/.test(t)){ m=tm===11?0:tm+1; y=tm===11?ty+1:ty; }
-    else if(idx>=0) m=idx;
-    if(explicitYear) y=Number(explicitYear[1]);
-    const start=toISO(y,m,1), n=daysInMonth(y,m), end=addDaysISO(start,n);
-    const list=mentioned.length?mentioned:apartments;
-    if(!list.length) return 'Aucun logement enregistré.';
-    let usedTotal=0;
-    const details=list.map(a=>{
-      const used=Math.min(n,bookings.filter(b=>b.apartmentId===a.id && BLOCKING_STATUSES.includes(b.status) && b.checkin<end && b.checkout>start)
-        .reduce((sum,b)=>{
-          const s=b.checkin<start?start:b.checkin, e=b.checkout>end?end:b.checkout;
-          return sum+Math.max(0,Math.round((utcVal(e)-utcVal(s))/86400000));
-        },0));
-      usedTotal+=used;
-      return a.name+' : '+Math.round(used/n*100)+' %';
-    });
-    const rate=Math.round(usedTotal/(n*list.length)*100);
-    return 'Taux d’occupation de '+MOIS_FR[m]+' '+y+' : '+rate+' % ('+usedTotal+' nuitées sur '+(n*list.length)+').'+
-      (list.length>1?' Détail : '+details.join(' ; ')+'.':'');
-  }
-
-  // Départs à venir dans les sept prochains jours.
-  if(/\b(depart\w*)\b/.test(t) && /\b(prochain\w*|a venir|futur\w*|suivant\w*)\b/.test(t) && !/\b(arriv\w*)\b/.test(t)){
-    const limit=addDaysISO(today,8);
-    const list=bookings.filter(b=>active(b)&&b.checkout&&b.checkout>=today&&b.checkout<limit)
-      .sort((a,b)=>a.checkout.localeCompare(b.checkout));
-    if(!list.length) return 'Aucun départ prévu au cours des sept prochains jours.';
-    return 'Prochains départs : '+list.slice(0,12).map(b=>
-      fmtDateShort(b.checkout)+' : '+(b.client||'client sans nom')+' ('+aptLabel(b.apartmentId)+')'
-    ).join(' ; ')+(list.length>12?' ; et '+(list.length-12)+' autre(s)':'')+'.';
-  }
-
-  // Réservations toujours en option et à confirmer.
-  if(/\boptions?\b/.test(t) && /(attente|confirm|reste|quelles?|combien|liste|y a)/.test(t)){
-    const list=bookings.filter(b=>b.status==='option'&&b.checkout&&b.checkout>=today)
-      .sort((a,b)=>(a.checkin||'').localeCompare(b.checkin||''));
-    if(!list.length) return 'Aucune réservation en option à confirmer.';
-    return list.length+' réservation(s) en option : '+list.slice(0,12).map(b=>
-      (b.client||'client sans nom')+' ('+aptLabel(b.apartmentId)+', du '+fmtDateShort(b.checkin)+' au '+fmtDateShort(b.checkout)+')'
-    ).join(' ; ')+(list.length>12?' ; et '+(list.length-12)+' autre(s)':'')+'.';
-  }
-
-  // 1) Logements libres / disponibles en <mois>
-  if(/\b(libres?|disponibles?|dispo|vacants?|vides?)\b/.test(t)){
-    let y = ty, m = tm;
-    const idx = MOIS.findIndex(n=> new RegExp('\\b'+n+'\\b').test(t));
-    if(idx>=0){ if(idx < tm) y++; m = idx; }
-    else if(/mois prochain/.test(t)){ m++; if(m>11){ m=0; y++; } }
-    else if(!/ce mois/.test(t)) return null;
-    const start = toISO(y,m,1), n = daysInMonth(y,m), end = addDaysISO(start,n);
-    const full = [], partial = [];
-    (mentioned.length ? mentioned : apartments).forEach(a=>{
-      const list = bookings.filter(b=> b.apartmentId===a.id && BLOCKING_STATUSES.includes(b.status) && b.checkin<end && b.checkout>start);
-      if(!list.length){ full.push(a.name); return; }
-      const used = list.reduce((sum,b)=>{
-        const cs = b.checkin<start ? start : b.checkin, ce = b.checkout>end ? end : b.checkout;
-        return sum + Math.max(0, Math.round((utcVal(ce)-utcVal(cs))/86400000));
-      },0);
-      if(used < n) partial.push(a.name+' ('+(n-used)+' nuits libres)');
-    });
-    const label = MOIS_FR[m]+' '+y;
-    let out = full.length ? 'Libres tout le mois en '+label+' : '+full.join(', ')+'.' : 'Aucun logement n’est libre tout le mois en '+label+'.';
-    if(partial.length) out += ' Partiellement libres : '+partial.join(', ')+'.';
-    return out;
-  }
-
-  // 2) Gains : « combien j'ai gagné ce mois-ci / le mois dernier / cette année »
-  if(/(gagn|rapport|touch|revenus?|chiffre d affaires|benefices?|commissions?)/.test(t) &&
-     /(combien|quel|mois|annee|de janvier|de fevrier|de mars|d avril|de mai|de juin|de juillet|d aout|de septembre|d octobre|de novembre|de decembre|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|20\d{2})/.test(t)){
-    let start, end, label;
-    const requestedMonth = MOIS.findIndex(m => new RegExp('\\b'+m+'\\b').test(t));
-    const explicitYear = t.match(/\b(20\d{2})\b/);
-    if(/mois (dernier|precedent)/.test(t)){
-      const pm = tm===0 ? 11 : tm-1, py = tm===0 ? ty-1 : ty;
-      start = toISO(py,pm,1); end = addDaysISO(start,daysInMonth(py,pm)); label = MOIS_FR[pm]+' '+py;
-    } else if(/(cette annee|sur l annee)/.test(t)){
-      start = toISO(ty,0,1); end = toISO(ty+1,0,1); label = 'l’année '+ty;
-    } else if(requestedMonth >= 0){
-      let year = explicitYear ? Number(explicitYear[1]) : ty;
-      if(!explicitYear && requestedMonth < tm) year++;
-      start = toISO(year,requestedMonth,1);
-      end = addDaysISO(start,daysInMonth(year,requestedMonth));
-      label = MOIS_FR[requestedMonth]+' '+year;
-    } else if(explicitYear){
-      const year = Number(explicitYear[1]);
-      start = toISO(year,0,1);
-      end = toISO(year+1,0,1);
-      label = 'l’année '+year;
-    } else {
-      start = toISO(ty,tm,1); end = addDaysISO(start,daysInMonth(ty,tm)); label = MOIS_FR[tm]+' '+ty;
-    }
-    let com = 0, serv = 0;
-    bookings.forEach(b=>{
-      if(b.checkin>=start && b.checkin<end){
-        if(['arrhes','paye'].includes(b.status)) com += getCommissionAmount(b)||0;
-        if(b.status!=='annulation') serv += getServicesTotal(b)||0;
-      }
-    });
-    apartments.forEach(apt=>{
-      serv += getGlobalServicesTotal(apt,start,end);
-    });
-    return 'Pour '+label+' (réservations arrivant sur la période) : commission '+fmtEuro(com)+', prestations liées aux réservations et services généraux '+fmtEuro(serv)+', soit '+fmtEuro(com+serv)+' au total.';
-  }
-
-  // 3) Prochaines arrivées : les 7 prochains jours
-  if(/\b(arriv\w*)\b/.test(t) && /\b(prochain\w*|a venir|futur\w*|suivant\w*)\b/.test(t)){
-    const limit = addDaysISO(today,8);
-    const list = bookings
-      .filter(b=>active(b) && b.checkin && b.checkin>=today && b.checkin<limit)
-      .sort((a,b)=>a.checkin.localeCompare(b.checkin));
-    if(!list.length) return 'Aucune arrivée prévue au cours des 7 prochains jours.';
-    return 'Prochaines arrivées (7 prochains jours) : '+list.slice(0,12).map(b=>
-      fmtDateShort(b.checkin)+' : '+(b.client||'client sans nom')+' ('+aptLabel(b.apartmentId)+')'
-    ).join(' ; ')+(list.length>12?' ; et '+(list.length-12)+' autre(s) arrivée(s)':'')+'.';
-  }
-
-  // 4) Arrivées / départs : demain, aujourd'hui, après-demain
-  if(/\b(arriv\w*|depart\w*)\b/.test(t) && /(demain|aujourd)/.test(t)){
-    const isDeparture = /depart/.test(t) && !/arriv/.test(t);
-    const after = /apres.?demain/.test(t), tomorrow = /demain/.test(t);
-    const day = after ? addDaysISO(today,2) : tomorrow ? addDaysISO(today,1) : today;
-    const when = after ? 'après-demain' : tomorrow ? 'demain' : 'aujourd’hui';
-    const list = bookings.filter(b=> (isDeparture ? b.checkout : b.checkin)===day && active(b));
-    const noun = isDeparture ? 'Départs' : 'Arrivées';
-    return list.length
-      ? noun+' '+when+' ('+fmtDateShort(day)+') : '+list.map(b=>(b.client||'client sans nom')+' ('+aptLabel(b.apartmentId)+')').join(', ')+'.'
-      : 'Aucun'+(isDeparture?' départ ':'e arrivée ')+when+'.';
-  }
-
-  // 5) Consultation de l'Agenda à une date précise
-  if(/\b(agenda|calendrier|evenement|evenements|planning)\b/.test(t) &&
-     /\b(demain|aujourd|apres.?demain)\b/.test(t)){
-    const day = /apres.?demain/.test(t) ? addDaysISO(today,2) :
-      /demain/.test(t) ? addDaysISO(today,1) : today;
-    const when = /apres.?demain/.test(t) ? 'après-demain' :
-      /demain/.test(t) ? 'demain' : 'aujourd’hui';
-    const list = (Array.isArray(agendaEvents) ? agendaEvents : [])
-      .filter(ev=>ev.start_at && ev.start_at.slice(0,10)===day)
-      .sort((a,b)=>a.start_at.localeCompare(b.start_at));
-    if(!list.length) return 'Aucun événement prévu dans l’Agenda '+when+'.';
-    return 'Agenda '+when+' ('+fmtDateShort(day)+') : '+list.map(ev=>{
-      const apt = apartments.find(a=>String(a.id)===String(ev.apartment_id));
-      const time = new Date(ev.start_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-      return time+' : '+(ev.title||ev.category||'Événement')+
-        (apt?' ('+apt.name+')':ev.location?' ('+ev.location+')':'');
-    }).join(' ; ')+'.';
-  }
-
-  // 6) Ménages à faire : se baser sur les événements réellement planifiés dans l'Agenda.
-  if(/menage/.test(t) && /(rest|faire|prevoir|prevu|quel|combien|y a)/.test(t)){
-    const limit = addDaysISO(today,8);
-    const list = (Array.isArray(agendaEvents) ? agendaEvents : [])
-      .filter(ev => ev.category === 'menage' && ev.start_at &&
-        ev.start_at.slice(0,10) >= today && ev.start_at.slice(0,10) < limit)
-      .sort((a,b) => a.start_at.localeCompare(b.start_at));
-    if(!list.length) return 'Aucun ménage planifié dans l’Agenda au cours des 7 prochains jours.';
-    return 'Ménages planifiés dans l’Agenda (7 prochains jours) : '+list.map(ev=>{
-      const apt = apartments.find(a => String(a.id) === String(ev.apartment_id));
-      const date = ev.start_at.slice(0,10);
-      const heure = new Date(ev.start_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-      const urgent = bookings.some(b => active(b) &&
-        String(b.apartmentId) === String(ev.apartment_id) && b.checkin === date);
-      return (apt ? apt.name : 'Logement non précisé')+' le '+fmtDateShort(date)+' à '+heure+(urgent?' (arrivée le même jour)':'');
-    }).join(' ; ')+'.';
-  }
-  // Recherche directe d'une réservation à partir du nom du client.
-  const normalizeSearch = value => String(value||'')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g,'')
-    .replace(/[^a-z0-9]+/g,' ')
-    .trim()
-    .replace(/\s+/g,' ');
-  const spokenSearch = normalizeSearch(phrase);
-  const ignoredNameWords = new Set([
-    'retrouve','retrouver','cherche','chercher','recherche','rechercher',
-    'reservation','reservations','client','clients','sejour','sejours',
-    'nom','de','du','des','la','le','les','un','une','pour','sur',
-    'madame','monsieur','mme','m','mr','mlle'
-  ]);
-  const spokenNameWords = spokenSearch.split(' ').filter(w =>
-    w.length >= 3 && !ignoredNameWords.has(w)
-  );
-  const editDistance = (a,b) => {
-    const previous = Array.from({length:b.length+1},(_,i)=>i);
-    for(let i=1;i<=a.length;i++){
-      let diagonal = previous[0];
-      previous[0] = i;
-      for(let j=1;j<=b.length;j++){
-        const above = previous[j];
-        previous[j] = Math.min(
-          previous[j]+1,
-          previous[j-1]+1,
-          diagonal+(a[i-1]===b[j-1]?0:1)
-        );
-        diagonal = above;
-      }
-    }
-    return previous[b.length];
-  };
-  const nameTokenMatches = (nameToken, spokenToken) => {
-    if(nameToken === spokenToken) return true;
-    const longest = Math.max(nameToken.length,spokenToken.length);
-    if(longest < 4) return false;
-    const distance = editDistance(nameToken,spokenToken);
-    const allowed = longest >= 8 ? 2 : 1;
-    return distance <= allowed && (1-distance/longest) >= 0.75;
-  };
-  const matchingBookings = bookings.filter(b => {
-    const client = normalizeSearch(b.client);
-    // Ignore empty or abnormally short client names to avoid matching common letters
-    // anywhere in a spoken sentence (for example, "e" in "réservation").
-    if(client.replace(/\s/g,'').length < 3) return false;
-    if(spokenSearch.includes(client)) return true;
-    const clientWords = client.split(' ').filter(w=>w.length>=3 && !ignoredNameWords.has(w));
-    return clientWords.some(nameWord =>
-      spokenNameWords.some(spokenWord=>nameTokenMatches(nameWord,spokenWord))
-    );
-  });
-  if(matchingBookings.length &&
-     (/(reservation|reservations|client|sejour|dossier|retrouver|retrouve|chercher|cherche|rechercher|recherche|nom)/.test(t) ||
-      matchingBookings.some(b => normalizeSearch(b.client) === spokenSearch))){
-    voiceLastBookingId = matchingBookings.length === 1 ? matchingBookings[0].id : null;
-    return matchingBookings.slice(0,8).map(b=>{
-      const status = (STATUSES.find(s=>s.key===b.status)||{}).label || b.status || 'statut non précisé';
-      const details = [
-        'séjour du '+fmtDateShort(b.checkin)+' au '+fmtDateShort(b.checkout),
-        aptLabel(b.apartmentId),
-        'statut '+status
-      ];
-      if(b.source) details.push('source '+b.source);
-      if(b.total!=null) details.push('montant '+fmtEuro(b.total));
-      if(b.adults!=null) details.push(b.adults+' adulte(s)');
-      if(b.children!=null && b.children>0) details.push(b.children+' enfant(s)');
-      return (b.client||'Client sans nom')+' : '+details.join(', ');
-    }).join('. ')+(matchingBookings.length>8?' ; autres résultats non affichés':'')+'.';
-  }
-
-  // 5) Informations sur les logements enregistrés
-  if(/\b(logement|logements|appartement|appartements)\b/.test(t)){
-    if(mentioned.length){
-      return mentioned.map(a=>{
-        const details=[];
-        if(a.propertyType) details.push(a.propertyType);
-        if(a.commune) details.push(a.commune);
-        if(a.bedroomCount!=null) details.push(a.bedroomCount+' chambre(s)');
-        if(a.maxGuests!=null) details.push(a.maxGuests+' voyageur(s) maximum');
-        if(a.commissionPercent!=null) details.push('commission '+a.commissionPercent+' %');
-        if(a.cleaningDurationMinutes) details.push('ménage '+a.cleaningDurationMinutes+' minutes');
-        if(a.propertyAddress) details.push('adresse '+a.propertyAddress);
-        if(a.owner) details.push('propriétaire '+a.owner);
-        return a.name+(details.length?' : '+details.join(', '):' : aucune information complémentaire enregistrée');
-      }).join('. ')+'.';
-    }
-    if(/combien/.test(t)) return 'Tu as '+apartments.length+' logement(s) enregistré(s).';
-    return apartments.length
-      ? 'Logements enregistrés : '+apartments.map(a=>a.name).join(', ')+'.'
-      : 'Aucun logement enregistré.';
-  }
-
-  // 6) Prestations et services enregistrés
-  if(/\b(prestation|prestations|service|services)\b/.test(t)){
-    const items=[];
-    bookings.filter(b=>b.status!=='annulation').forEach(b=>{
-      (b.services||[]).forEach(s=>{
-        if(s && s.label) items.push({label:s.label,price:s.price,apartment:aptLabel(b.apartmentId),date:b.checkin});
-      });
-    });
-    apartments.forEach(a=>(a.globalServices||[]).forEach(s=>{
-      if(s && s.label) items.push({label:s.label,price:s.price,apartment:a.name,date:s.date});
-    }));
-    const filtered=items.filter(x=>!mentioned.length || mentioned.some(a=>a.name===x.apartment));
-    if(!filtered.length) return 'Aucune prestation enregistrée'+(mentioned.length?' pour '+mentioned.map(a=>a.name).join(', '):'')+'.';
-    const total=filtered.reduce((sum,x)=>sum+(Number(x.price)||0),0);
-    return 'Prestations enregistrées : '+filtered.slice(-12).map(x=>x.label+' ('+x.apartment+', '+fmtDateShort(x.date)+', '+fmtEuro(x.price||0)+')').join(' ; ')+'. Total des éléments listés : '+fmtEuro(total)+'.';
-  }
-
-  return null;
+/* ---------- Questions non comprises : propositions ---------- */
+function vxUnknownReply(phrase){
+  const t = vxPrep(phrase);
+  let chips;
+  if(/\b(?:combien|total|nombre)\b/.test(t)) chips = ['Combien ai-je gagné ce mois-ci ?', 'Combien de réservations cette année ?', 'Quel est le taux d’occupation ce mois-ci ?'];
+  else if(/\b(?:qui|quels?|quelles?)\b/.test(t)) chips = ['Qui est là en ce moment ?', 'Quelles sont les arrivées demain ?', 'Qui n’a pas encore payé ?'];
+  else if(/\b(?:quand|libre|dispo\w*)\b/.test(t)) chips = ['Quand est-ce libre ?', 'Quels logements sont libres ce mois-ci ?', 'Quelles sont les arrivées demain ?'];
+  else chips = ['Résumé de la journée', 'Quels ménages sont à faire ?', 'Que sais-tu faire ?'];
+  return vxR('Je n’ai pas bien compris cette demande. Essaie de la reformuler, par exemple :', { intent:'unknown', items: chips.map(c => ({ t:c })), chips, speech:'Je n’ai pas bien compris. Tu peux reformuler, ou demander par exemple : ' + chips[0] + '.' });
 }
 
 /* Contexte envoyé à l'IA : les séjours récents / à venir (et ceux dont le client est cité), triés du plus proche
@@ -4216,8 +5200,6 @@ function voiceContextAgenda(){
 }
 
 async function interpretVoiceCommandWithAI(phrase){
-  const localAnswer = answerVoiceQuestion(phrase);
-  if(localAnswer){ voiceNotify(localAnswer); return; }
   try{
     const token = await sbToken();
     const now = new Date();
@@ -4239,7 +5221,7 @@ async function interpretVoiceCommandWithAI(phrase){
           'apikey': SB_KEY,
           'Authorization': 'Bearer ' + token
         },
-        signal: AbortSignal.timeout(35000),
+        signal: AbortSignal.timeout(22000),
         body: JSON.stringify({
           phrase,
           today,
@@ -4297,6 +5279,12 @@ async function interpretVoiceCommandWithAI(phrase){
     if(!response.ok) throw new Error(data.error || 'Erreur du service vocal.');
 
     const result = data.result || {};
+
+    const aiAnswer = String(result.answer || '').trim();
+    if(aiAnswer && (!result.action || result.action === 'unknown') && (!result.objectType || result.objectType === 'unknown') && !result.clarification){
+      voiceNotify(vxR(aiAnswer, { intent:'ai', chips:['Plus de détails', 'Que sais-tu faire ?'] }));
+      return;
+    }
 
     if(result.clarification){
       voiceNotify(result.clarification);
@@ -4414,7 +5402,7 @@ if(result.action === 'delete' && result.objectType === 'reservation'){
 
   if(!['create','update','delete'].includes(result.action) ||
    !['reservation','agenda'].includes(result.objectType)){
-      voiceNotify('Je ne sais pas encore répondre à ça.\n\nEssaie par exemple :\n• Quels logements sont libres en décembre ?\n• Combien ai-je gagné ce mois-ci ?\n• Quels clients arrivent demain ?\n• Quels ménages restent à faire ?\n\nOu dicte la création, la modification ou la suppression d’une réservation ou d’un rendez-vous.');
+      voiceNotify(vxUnknownReply(phrase));
       return;
     }
     
@@ -4682,7 +5670,9 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
   }catch(error){
     voiceNotify(error && (error.name === 'TimeoutError' || error.name === 'AbortError')
       ? 'L’assistant met trop de temps à répondre. Réessaie dans un instant.'
-      : 'Erreur : ' + error.message);
+      : (!navigator.onLine || (error && /Failed to fetch|NetworkError|Load failed/i.test(String(error.message || ''))))
+        ? 'Je n’arrive pas à joindre le service (connexion ?). Les questions sur tes réservations, logements et revenus fonctionnent quand même hors ligne.'
+        : 'Erreur : ' + (error && error.message ? error.message : error));
   }
 }
 
@@ -5002,8 +5992,7 @@ function renderYearView(){
     const row = document.createElement('div');
     row.className = 'apartment-row';
     const info = document.createElement('div');
-    info.className = 'apt-info';
-    info.innerHTML = `<div class="apt-name">${escapeHtml(apt.name)}</div><div class="apt-owner">${escapeHtml(apt.owner||'—')}</div>${apartmentBillingStateInRange(apt,getBillingDotRange())!=='none'?'<span class="apt-billing-dot '+(apartmentBillingStateInRange(apt,getBillingDotRange())==='billed'?'is-billed':'is-unbilled')+'" title="'+(apartmentBillingStateInRange(apt,getBillingDotRange())==='billed'?'Services et avances facturés':'Services ou avances à facturer')+'"></span>':''}`;
+    info.className = 'apt-info';    info.innerHTML = `<div class="apt-name">${escapeHtml(apt.name)}</div><div class="apt-owner">${escapeHtml(apt.owner||'—')}</div>${apartmentBillingStateInRange(apt,getBillingDotRange())!=='none'?'<span class="apt-billing-dot '+(apartmentBillingStateInRange(apt,getBillingDotRange())==='billed'?'is-billed':'is-unbilled')+'" title="'+(apartmentBillingStateInRange(apt,getBillingDotRange())==='billed'?'Services et avances facturés':'Services ou avances à facturer')+'"></span>':''}`;
     info.title = 'Voir les statistiques de ce logement';
     info.addEventListener('click', ()=> openApartmentStatsModal(apt.id));
     row.appendChild(info);
@@ -6002,8 +6991,7 @@ function renderApartmentStats(){
           <td class="mono" style="text-align:right;padding:4px 6px;color:var(--accent-dark);">${maskEuro(Math.round(mo.commission*100)/100)}</td>
           <td class="mono" style="text-align:right;padding:4px 6px;color:#9A8C78;">${maskEuro(Math.round(mo.services*100)/100)}</td>
           <td class="mono" style="text-align:right;padding:4px 6px;font-weight:700;color:var(--accent-dark);">${maskEuro(Math.round((mo.commission+mo.services)*100)/100)}</td>
-        </tr>`).join('')}
-      </tbody>
+        </tr>`).join('')}      </tbody>
     </table>
     <p style="font-size:12px;color:var(--ink-faint);margin:0 0 6px;">Répartition par origine (réservations confirmées)</p>
   `;
@@ -7002,7 +7990,6 @@ function openBookingDetail(id){
   const src = SOURCE_MAP[b.source] || SOURCE_MAP['direct'];
   const n = nightsBetween(b.checkin,b.checkout);
   document.getElementById('detailTitle').textContent = apt ? apt.name : 'Réservation';
-
   let html = `
     <div class="detail-center-header">
       <div class="detail-client-name">${escapeHtml(b.client || '(sans nom)')}</div>
@@ -8002,8 +8989,7 @@ function runMonthlyBackupAutomatically(){
 }
 function restoreBackup(){
   const errEl=document.getElementById('backupFormError');
-  const fileInput=document.getElementById('restoreFileInput');
-  const file=fileInput.files&&fileInput.files[0];
+  const fileInput=document.getElementById('restoreFileInput');  const file=fileInput.files&&fileInput.files[0];
   const fail=msg=>{errEl.style.display='block';errEl.textContent=msg;};
   if(!file){fail('Choisis un fichier de sauvegarde (.json) à restaurer.');return;}
   const reader=new FileReader();
@@ -9002,8 +9988,7 @@ let end = toDateTime(endDate, endTime);
       return;
     }
 
-    const event = {
-      id: editingAgendaId || crypto.randomUUID(),
+    const event = {      id: editingAgendaId || crypto.randomUUID(),
       title:finalTitle,
       description: document.getElementById('agendaDescription').value.trim(),
       category,
