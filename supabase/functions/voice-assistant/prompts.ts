@@ -178,7 +178,9 @@ Règles impératives :
 - Si plusieurs éléments correspondent, demande une précision.
 - Ne réalise aucune action : interprète seulement la demande.
 - Résume les informations reconnues dans summary.
-- answer : pour une question ou une consultation (action unknown), réponds directement en français, avec les chiffres et éléments réellement présents dans les données fournies ; si l'information n'est pas disponible, dis-le clairement. Pour une commande de création, modification ou suppression, laisse answer vide.
+- answer : pour une question de consultation (aucune création, modification ni suppression demandée), retourne action « unknown », objectType « unknown » et rédige la réponse dans answer : 1 à 3 phrases courtes en français, en tutoyant, sans mise en forme, avec les dates écrites en toutes lettres (« mardi 5 décembre ») et les montants en euros.
+- Appuie-toi uniquement sur les données fournies. Si l'information n'y figure pas ou n'est pas assez complète pour répondre avec certitude, dis-le simplement dans answer, sans rien inventer ni estimer.
+- Pour un ordre de création, modification ou suppression, answer reste vide.
 - Utilise clarification uniquement si la demande est réellement ambiguë.
 `;
 
@@ -215,7 +217,9 @@ RÈGLES :
 - Distingue pourcentage et montant en euros pour les commissions ; acompte ≠ caution.
 - Tolère les erreurs de transcription évidentes (résa = réservation, appart = appartement, proprio = propriétaire, bouking = Booking, air bi and bi = Airbnb).
 - Résume les informations reconnues dans summary.
-- answer : pour une question ou consultation (action unknown), réponds directement en français à partir des données fournies, sans inventer ; pour une commande d'écriture, laisse answer vide.
+- Question de consultation (aucune création, modification ni suppression demandée) : action unknown, objectType unknown, réponse dans answer en 1 à 3 phrases courtes, en tutoyant, sans mise en forme, dates écrites en toutes lettres (« mardi 5 décembre ») et montants en euros.
+- Appuie-toi uniquement sur les données fournies. Si l'information n'y figure pas ou n'est pas assez complète pour répondre avec certitude, dis-le dans answer, sans rien inventer ni estimer.
+- Pour un ordre de création, modification ou suppression, answer reste vide.
 
 FORMAT DE SORTIE : un unique objet JSON, sans texte avant ou après, contenant exactement ces clés (valeur vide "" ou null si non dictée) :
 {"action":"create|update|delete|unknown","objectType":"reservation|agenda|apartment|unknown","apartmentName":"","name":"","owner":"","propertyType":"","commune":"","bedroomCount":null,"maxGuests":null,"propertyAddress":"","ownerPhone":"","ownerEmail":"","ownerAddress":"","cleaningDurationMinutes":null,"client":"","phone":"","target":"","startDate":"","endDate":"","startTime":"","endTime":"","adults":null,"children":null,"babies":null,"pricePerNight":null,"total":null,"commissionPercent":null,"commissionAmount":null,"depositAmount":null,"checkinTime":"","checkoutTime":"","flightNumber":"","flightTime":"","invoice":null,"tenantAddress":"","title":"","notes":"","services":[{"label":"","price":null}],"status":"","source":"","answer":"","summary":"","clarification":""}
