@@ -5792,7 +5792,8 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
       const modal = document.getElementById('modalBackdrop');
       const content = modal && modal.querySelector('.modal');
       if(content) content.scrollTop = 0;
-      voiceNotify('La fiche de réservation de '+(targetBooking.client||'ce client')+' est ouverte avec les modifications préparées. Vérifie les informations puis appuie sur « Enregistrer » pour les valider.');
+      // La fiche est maintenant au premier plan : fermer l’assistant vocal automatiquement.
+      closeVoiceChat();
     }else{
       showConfirm(
         'Préparer la nouvelle réservation ?\\n\\n' + changes.join('\\n'),
