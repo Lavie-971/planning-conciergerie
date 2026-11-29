@@ -4971,11 +4971,32 @@ async function submitVoicePhrase(phrase){
   voiceChatAddMessage('user', phrase);
   voiceSetState('busy', 'Je cherche…');
   try{
-    const local = answerVoiceQuestion(phrase);          // instantané, sans réseau
+    const features = vxFeatures(phrase);
+    const route = vxRoute(features);
+    const localMeta = route && !route.cmd && (
+      ['greet','whoami','dateq','help','repeat','thanks','bye'].includes(route.h) || route.follow
+    );
+    // Les échanges simples restent instantanés. Les questions métier passent
+    // d'abord par l'IA avec le contexte du planning, sans droit d'écriture.
+    if(localMeta){
+      const local = answerVoiceQuestion(phrase);
+      if(local){ voiceNotify(local); return; }
+    }
+    if(!vxIsCommand(features)){
+      voiceTyping(true);
+      voiceSetState('busy', 'Je consulte le planning…');
+      const handled = await interpretVoiceCommandWithAI(phrase, true);
+      if(handled) return;
+      const local = answerVoiceQuestion(phrase);
+      if(local){ voiceNotify(local); return; }
+      voiceNotify(vxUnknownReply(phrase));
+      return;
+    }
+    const local = answerVoiceQuestion(phrase);
     if(local){ voiceNotify(local); return; }
     voiceTyping(true);
-    voiceSetState('busy', 'Je réfléchis…');
-    await interpretVoiceCommandWithAI(phrase);          // ordres et questions inhabituelles
+    voiceSetState('busy', 'Je prépare ta demande…');
+    await interpretVoiceCommandWithAI(phrase, false);
   }catch(error){
     voiceNotify('Oups, une erreur est survenue : ' + (error && error.message ? error.message : error));
   }finally{
@@ -5178,28 +5199,46 @@ function voiceContextBookings(phrase){
   const pad = n => String(n).padStart(2,'0');
   const cutoff = d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
   const low = String(phrase||'').toLowerCase();
-  const named = [], recent = [];
+  const period = vxFeatures(phrase).period();
+  const named = [], inPeriod = [], recent = [];
   (bookings||[]).forEach(b=>{
     if(!b) return;
     const client = String(b.client||'').trim().toLowerCase();
     const cited = client.length >= 3 && low.includes(client);
+    const start = String(b.checkin || '');
     const end = String(b.checkout || b.checkin || '');
+    const overlapsPeriod = period && start && end &&
+      start < String(period.end || '9999-12-31') && end > String(period.start || '0000-01-01');
     if(cited) named.push(b);
+    else if(overlapsPeriod) inPeriod.push(b);
     else if(end >= cutoff) recent.push(b);
   });
+  inPeriod.sort((a,b)=>String(a.checkin||'').localeCompare(String(b.checkin||'')));
   recent.sort((a,b)=>voiceDistanceFromToday(a.checkin||a.checkout) - voiceDistanceFromToday(b.checkin||b.checkout));
-  return named.concat(recent).slice(0,100);
+  // Les réservations de la période demandée passent avant les séjours récents :
+  // les consultations sur un mois ou une année passée ne partent plus sans leurs données.
+  return named.concat(inPeriod,recent).slice(0,100);
 }
-function voiceContextAgenda(){
+function voiceContextAgenda(phrase){
   const d = new Date(); d.setDate(d.getDate() - 7);
   const cutoff = d.toISOString().slice(0,10);
-  return (agendaEvents||[])
-    .filter(e=>e && String(e.end_at || e.start_at || '').slice(0,10) >= cutoff)
-    .sort((a,b)=>voiceDistanceFromToday(a.start_at) - voiceDistanceFromToday(b.start_at))
-    .slice(0,60);
+  const period = phrase ? vxFeatures(phrase).period() : null;
+  const relevant = [], recent = [];
+  (agendaEvents||[]).forEach(e=>{
+    if(!e) return;
+    const start = String(e.start_at || '').slice(0,10);
+    const end = String(e.end_at || e.start_at || '').slice(0,10);
+    const overlaps = period && start &&
+      start < String(period.end || '9999-12-31') && end >= String(period.start || '0000-01-01');
+    if(overlaps) relevant.push(e);
+    else if(end >= cutoff) recent.push(e);
+  });
+  relevant.sort((a,b)=>String(a.start_at||'').localeCompare(String(b.start_at||'')));
+  recent.sort((a,b)=>voiceDistanceFromToday(a.start_at) - voiceDistanceFromToday(b.start_at));
+  return (period ? relevant.concat(recent) : recent).slice(0,60);
 }
 
-async function interpretVoiceCommandWithAI(phrase){
+async function interpretVoiceCommandWithAI(phrase, readOnly=false){
   try{
     const token = await sbToken();
     const now = new Date();
@@ -5225,6 +5264,7 @@ async function interpretVoiceCommandWithAI(phrase){
         body: JSON.stringify({
           phrase,
           today,
+          readOnly,
           apartments: apartments.map(a=>({
             id:a.id,
             name:a.name,
@@ -5261,7 +5301,7 @@ async function interpretVoiceCommandWithAI(phrase){
             notes:b.notes,
             services:Array.isArray(b.services)?b.services.map(s=>({label:s.label,price:s.price})):[],
           })),
-          agenda: voiceContextAgenda().map(e=>({
+          agenda: voiceContextAgenda(phrase).map(e=>({
             id:e.id,
             title:e.title,
             description:e.description,
@@ -5283,13 +5323,17 @@ async function interpretVoiceCommandWithAI(phrase){
     const aiAnswer = String(result.answer || '').trim();
     if(aiAnswer && (!result.action || result.action === 'unknown') && (!result.objectType || result.objectType === 'unknown') && !result.clarification){
       voiceNotify(vxR(aiAnswer, { intent:'ai', chips:['Plus de détails', 'Que sais-tu faire ?'] }));
-      return;
+      return true;
     }
 
     if(result.clarification){
       voiceNotify(result.clarification);
-      return;
+      return true;
     }
+
+    // Une consultation reste strictement en lecture seule. Si l'IA ne sait pas
+    // répondre, on laisse le moteur local essayer plutôt que d'afficher une fausse action.
+    if(readOnly) return false;
 
     if(result.objectType === 'apartment'){
       const aptFields = [
@@ -5668,11 +5712,16 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
     );
 
   }catch(error){
+    if(readOnly){
+      console.warn('Consultation IA indisponible, bascule vers le moteur local.', error);
+      return false;
+    }
     voiceNotify(error && (error.name === 'TimeoutError' || error.name === 'AbortError')
       ? 'L’assistant met trop de temps à répondre. Réessaie dans un instant.'
       : (!navigator.onLine || (error && /Failed to fetch|NetworkError|Load failed/i.test(String(error.message || ''))))
         ? 'Je n’arrive pas à joindre le service (connexion ?). Les questions sur tes réservations, logements et revenus fonctionnent quand même hors ligne.'
         : 'Erreur : ' + (error && error.message ? error.message : error));
+    return false;
   }
 }
 
