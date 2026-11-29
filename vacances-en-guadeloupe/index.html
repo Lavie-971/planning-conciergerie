@@ -1342,6 +1342,21 @@ async function loadPublic(){
  finally{document.documentElement.classList.add('public-ready');}
 }
 
+
+/* Le logo du site public ramène toujours à la page d'accueil, même depuis une fiche logement. */
+document.addEventListener('click',e=>{
+ const brand=e.target.closest('#publicApp header .brand');
+ if(!brand)return;
+ e.preventDefault();
+ e.stopImmediatePropagation();
+ const url=new URL(location.href);
+ url.searchParams.delete('logement');
+ url.hash='';
+ history.pushState({},'',url.pathname+url.search);
+ $('publicApp').classList.remove('detail-mode');
+ loadPublic().then(()=>window.scrollTo({top:0,left:0,behavior:'smooth'}));
+},true);
+
 const PREVIEW_AMENITIES=['Wi-Fi','Climatisation','Piscine','Piscine privée','Jacuzzi','Vue mer','Accès plage','Parking','Cuisine équipée','Lave-linge','Lave-vaisselle','Télévision','Terrasse','Balcon','Jardin','Barbecue','Lit bébé','Chaise haute','Draps fournis','Serviettes fournies','Sèche-cheveux','Cafetière','Four','Micro-ondes','Réfrigérateur','Congélateur','Animaux acceptés','Logement non-fumeur','Bureau','Espace de travail','Transfert aéroport'];
 function previewModal(content){
  let modal=$('previewEditModal');if(!modal){modal=document.createElement('div');modal.id='previewEditModal';modal.className='preview-edit-modal';document.body.appendChild(modal);}
