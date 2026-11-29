@@ -3941,7 +3941,7 @@ const VX_RE = {
   aptField: /\b(?:proprietaire|bailleur|mandant|commission|pourcentage|capacite|couchages|chambres?|adresse|commune|ville|quartier|secteur|type de logement|duree du menage|temps de menage|accueill\w*|accueille)\b/,
   statsKw: /\b(?:repartition|par plateforme|par origine|par source|par canal|plateformes?|d ou viennent|provenance|canaux)\b/,
   bestKw: /\b(?:meilleur mois|mois (?:le )?plus (?:charge|rentable|occupe|rempli)|plus gros mois|meilleur\w* (?:logement|appartement|bien|villa)|(?:logement|appartement|bien|villa)\b.*\b(?:rapporte(?: le)? plus|plus rentable|mieux occupe|plus occupe|plus rempli|plus demande|meilleur))\b/,
-  missing: /\b(?:informations? manquantes?|donnees? manquantes?|incomplet\w*|a completer|non renseigne\w*|pas renseigne\w*|sans telephone|sans numero|sans montant|sans tarif|sans prix|sans heure|sans vol|sans logement|sans acompte|sans adresse)\b/,
+  missing: /\b(?:informations? manquantes?|donnees? manquantes?|incomplet\w*|a completer|non renseigne\w*|pas renseigne\w*|sans telephone|sans numero|sans montant|sans tarif|sans prix|sans heure|sans vol|sans logement|sans acompte|sans adresse|pas de telephone|pas de numero|pas de montant|pas de tarif|pas de prix|pas d acompte|n a pas de telephone|n a pas de numero)\b/,
   conflicts: /\b(?:conflits?|chevauchements?|double reservations?|doublons? de reservations?|reservations? en meme temps|dates? qui se chevauchent)\b/,
   brief: /\b(?:resume|bilan|point sur|quoi de neuf|du nouveau|que se passe|quoi se passe|situation|vue d ensemble|synthese|recap\w*|programme du jour|journee)\b/,
   booking: /\b(?:reservations?|sejours?|bookings?|dossiers?|locations?|clients?|voyageurs?|locataires?|vacanciers?)\b/,
@@ -4465,7 +4465,7 @@ VXH.missing = F => {
   const p = F.period('auto'), today = todayISO();
   let list = bookings.filter(b => b && b.status !== 'annulation' && b.status !== 'nemeconcerne');
   if(p) list = list.filter(b => vxOverlap(b, p.start, p.end));
-  else list = list.filter(b => b.checkout && b.checkout >= today);
+  else list = list.filter(b => !b.checkout || b.checkout >= today);
   if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
   if(F.source) list = list.filter(b => b.source === F.source);
 
@@ -4490,11 +4490,17 @@ VXH.missing = F => {
   rows.sort((a,b)=>(a.b.checkin||'').localeCompare(b.b.checkin||''));
   const scope = p ? ' ' + p.label : ' à venir';
   if(!rows.length) return vxR('Aucune réservation avec les informations demandées manquantes' + scope + '. 👍', {intent:'missing',chips:['Qui n’a pas de téléphone ?','Quelles réservations sont en option ?','Résumé de la journée']});
-  const {items,more}=vxItems(rows, x=>{
-    const it=vxBookingItem(x.b);
-    it.s=(it.s ? it.s+' • ' : '')+'À compléter : '+x.missing.join(', ');
-    return it;
-  },F);
+  const {items,more}=vxItems(rows, x=>({
+    t:x.b.client || 'Client sans nom',
+    s:[
+      vxAptName(x.b.apartmentId),
+      x.b.checkin ? 'arrivée '+vxDateLong(x.b.checkin) : 'arrivée manquante',
+      x.b.checkout ? 'départ '+vxDateLong(x.b.checkout) : 'départ manquant',
+      'À compléter : '+x.missing.join(', ')
+    ].join(' • '),
+    b:vxStatusLabel(x.b.status),
+    c:x.b.status
+  }),F);
   return vxR(vxPlural(rows.length,'réservation')+' à compléter'+scope+' :', {
     intent:'missing',items,more,
     speech:vxSay(rows,x=>(x.b.client||'client sans nom')+' à '+vxAptName(x.b.apartmentId)+' : '+x.missing.join(', '),4)+'.',
@@ -4511,6 +4517,7 @@ VXH.conflicts = F => {
   const byApt=new Map();
   list.forEach(b=>{
     const key=String(b.apartmentId||'');
+    if(!key) return;
     if(!byApt.has(key)) byApt.set(key,[]);
     byApt.get(key).push(b);
   });
