@@ -2758,8 +2758,9 @@ function updateOwnerSiteActions(){
   access.hidden=!manager||!accepted;
   share.hidden=!manager||!accepted;
   access.title=accepted?'Ouvrir votre espace de gestion du site':'';
-  share.disabled=!accepted||!ownerSiteEnabled;
-  share.title=!ownerSiteEnabled?'Votre site doit être publié pour être partagé avec des clients.':'Partager le lien public de votre site';
+  // Le bouton reste cliquable : au clic, le statut de publication est vérifié à nouveau.
+  share.disabled=!accepted;
+  share.title=!ownerSiteEnabled?'Vérifier si votre site est publié et prêt à être partagé.':'Partager le lien public de votre site';
   const notifications=document.getElementById('siteBookingNotificationsBtn');
   // Le bouton reste masqué jusqu'au retour de la vérification des demandes en attente.
   if(notifications)notifications.hidden=true;
@@ -2954,9 +2955,18 @@ async function decideSiteBookingRequest(request,decision,button,otherButton){
   await refreshSiteBookingRequests();
  }catch(error){if(messageWindow)messageWindow.close();alert('Impossible de traiter cette demande : '+error.message);button.disabled=false;if(otherButton)otherButton.disabled=false;}
 }
-function shareOwnerPublicSite(){
-  if(!ownerSiteSlug||!ownerSiteEnabled){
-    alert('Votre site doit d’abord être publié par l’administrateur avant de pouvoir être partagé avec des clients.');
+async function shareOwnerPublicSite(){
+  if(!ownerSiteSlug){
+    alert('Aucun site public n’est associé à votre compte.');
+    return;
+  }
+  // Relecture du statut pour éviter qu'un état ancien désactive ou bloque le partage.
+  if(!ownerSiteEnabled){
+    try{await refreshOwnerSiteReviewState();}
+    catch(error){console.warn('Vérification de la publication du site',error);}
+  }
+  if(!ownerSiteEnabled){
+    alert('Votre site n’est pas encore publié. Dès que sa publication sera activée, vous pourrez le partager ici.');
     return;
   }
   const url=ownerPublicSiteUrl();
