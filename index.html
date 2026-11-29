@@ -6030,7 +6030,7 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
       if(overlaps.length){
         const aptName = (apartments.find(a=>String(a.id)===proposedApartmentId)||{}).name || 'ce logement';
         const lines = overlaps.map(b=>'• '+(b.client||'Client sans nom')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\n');
-        showConfirm('⚠️ ALERTE CHEVAUCHEMENT\n\nLa réservation de '+(targetBooking.client||'client sans nom')+' reste celle qui sera modifiée. Le logement « '+aptName+' » et les dates proposées chevauchent :\n'+lines+'\\n\\nVeux-tu quand même préparer cette modification ?', openTargetForm);
+        showConfirm('⚠️ ALERTE CHEVAUCHEMENT\n\nLa réservation de '+(targetBooking.client||'client sans nom')+' reste celle qui sera modifiée. Le logement « '+aptName+' » et les dates proposées chevauchent :\n'+lines+'\n\nVeux-tu quand même préparer cette modification ?', openTargetForm);
       }else{
         openTargetForm();
       }
