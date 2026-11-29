@@ -5700,14 +5700,8 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
     }
 
     const prepareBookingForm = ()=>{
-        if(result.action === 'update' && !bookingIsOpen){
-  openEditBooking(targetBooking.id);
-}else if(result.action === 'update' && editingBookingId !== targetBooking.id){
-  voiceNotify('Ferme ou enregistre d’abord la réservation actuellement ouverte pour éviter de perdre tes saisies.');
-  return;
-}else if(!bookingIsOpen){
-  openNewBookingForCell('', today);
-          
+        if(result.action !== 'update' && !bookingIsOpen){
+          openNewBookingForCell('', today);
           document.getElementById('bkApartment').value = '';
           document.getElementById('bkCheckin').value = '';
           document.getElementById('bkCheckout').value = '';
