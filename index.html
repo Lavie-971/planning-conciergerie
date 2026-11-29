@@ -792,6 +792,16 @@ body.printing-doc #printPanel{
           <button class="btn primary" id="copyOwnerSiteLinkBtn" type="button" style="white-space:nowrap;">📋 Copier</button>
         </div>
         <div id="ownerSiteShareStatus" role="status" aria-live="polite" style="min-height:20px;margin-top:7px;font-size:12px;color:var(--accent-dark);"></div>
+        <div style="display:flex;align-items:center;gap:16px;padding:13px;margin:8px 0 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg);">
+          <div style="flex:0 0 154px;text-align:center;">
+            <img id="ownerSiteQrImage" alt="QR code donnant accès au site public" width="144" height="144" style="display:block;width:144px;height:144px;max-width:100%;object-fit:contain;background:#fff;border:7px solid #fff;border-radius:8px;">
+          </div>
+          <div style="min-width:0;">
+            <strong style="display:block;font-size:14px;margin-bottom:5px;">📱 QR code de votre site</strong>
+            <p style="margin:0 0 9px;font-size:12px;color:var(--ink-soft);">Vos voyageurs scannent ce code avec l’appareil photo de leur téléphone pour ouvrir directement votre site.</p>
+            <button class="btn" id="ownerSiteQrOpenBtn" type="button">↗ Ouvrir / imprimer le QR code</button>
+          </div>
+        </div>
         <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px;">
           <button class="btn" id="ownerSiteWhatsAppBtn" type="button">🟢 Envoyer par WhatsApp</button>
           <button class="btn" id="ownerSiteEmailBtn" type="button">✉️ Envoyer par e-mail</button>
@@ -2951,8 +2961,23 @@ function shareOwnerPublicSite(){
   const status=document.getElementById('ownerSiteShareStatus');
   if(field)field.value=url;
   if(status)status.textContent='';
+  const qr=document.getElementById('ownerSiteQrImage');
+  if(qr)qr.src=ownerSiteQrImageUrl(url);
   const backdrop=document.getElementById('ownerSiteShareBackdrop');
   if(backdrop)backdrop.hidden=false;
+}
+function ownerSiteQrImageUrl(url){
+  // Le QR code est généré à partir du lien public propre à chaque compte.
+  return 'https://api.qrserver.com/v1/create-qr-code/?size=320x320&format=png&margin=12&data='+encodeURIComponent(url);
+}
+function openOwnerSiteQrCode(){
+  const url=ownerPublicSiteUrl();
+  const qrUrl=ownerSiteQrImageUrl(url);
+  const tab=window.open(qrUrl,'_blank','noopener');
+  if(!tab){
+    const status=document.getElementById('ownerSiteShareStatus');
+    if(status)status.textContent='Autorisez les fenêtres surgissantes pour ouvrir et imprimer le QR code.';
+  }
 }
 function closeOwnerSiteShare(){
   const backdrop=document.getElementById('ownerSiteShareBackdrop');
@@ -9269,6 +9294,7 @@ function bindEvents(){
   document.getElementById('ownerSiteEmailBtn').addEventListener('click',shareOwnerSiteEmail);
   document.getElementById('ownerSiteNativeShareBtn').addEventListener('click',shareOwnerSiteNative);
   document.getElementById('ownerSitePreviewBtn').addEventListener('click',()=>window.open(ownerPublicSiteUrl(),'_blank','noopener'));
+  document.getElementById('ownerSiteQrOpenBtn').addEventListener('click',openOwnerSiteQrCode);
   document.getElementById('siteBookingNotificationsBtn').addEventListener('click',openSiteBookingRequests);
   document.getElementById('closeSiteBookingRequestsBtn').addEventListener('click',()=>{document.getElementById('siteBookingRequestsBackdrop').hidden=true;});
   document.getElementById('siteBookingRequestsBackdrop').addEventListener('click',e=>{if(e.target.id==='siteBookingRequestsBackdrop')e.currentTarget.hidden=true;});
