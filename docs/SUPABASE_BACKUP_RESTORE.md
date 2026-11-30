@@ -133,7 +133,7 @@ Après vérification que les 58 versions de production correspondaient exactemen
 
 Contrôle après opération : 1 entrée de migration ; 21 logements, 172 réservations, 3 profils et 168 objets Storage inchangés. **Seul le registre des migrations a été modifié.** Le SQL de la baseline n'a pas été rejoué sur la base de production.
 
-La répétition Supabase CLI v3.4.0 en environnement isolé a validé le scénario 58 → 1 et `db push --dry-run` sans migration en attente dans cet environnement. Le CLI n'a pas été lancé contre la production après la mise à jour du registre ; celle-ci a été vérifiée directement par SQL.
+La répétition Supabase CLI v3.4.0 en environnement isolé a validé le scénario 58 → 1. Le contrôle en lecture seule [46526809540](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46526809540) a ensuite été exécuté contre la production via Supavisor : `supabase migration list --remote` affiche la version `20261130150000` en local et à distance, puis `supabase db push --dry-run --remote` répond `Remote database is up to date.`. Aucun `db push` réel n'a été exécuté.
 
 **La baseline est maintenant intégrée dans `main`** par le commit de fusion `e2d3aa884a5d17dff8ddc1d4b6946522f72118cc`. Le dossier actif contient une seule migration et les 58 migrations historiques sont conservées dans `supabase/migrations-archive/legacy/`. Le registre de production référence la même version `20261130150000`.
 
