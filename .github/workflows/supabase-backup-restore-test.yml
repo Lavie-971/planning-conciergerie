@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/audit-five-phases-2026-11
     paths:
       - ".github/workflows/supabase-backup-restore-test.yml"
   workflow_run:
