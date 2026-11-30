@@ -145,8 +145,9 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y postgresql-client-17
-          pg_restore --version
-          pg_restore --version | grep -Eq ' 17\.'
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_restore --version
+          /usr/lib/postgresql/17/bin/pg_restore --version | grep -Eq ' 17\.'
 
       - name: Wait for the isolated Supabase PostgreSQL 17 service
         run: pg_isready --host 127.0.0.1 --port 54322 --username supabase_admin --dbname postgres
