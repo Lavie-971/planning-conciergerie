@@ -281,18 +281,34 @@ jobs:
           }
           function_body = re.compile(r"(?is)CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\b.*?\bAS\s+\$(?P<tag>[A-Za-z_0-9]*)\$.*?\$(?P=tag)\$")
           report = []
+          dml_sources = {}
           for path in files:
               source = path.read_text(encoding="utf-8")
               # DML inside function bodies is runtime behavior, not a migration-time data change.
               dml_source = function_body.sub("", source)
               # Bucket rows are operational config and are captured separately from the live Storage schema.
               dml_source = re.sub(r"\bINSERT\s+INTO\s+storage\.buckets\b", "", dml_source, flags=re.I)
+              dml_sources[path.name] = dml_source
               report.append({"file": path.name, **{key: bool((patterns[key].search(dml_source) if key == "data_dml" else patterns[key].search(source))) for key in patterns}})
-          pathlib.Path(os.environ["OUT_FILE"]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+          known_data_dml = {
+              "20261125143359_create_public_vacation_listings.sql": {
+                  "operation": "Backfill public.public_listings from existing apartments and approved admin profiles; derived data, not copied into the baseline.",
+                  "pattern": re.compile(r"(?im)^\\s*INSERT\\s+INTO\\s+public\\.public_listings\\b"),
+              },
+              "20261127222356_fix_public_booking_rate_limit.sql": {
+                  "operation": "Delete one stale public booking rate-limit row; cleanup only, not replayed by the baseline.",
+                  "pattern": re.compile(r"(?im)^\\s*DELETE\\s+FROM\\s+public\\.public_booking_rate_limits\\b"),
+              },
+          }
           dml = [item["file"] for item in report if item["data_dml"]]
-          if dml:
-              raise SystemExit("Data DML found; review before consolidation: " + ", ".join(dml))
-          print(json.dumps({"historical_migrations": len(files), "data_dml_migrations": dml, "storage_bucket_setup": [x["file"] for x in report if x["storage_buckets"]], "cron_setup": [x["file"] for x in report if x["cron_jobs"]], "vault_setup": [x["file"] for x in report if x["vault"]]}, indent=2))
+          for name, detail in known_data_dml.items():
+              if name not in dml or not detail["pattern"].search(dml_sources.get(name, "")):
+                  raise SystemExit(f"Expected reviewed DML operation changed or disappeared: {name}")
+          unexpected = [name for name in dml if name not in known_data_dml]
+          if unexpected:
+              raise SystemExit("Unexpected migration-time data DML found: " + ", ".join(unexpected))
+          pathlib.Path(os.environ["OUT_FILE"]).write_text(json.dumps({"migrations": report, "reviewed_data_dml": {name: detail["operation"] for name, detail in known_data_dml.items()}}, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps({"historical_migrations": len(files), "reviewed_data_dml": {name: detail["operation"] for name, detail in known_data_dml.items()}, "storage_bucket_setup": [x["file"] for x in report if x["storage_buckets"]], "cron_setup": [x["file"] for x in report if x["cron_jobs"]], "vault_setup": [x["file"] for x in report if x["vault"]]}, indent=2))
           PY
 
       - name: Simulate the 58-to-1 history repair with Supabase CLI v3
@@ -371,6 +387,26 @@ jobs:
           cp "$RUNNER_TEMP/baseline/operational-inventory.json" supabase/baseline-candidates/phase2-operational-inventory.json
           mkdir -p supabase/operations
           cp "$RUNNER_TEMP/baseline/storage-policies-admin.sql" supabase/operations/storage-policies.sql
+          cat > supabase/operations/backfill-public-listings.sql <<'SQL'
+          -- Optional, idempotent backfill for a new environment after apartments and profiles are imported.
+          -- This recreates the derived rows inserted by migration 20261125143359.
+          INSERT INTO public.public_listings (
+            user_id, apartment_id, title, location, property_type, max_guests, bedroom_count, display_order
+          )
+          SELECT
+            a.user_id,
+            a.id,
+            coalesce(nullif(a.data->>'name',''), 'Logement à découvrir'),
+            coalesce(a.data->>'commune','Guadeloupe'),
+            coalesce(a.data->>'propertyType',''),
+            nullif(a.data->>'maxGuests','')::integer,
+            nullif(a.data->>'bedroomCount','')::integer,
+            coalesce(nullif(a.data->>'sortOrder','')::integer, 0)
+          FROM public.apartments a
+          JOIN public.user_profiles p ON p.user_id = a.user_id
+          WHERE a.deleted = false AND p.role = 'admin' AND p.status = 'approved'
+          ON CONFLICT (user_id, apartment_id) DO NOTHING;
+          SQL
           cp "$RUNNER_TEMP/baseline/phase2-migration-audit.json" supabase/baseline-candidates/phase2-migration-audit.json
 
           cat > supabase/BASELINE_TRANSITION.md <<'EOF'
@@ -391,6 +427,12 @@ jobs:
           Les 58 fichiers historiques sont conservés sans modification dans supabase/migrations-archive/legacy/. Le dossier actif supabase/migrations/ ne contient que 20261130150000_baseline_current_application_schema.sql.
 
           Le test CI a rejoué la baseline dans PostgreSQL Supabase 17.12 isolé, comparé le schéma public/private et les ACL à la source, simulé les 58 entrées distantes, puis utilisé Supabase CLI v3.4.0 pour marquer les 58 versions reverted et la baseline applied. Le test vérifie ensuite qu'il ne reste qu'une entrée de migration et qu'un db push --dry-run ne propose aucune migration à exécuter.
+
+          ### DML historiques explicitement examinés
+
+          - 20261125143359_create_public_vacation_listings.sql effectue un backfill de données dérivées vers public.public_listings depuis les logements et profils admin approuvés. Le backfill n'est pas exécuté par la baseline. Pour un nouvel environnement après import des logements/profils, le script idempotent optionnel supabase/operations/backfill-public-listings.sql permet de le refaire.
+          - 20261127222356_fix_public_booking_rate_limit.sql supprime une ancienne ligne de limitation de réservations pour nettoyer un test. Cette suppression n'est pas rejouée.
+          - Les INSERT/UPDATE/DELETE présents dans les corps des fonctions sont du comportement applicatif à l'exécution, pas des DML exécutés lors de l'application de la migration.
 
           ## Configuration opérationnelle à provisionner séparément
 
