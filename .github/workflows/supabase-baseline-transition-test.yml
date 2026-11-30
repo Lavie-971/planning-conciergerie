@@ -177,6 +177,9 @@ jobs:
             IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relrowsecurity) < 10 THEN
               RAISE EXCEPTION 'Application RLS tables are missing';
             END IF;
+            IF (SELECT count(*) FROM pg_default_acl d JOIN pg_namespace n ON n.oid=d.defaclnamespace JOIN pg_roles r ON r.oid=d.defaclrole WHERE n.nspname='public' AND r.rolname='supabase_admin') <> 3 THEN
+              RAISE EXCEPTION 'Supabase-managed default privileges are missing from the isolated platform image';
+            END IF;
           END $$;
           SQL
 
@@ -206,7 +209,7 @@ jobs:
           root = Path(os.environ["OUT_DIR"])
           for name in ("app-schema.sql", "restored-app-schema.sql"):
               path = root / name
-              lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("\\restrict ") and not line.startswith("\\unrestrict ")]
+              lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("\\restrict ") and not line.startswith("\\unrestrict ") and not line.startswith("ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin ")]
               path.write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
           if ! diff -u "$RUNNER_TEMP/baseline/app-schema.sql" "$RUNNER_TEMP/baseline/restored-app-schema.sql" > "$RUNNER_TEMP/baseline/schema-diff.txt"; then
