@@ -24,6 +24,14 @@ Le workflow [46524965819](https://github.com/Lavie-971/planning-conciergerie/act
 - simulé avec Supabase CLI v3.4.0 le passage de 58 versions historiques à une seule baseline ;
 - confirmé une seule entrée de migration et aucun `db push --dry-run` en attente dans l'environnement isolé.
 
+## Vérification CLI en lecture seule sur la production
+
+Le workflow [46526809540](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46526809540) a ensuite utilisé Supabase CLI v3.4.0 contre la vraie base de production, via le pooler Supavisor :
+
+- `supabase migration list --remote` affiche `20261130150000` à la fois en local et à distance.
+- `supabase db push --dry-run --remote` répond `Remote database is up to date.`.
+- Ce contrôle est strictement en lecture seule ; aucun `db push` réel n'a été exécuté.
+
 ## DML historiques explicitement examinés
 
 - `20261125143359_create_public_vacation_listings.sql` effectue un backfill de données dérivées vers `public.public_listings` depuis les logements et profils administrateur approuvés. Le backfill n'est pas exécuté par la baseline. Pour un nouvel environnement après import des logements/profils, le script idempotent optionnel `supabase/operations/backfill-public-listings.sql` permet de le refaire.
