@@ -62,3 +62,4 @@ Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 n
 | `20261130141436` | `harden_public_availability_and_paused_owner_access` | [20261130141436_harden_public_availability_and_paused_owner_access.sql](migrations/20261130141436_harden_public_availability_and_paused_owner_access.sql) |
 | `20261130142418` | `add_voice_assistant_rate_limits` | [20261130142418_add_voice_assistant_rate_limits.sql](migrations/20261130142418_add_voice_assistant_rate_limits.sql) |
 | `20261130142942` | `remove_unused_legacy_site_images_upload_policy` | [20261130142942_remove_unused_legacy_site_images_upload_policy.sql](migrations/20261130142942_remove_unused_legacy_site_images_upload_policy.sql) |
+| `20261130150000` | `add_service_role_voice_rate_limit_rpc` | [20261130150000_add_service_role_voice_rate_limit_rpc.sql](migrations/20261130150000_add_service_role_voice_rate_limit_rpc.sql) |
