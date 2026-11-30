@@ -5906,6 +5906,8 @@ if(result.objectType === 'agenda'){
   showConfirm(
     'Appliquer ces informations à l’Agenda ?\n\n' + fields.join('\n'),
     ()=>{
+      // Le formulaire Agenda remplace l'assistant dès son ouverture.
+      if(typeof closeVoiceChat === 'function') closeVoiceChat();
       if(result.action === 'update'){
         editingAgendaId = targetEvent.id;
         agendaPanel.hidden = false;
@@ -5953,8 +5955,6 @@ if(result.objectType === 'agenda'){
       if(apartment) document.getElementById('agendaApartment').value = apartment.id;
 
       agendaForm.hidden = false;
-      if(result.action === 'update') closeVoiceChat();
-      else voiceNotify('Le formulaire de l’Agenda est prêt. Vérifie les informations puis enregistre-le.');
     }
   );
   return;
@@ -6153,10 +6153,10 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
       showConfirm(
         'Préparer la nouvelle réservation ?' + overlapAlert + (overlapAlert ? '' : '\n\n' + changes.join('\n')),
         ()=>{
+          // Le formulaire de création remplace l'assistant vocal.
+          if(typeof closeVoiceChat === 'function') closeVoiceChat();
           prepareBookingForm();
-          voiceNotify(overlaps.length
-            ? 'Attention : le chevauchement a été signalé. Le formulaire d’une nouvelle réservation est prêt ; aucune réservation existante n’a été modifiée. Vérifie puis appuie sur « Enregistrer ».'
-            : 'Le formulaire de réservation est prêt. Vérifie les informations puis appuie sur « Enregistrer ».');
+
         }
       );
     }
@@ -8420,6 +8420,8 @@ function renderSourceOptions(){
 }
 
 function openNewBookingForCell(apartmentId, dateISO){
+  // Le formulaire de réservation prend la place de l'assistant vocal.
+  if(typeof closeVoiceChat === 'function') closeVoiceChat();
   editingBookingId = null;
   document.getElementById('bookingModalTitle').textContent = 'Nouvelle réservation';
   document.getElementById('bookingId').value = '';
@@ -8858,6 +8860,8 @@ function closeDetailModal(){
 }
 
 function openEditBooking(id){
+  // Le formulaire de modification prend la place de l'assistant vocal.
+  if(typeof closeVoiceChat === 'function') closeVoiceChat();
   const b = bookings.find(x=>x.id===id);
   if(!b) return;
   editingBookingId = id;
