@@ -4,15 +4,19 @@ import vm from "node:vm";
 const files = process.argv.slice(2);
 if (!files.length) throw new Error("Indique au moins un fichier HTML.");
 
+const scriptTagPattern = new RegExp("<script\\\\b([^>]*)>([\\\\s\\\\S]*?)</script\\\\s*>", "gi");
+const srcPattern = new RegExp("\\\\bsrc\\\\s*=", "i");
+const typePattern = new RegExp("\\\\btype\\\\s*=\\\\s*[\"']?([^\"'\\\\s>]+)", "i");
+
 let total = 0;
 for (const file of files) {
   const html = readFileSync(file, "utf8");
-  const tags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
+  const tags = [...html.matchAll(scriptTagPattern)];
   let index = 0;
   for (const [, attributes, source] of tags) {
     index++;
-    if (/\bsrc\s*=/.test(attributes)) continue;
-    const type = (attributes.match(/\btype\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || "";
+    if (srcPattern.test(attributes)) continue;
+    const type = (attributes.match(typePattern) || [])[1] || "";
     if (/json|importmap/i.test(type)) continue;
     new vm.Script(source, { filename: file + "#inline-script-" + index });
     total++;
