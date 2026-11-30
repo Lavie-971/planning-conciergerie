@@ -1,6 +1,6 @@
 name: Encrypted Supabase backup
 
-# Fresh pre-cutover verification run after the isolated baseline rehearsal (no behavior change).
+# Fresh end-to-end backup verification after the baseline rehearsal; a push to this file triggers a new encrypted backup and isolated restore check.
 
 on:
   schedule:
