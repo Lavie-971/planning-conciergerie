@@ -1,6 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -20,6 +19,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const slug = String(body?.site_slug || "").trim();
     const preview = body?.preview === true;
+    const optimizeExisting = body?.optimize_existing === true;
     if (!slug || slug.length > 120) return reply({ error: "Site invalide." }, 400);
 
     let ownerId: string | null = null;
@@ -109,6 +109,7 @@ Deno.serve(async (req: Request) => {
 
       // Also privatize abandoned uploads in this owner's folder. They remain stored privately,
       // but are no longer reachable through the public bucket.
+      if (!optimizeExisting) {
       const { data: oldFiles, error: listError } = await admin.storage.from("site-images").list(ownerId, { limit: 1000 });
       if (listError) throw listError;
       for (const item of oldFiles || []) {
@@ -120,6 +121,8 @@ Deno.serve(async (req: Request) => {
         const { error: uploadError } = await admin.storage.from("site-images-private").upload(path, file, { upsert: true, contentType: file.type || "application/octet-stream" });
         if (uploadError) { console.warn("Ancien fichier conservé publiquement, copie privée impossible", path); continue; }
         migratedPaths.add(path);
+      }
+
       }
 
       if (migratedPaths.size) {
@@ -140,6 +143,117 @@ Deno.serve(async (req: Request) => {
           }
         }
       }
+    }
+
+    if (optimizeExisting) {
+      if (!preview || !ownerId) return reply({ error: "Optimisation réservée à l’aperçu propriétaire." }, 403);
+      // Charger ImageMagick uniquement pour une demande explicite d’optimisation.
+      // Le chargement WASM au démarrage faisait échouer certaines requêtes OPTIONS
+      // et empêchait le chargement normal de l’aperçu privé.
+      const { ImageMagick, initializeImageMagick, MagickFormat } = await import("npm:@imagemagick/magick-wasm@^0");
+      const wasmBytes = await Deno.readFile(
+        new URL("magick.wasm", import.meta.resolve("npm:@imagemagick/magick-wasm@^0"))
+      );
+      await initializeImageMagick(wasmBytes);
+      const processedInput = Array.isArray(body?.processed_paths) ? body.processed_paths : [];
+      const processedSet = new Set<string>(processedInput.filter((p: unknown): p is string => typeof p === "string" && p.startsWith(ownerId + "/")));
+      const referenced = new Set<string>();
+      const addPrivate = (value: unknown) => {
+        if (typeof value !== "string" || !value.startsWith("private:")) return;
+        const path = value.slice(8);
+        if (path.startsWith(ownerId + "/") && !path.includes("..")) referenced.add(path);
+      };
+      addPrivate(site.hero_photo_url);
+      addPrivate(site.site_texts?.presentation_photo_url);
+      for (const block of Array.isArray(site.site_texts?.custom_blocks) ? site.site_texts.custom_blocks : []) addPrivate(block?.image_url);
+      for (const listing of listings || []) for (const photo of (Array.isArray(listing.photo_urls) ? listing.photo_urls : [])) addPrivate(photo);
+      const candidates = [...referenced].filter((path) => /\\.(jpe?g|png)$/i.test(path) && !processedSet.has(path)).sort();
+      const batch = candidates.slice(0, 4);
+      const replacements = new Map<string, string>();
+      let optimizedCount = 0;
+      let skippedCount = 0;
+      let savedBytes = 0;
+      for (const path of batch) {
+        processedSet.add(path);
+        try {
+          const { data: file, error: downloadError } = await admin.storage.from("site-images-private").download(path);
+          if (downloadError || !file || file.size > 20 * 1024 * 1024) { skippedCount++; continue; }
+          const inputBytes = new Uint8Array(await file.arrayBuffer());
+          let outputBytes: Uint8Array | null = null;
+          let originalWidth = 0;
+          let originalHeight = 0;
+          ImageMagick.read(inputBytes, (image) => {
+            originalWidth = image.width;
+            originalHeight = image.height;
+            if (file.size <= 350 * 1024 && Math.max(image.width, image.height) <= 1920) return;
+            const scale = Math.min(1, 1920 / Math.max(image.width, image.height));
+            if (scale < 1) image.resize(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+            image.quality = 82;
+            image.write(MagickFormat.WebP, (data) => { outputBytes = new Uint8Array(data); });
+          });
+          if (!outputBytes || outputBytes.byteLength >= file.size) { skippedCount++; continue; }
+          const newPath = ownerId + "/" + Date.now() + "-" + crypto.randomUUID() + ".webp";
+          const { error: uploadError } = await admin.storage.from("site-images-private").upload(newPath, outputBytes, {
+            contentType: "image/webp", cacheControl: "3600", upsert: false
+          });
+          if (uploadError) { skippedCount++; continue; }
+          replacements.set(path, newPath);
+          optimizedCount++;
+          savedBytes += file.size - outputBytes.byteLength;
+        } catch (imageError) {
+          console.warn("Photo ignorée pendant l’optimisation", path, imageError);
+          skippedCount++;
+        }
+      }
+      const replaceRef = (value: unknown) => {
+        if (typeof value !== "string" || !value.startsWith("private:")) return value;
+        const nextPath = replacements.get(value.slice(8));
+        return nextPath ? "private:" + nextPath : value;
+      };
+      if (replacements.size) {
+        const nextTexts = { ...(site.site_texts || {}) };
+        let siteChanged = false;
+        const nextHero = replaceRef(site.hero_photo_url) as string;
+        if (nextHero !== (site.hero_photo_url || "")) {
+          const { error } = await admin.from("public_owner_sites").update({ hero_photo_url: nextHero }).eq("user_id", ownerId).eq("site_slug", slug);
+          if (error) throw error;
+          site.hero_photo_url = nextHero;
+        }
+        const nextPresentation = replaceRef(nextTexts.presentation_photo_url) as string;
+        if (nextPresentation !== (nextTexts.presentation_photo_url || "")) {
+          nextTexts.presentation_photo_url = nextPresentation;
+          siteChanged = true;
+        }
+        const blocks = Array.isArray(nextTexts.custom_blocks) ? nextTexts.custom_blocks : [];
+        const nextBlocks = blocks.map((block: any) => {
+          const imageUrl = replaceRef(block?.image_url);
+          if (imageUrl !== (block?.image_url || "")) siteChanged = true;
+          return { ...block, image_url: imageUrl };
+        });
+        if (siteChanged) {
+          nextTexts.custom_blocks = nextBlocks;
+          const { error } = await admin.from("public_owner_sites").update({ site_texts: nextTexts }).eq("user_id", ownerId).eq("site_slug", slug);
+          if (error) throw error;
+          site.site_texts = nextTexts;
+        }
+        for (const listing of listings || []) {
+          const original = Array.isArray(listing.photo_urls) ? listing.photo_urls : [];
+          const nextPhotos = original.map((photo: unknown) => replaceRef(photo));
+          if (JSON.stringify(nextPhotos) !== JSON.stringify(original)) {
+            const { error } = await admin.from("public_listings").update({ photo_urls: nextPhotos }).eq("id", listing.id).eq("user_id", ownerId);
+            if (error) throw error;
+            listing.photo_urls = nextPhotos;
+          }
+        }
+      }
+      return reply({
+        optimized_count: optimizedCount,
+        skipped_count: skippedCount,
+        saved_bytes: savedBytes,
+        processed_paths: [...processedSet],
+        remaining_count: candidates.length - batch.length,
+        done: candidates.length <= batch.length
+      });
     }
 
     const refs: string[] = [];
