@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 const html = readFileSync("avis/index.html", "utf8");
-const policy = html.match(/<meta\\s+http-equiv=["']Content-Security-Policy["']\\s+content=["']([^"']+)["']/i)?.[1];
+const policy = html.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content=["']([^"']+)["']/i)?.[1];
 assert.ok(policy, "La page avis doit déclarer une CSP.");
-const inlineScript = html.match(/<script>([\\s\\S]*?)<\\/script>/i)?.[1];
+const inlineScript = html.match(/<script>([\s\S]*?)<\/script>/i)?.[1];
 assert.ok(inlineScript, "Le script de validation doit être présent.");
 const hash = createHash("sha256").update(inlineScript, "utf8").digest("base64");
 assert.ok(policy.includes("'sha256-" + hash + "'"), "Le hash CSP doit correspondre exactement au script inline.");
