@@ -14,13 +14,13 @@ jobs:
   verify-production-baseline:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Check production secret
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -euo pipefail
           if [ -z "${SUPABASE_DB_URL:-}" ]; then
@@ -44,6 +44,9 @@ jobs:
           fi
           echo "OK: one active baseline and 58 archived historical migrations."
 
+      - name: Prepare database connection for Supabase pooler
+        run: python scripts/prepare-supabase-db-url.py
+
       - name: Install PostgreSQL client
         run: |
           set -euo pipefail
@@ -51,8 +54,6 @@ jobs:
           sudo apt-get install -y postgresql-client
 
       - name: Verify production migration registry
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -euo pipefail
           actual="$(psql "$SUPABASE_DB_URL" --no-psqlrc --tuples-only --no-align --set=ON_ERROR_STOP=1 \
@@ -65,8 +66,6 @@ jobs:
           echo "OK: production registry contains only baseline 20261130150000."
 
       - name: Install and verify Supabase CLI
-        env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -euo pipefail
           npx --yes supabase@3.4.0 --version
