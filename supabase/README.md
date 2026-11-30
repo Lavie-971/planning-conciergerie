@@ -8,6 +8,7 @@ Dernière vérification : **30 novembre 2026**.
 - Les **58 migrations SQL** présentes dans ce dépôt correspondent aux 58 versions enregistrées dans la base de production.
 - Les migrations historiques ont été récupérées depuis la base et versionnées dans GitHub sans être rejouées sur la production.
 - La reconstruction d'une base vide depuis ces seules migrations n'est **pas encore validée** : le schéma initial de plusieurs tables métier préexistait aux premières migrations. Ne pas considérer `supabase db reset` comme une procédure de reconstruction fiable avant la mise en place et le test d'une baseline.
+- Un candidat de baseline du schéma courant a depuis été capturé puis restauré avec succès dans un conteneur Supabase PostgreSQL 17.12 isolé (19 tables publiques, 19 tables avec RLS, 32 politiques publiques, 29 fonctions applicatives). Il est conservé sur la branche `phase1/baseline-candidate-46517472579` et documenté dans [la procédure de sauvegarde/restauration](../docs/SUPABASE_BACKUP_RESTORE.md). Ce candidat ne remplace pas encore les 58 migrations actives : la transition de l'historique reste à tester séparément.
 
 ## Fonctions Edge
 
