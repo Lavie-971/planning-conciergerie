@@ -1,0 +1,207 @@
+name: Supabase baseline candidate capture
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/supabase-baseline-candidate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: supabase-baseline-candidate
+  cancel-in-progress: false
+
+jobs:
+  capture-and-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PGHOST: 127.0.0.1
+      PGPORT: "54322"
+      PGUSER: supabase_admin
+      PGPASSWORD: baseline_test_password
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.000
+        env:
+          POSTGRES_PASSWORD: baseline_test_password
+          POSTGRES_USER: supabase_admin
+          POSTGRES_DB: postgres
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Checkout the current main branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Check database connection secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error::Missing GitHub Actions secret: SUPABASE_DB_URL"
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 17 client
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates curl gnupg
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          pg_dump --version | grep -Eq ' 17\.'
+          pg_restore --version | grep -Eq ' 17\.'
+
+      - name: Normalize the Supabase session-pooler URL
+        run: python scripts/prepare-supabase-db-url.py
+
+      - name: Wait for the isolated Supabase PostgreSQL 17.12 instance
+        run: pg_isready --host 127.0.0.1 --port 54322 --username supabase_admin --dbname postgres
+
+      - name: Disable scheduled jobs in the isolated database
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "postgresql://supabase_admin:baseline_test_password@127.0.0.1:54322/postgres" --no-psqlrc --set=ON_ERROR_STOP=1 --command="ALTER SYSTEM SET cron.launch_active_jobs = 'off';"
+          psql "postgresql://supabase_admin:baseline_test_password@127.0.0.1:54322/postgres" --no-psqlrc --set=ON_ERROR_STOP=1 --command="SELECT pg_reload_conf();"
+
+      - name: Capture schema only from production (no application rows)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/baseline"
+          pg_dump "$SUPABASE_DB_URL" \
+            --schema-only \
+            --format=custom \
+            --no-owner \
+            --no-acl \
+            --file="$RUNNER_TEMP/baseline/schema.dump"
+          pg_restore --list "$RUNNER_TEMP/baseline/schema.dump" > "$RUNNER_TEMP/baseline/archive.list"
+          pg_restore --schema-only --no-owner --no-acl \
+            --file="$RUNNER_TEMP/baseline/schema.sql" \
+            "$RUNNER_TEMP/baseline/schema.dump"
+          test -s "$RUNNER_TEMP/baseline/schema.sql"
+          sha256sum "$RUNNER_TEMP/baseline/schema.sql" > "$RUNNER_TEMP/baseline/schema.sql.sha256"
+
+      - name: Restore the schema snapshot into an isolated empty database
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_restore \
+            --host 127.0.0.1 \
+            --port 54322 \
+            --username supabase_admin \
+            --dbname postgres \
+            --clean \
+            --if-exists \
+            --no-owner \
+            --no-acl \
+            --exit-on-error \
+            "$RUNNER_TEMP/baseline/schema.dump"
+
+      - name: Verify essential objects and produce a schema manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "postgresql://supabase_admin:baseline_test_password@127.0.0.1:54322/postgres" \
+            --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF to_regclass('public.apartments') IS NULL
+              OR to_regclass('public.bookings') IS NULL
+              OR to_regclass('public.user_profiles') IS NULL
+              OR to_regclass('public.user_settings') IS NULL
+              OR to_regclass('public.agenda_events') IS NULL
+              OR to_regclass('public.owner_access_tokens') IS NULL
+              OR to_regclass('public.public_owner_sites') IS NULL
+              OR to_regclass('public.public_listings') IS NULL
+              OR to_regclass('public.guest_reviews') IS NULL
+              OR to_regnamespace('private') IS NULL THEN
+              RAISE EXCEPTION 'A required Planning Conciergerie object is missing from the restored baseline';
+            END IF;
+            IF (SELECT count(*) FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public'
+                  AND c.relkind IN ('r','p')
+                  AND c.relrowsecurity) < 10 THEN
+              RAISE EXCEPTION 'The restored baseline is missing expected public RLS tables';
+            END IF;
+            IF (SELECT count(*) FROM pg_policies WHERE schemaname = 'public') < 10 THEN
+              RAISE EXCEPTION 'The restored baseline is missing expected public RLS policies';
+            END IF;
+            IF (SELECT count(*) FROM pg_proc p
+                JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname IN ('public','private')
+                  AND p.prokind = 'f') < 10 THEN
+              RAISE EXCEPTION 'The restored baseline is missing expected application functions';
+            END IF;
+          END $$;
+          SQL
+          psql "postgresql://supabase_admin:baseline_test_password@127.0.0.1:54322/postgres" \
+            --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
+            --command="SELECT jsonb_pretty(jsonb_build_object(
+              'postgres_version', current_setting('server_version'),
+              'public_tables', (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p')),
+              'public_rls_tables', (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relrowsecurity),
+              'public_policies', (SELECT count(*) FROM pg_policies WHERE schemaname='public'),
+              'application_functions', (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('public','private') AND p.prokind='f'),
+              'extensions', (SELECT jsonb_agg(extname || ':' || extversion ORDER BY extname) FROM pg_extension)
+            ));" > "$RUNNER_TEMP/baseline/schema-manifest.json"
+          cat "$RUNNER_TEMP/baseline/schema-manifest.json"
+
+      - name: Publish the tested baseline candidate on a separate branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate_branch="phase1/baseline-candidate-${GITHUB_RUN_ID}"
+          mkdir -p "supabase/baseline-candidates/${GITHUB_RUN_ID}"
+          cp "$RUNNER_TEMP/baseline/schema.sql" "supabase/baseline-candidates/${GITHUB_RUN_ID}/schema.sql"
+          cp "$RUNNER_TEMP/baseline/schema.sql.sha256" "supabase/baseline-candidates/${GITHUB_RUN_ID}/schema.sql.sha256"
+          cp "$RUNNER_TEMP/baseline/schema-manifest.json" "supabase/baseline-candidates/${GITHUB_RUN_ID}/schema-manifest.json"
+          cat > "supabase/baseline-candidates/${GITHUB_RUN_ID}/README.md" <<'EOF'
+          # Candidate de baseline Supabase
+
+          Cette capture contient uniquement le schéma PostgreSQL (aucune ligne métier).
+          Elle a été extraite de la base de production puis restaurée dans un conteneur
+          Supabase PostgreSQL 17.12 isolé avant publication de cette branche.
+
+          Ce fichier est un candidat consolidé, pas encore une migration active.
+          Ne pas le copier dans le dossier des migrations actives, ne pas lancer db push
+          et ne pas modifier l'historique des migrations de production avant revue et
+          validation explicite de la stratégie de transition des 58 migrations historiques.
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$candidate_branch"
+          git add "supabase/baseline-candidates/${GITHUB_RUN_ID}"
+          git commit -m "Capture tested Supabase baseline candidate"
+          git push origin "$candidate_branch"
+          echo "Baseline candidate published on $candidate_branch"
+
+      - name: Upload schema-only candidate artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: supabase-baseline-candidate-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/baseline/schema.sql
+            ${{ runner.temp }}/baseline/schema.sql.sha256
+            ${{ runner.temp }}/baseline/schema-manifest.json
+          if-no-files-found: error
+          retention-days: 30
