@@ -32,5 +32,8 @@ jobs:
       - name: Check application and migration contracts
         run: node scripts/check-core-contracts.mjs
 
+      - name: Test Supabase database URL normalization
+        run: python scripts/prepare-supabase-db-url.py --self-test
+
       - name: Test voice assistant helpers
         run: node --experimental-strip-types supabase/functions/voice-assistant/index.test.mjs
