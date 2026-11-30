@@ -157,7 +157,7 @@ export function validateVoiceResult(result: Json, context: Json): string | null 
   if (action === "unknown" || type === "unknown") return null;
 
   const validDate = (value: unknown) => {
-    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const [y, m, d] = value.split("-").map(Number);
     const date = new Date(Date.UTC(y, m - 1, d));
     return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
@@ -169,7 +169,7 @@ export function validateVoiceResult(result: Json, context: Json): string | null 
     return fail("La date de départ semble antérieure à la date d'arrivée. Peux-tu confirmer les deux dates ?");
   }
   for (const key of ["startTime", "endTime", "checkinTime", "checkoutTime", "flightTime"]) {
-    if (result[key] && (typeof result[key] !== "string" || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(String(result[key])))) {
+    if (result[key] && (typeof result[key] !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(result[key])))) {
       return fail("Une heure n'a pas été reconnue avec assez de précision. Peux-tu la confirmer ?");
     }
   }
@@ -188,7 +188,7 @@ export function validateVoiceResult(result: Json, context: Json): string | null 
     }
   }
   const rows = (key: string) => Array.isArray(context[key]) ? context[key] as Json[] : [];
-  const norm = (value: unknown) => String(value ?? "").trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("fr");
+  const norm = (value: unknown) => String(value ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr");
   const apartments = rows("logements");
   if (result.apartmentName && !apartments.some((a) => norm(a.name || a.apartmentName) === norm(result.apartmentName))) {
     return fail("Je ne retrouve pas exactement ce logement dans tes logements. Peux-tu confirmer son nom ?");
