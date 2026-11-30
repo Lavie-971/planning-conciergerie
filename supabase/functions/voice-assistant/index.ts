@@ -16,10 +16,10 @@ const corsHeaders = {
 // HEDGE_DELAY_MS, le suivant part EN PARALLÈLE (sans annuler le premier) ; la
 // première réponse valide gagne. Un échec franc déclenche aussitôt le suivant.
 const GEMINI_MODELS = [
-  "gemini-3.8-flash",
-  "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
 ];
 const HEDGE_DELAY_MS = 2500;
 const GEMINI_ATTEMPT_TIMEOUT_MS = 9000;
