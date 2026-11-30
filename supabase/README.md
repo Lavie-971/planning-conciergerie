@@ -7,8 +7,10 @@ Dernière vérification : **30 novembre 2026**.
 - Projet Supabase : `pezxvjollptmwmadykfk` (PostgreSQL 17.12, région eu-west-1).
 - Les **58 migrations SQL** présentes dans ce dépôt correspondent aux 58 versions enregistrées dans la base de production.
 - Les migrations historiques ont été récupérées depuis la base et versionnées dans GitHub sans être rejouées sur la production.
-- La reconstruction d'une base vide depuis ces seules migrations n'est **pas encore validée** : le schéma initial de plusieurs tables métier préexistait aux premières migrations. Ne pas considérer `supabase db reset` comme une procédure de reconstruction fiable avant la mise en place et le test d'une baseline.
-- Un candidat de baseline du schéma courant a depuis été capturé puis restauré avec succès dans un conteneur Supabase PostgreSQL 17.12 isolé (19 tables publiques, 19 tables avec RLS, 32 politiques publiques, 29 fonctions applicatives). Il est conservé sur la branche `phase1/baseline-candidate-46517472579` et documenté dans [la procédure de sauvegarde/restauration](../docs/SUPABASE_BACKUP_RESTORE.md). Ce candidat ne remplace pas encore les 58 migrations actives : la transition de l'historique reste à tester séparément.
+- Les 58 migrations historiques seules ne reconstruisent pas la base depuis zéro : le schéma initial de plusieurs tables métier préexistait aux premières migrations.
+- Un candidat consolidé a été rejoué avec succès dans un environnement Supabase PostgreSQL 17.12 isolé. Le test de transition [46524034103](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524034103) a validé le schéma public/private, les ACL, les politiques Storage séparées, puis la simulation Supabase CLI v3.4.0 du passage de 58 versions à une baseline `20261130150000`. `db push --dry-run` n'a proposé aucune migration.
+- Le candidat est conservé sur la branche [phase2/baseline-transition-46524034103](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524034103). Cette branche contient une migration active et les 58 migrations historiques archivées, un script Storage à appliquer avec le rôle administrateur approprié et un backfill optionnel de `public_listings`.
+- **Cette branche n'est pas fusionnée dans `main` et la production n'a pas été basculée** : le dépôt principal et la base de production conservent toujours leurs 58 migrations. La bascule du registre de migrations reste une opération de maintenance séparée.
 
 ## Fonctions Edge
 
