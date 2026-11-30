@@ -174,9 +174,10 @@ jobs:
             --file="$RUNNER_TEMP/baseline/restored-app-schema.dump"
           pg_restore --schema-only --no-owner --file="$RUNNER_TEMP/baseline/restored-app-schema.sql" \
             "$RUNNER_TEMP/baseline/restored-app-schema.dump"
-          python - <<'PY'
+          OUT_DIR="$RUNNER_TEMP/baseline" python - <<'PY'
+          import os
           from pathlib import Path
-          root = Path("$RUNNER_TEMP/baseline")
+          root = Path(os.environ["OUT_DIR"])
           for name in ("app-schema.sql", "restored-app-schema.sql"):
               path = root / name
               lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("\\restrict ") and not line.startswith("\\unrestrict ")]
