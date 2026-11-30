@@ -385,9 +385,9 @@ jobs:
           candidate_branch="phase2/baseline-transition-$GITHUB_RUN_ID"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p supabase/baseline-candidates supabase/operations
           cp "$RUNNER_TEMP/baseline/app-schema.sql.sha256" supabase/baseline-candidates/phase2-application-schema.sql.sha256
           cp "$RUNNER_TEMP/baseline/operational-inventory.json" supabase/baseline-candidates/phase2-operational-inventory.json
-          mkdir -p supabase/operations
           cp "$RUNNER_TEMP/baseline/storage-policies-admin.sql" supabase/operations/storage-policies.sql
           cat > supabase/operations/backfill-public-listings.sql <<'SQL'
           -- Optional, idempotent backfill for a new environment after apartments and profiles are imported.
