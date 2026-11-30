@@ -6,16 +6,16 @@ Les six fonctions actuellement déployées sont sauvegardées dans ce dépôt et
 
 - `functions/voice-assistant/` : version 38. Les consultations de ménage croisent les événements Agenda et les départs de réservation. Tests locaux : `node --experimental-strip-types supabase/functions/voice-assistant/index.test.mjs` (Node ≥ 22).
 - `functions/sync-calendars/` : version 7, import horaire des calendriers iCal Airbnb / Booking.com.
-- `functions/resolve-site-images/` : version 11. Les migrations de photos en aperçu sont réservées aux comptes approuvés.
+- `functions/resolve-site-images/` : version 12. Les migrations de photos en aperçu et la résolution publique sont réservées aux comptes approuvés.
 - `functions/public-booking-requests/` : version 5.
 - `functions/issue-guest-review/` : version 4. La création de liens d'avis exige un compte approuvé.
 - `functions/submit-guest-review/` : version 2.
 
-Ne redéployer une fonction que si sa source, ses secrets et son option `verify_jwt` ont été contrôlés.
+Les réglages JWT des six fonctions sont enregistrés dans [config.toml](config.toml). Ne redéployer une fonction que si sa source, ses secrets et son option `verify_jwt` ont été contrôlés.
 
 ## Migrations
 
-- Les **47 migrations SQL appliquées** sont maintenant présentes dans ce dépôt.
+- Les **49 migrations SQL appliquées** sont maintenant présentes dans ce dépôt.
 - Elles ont été récupérées depuis les tableaux `statements` de `supabase_migrations.schema_migrations`, puis enregistrées sous leurs versions et noms exacts.
 - Les migrations historiques ont été versionnées dans GitHub sans être rejouées sur la base de production.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
@@ -27,6 +27,8 @@ Ne redéployer une fonction que si sa source, ses secrets et son option `verify_
 ## Sécurité des fonctions privilégiées
 
 Les implémentations `SECURITY DEFINER` des RPC administratives et propriétaires sont conservées dans le schéma non exposé `private`. Les RPC publiques historiques sont des wrappers `SECURITY INVOKER` afin de préserver les appels existants. Les liens propriétaires sont gérés par chaque compte approuvé uniquement pour ses propres logements. Le portail propriétaire public reste accessible par jeton aléatoire, haché, expirant et limité en fréquence ; il est bloqué si le compte est suspendu.
+
+Les sites, annonces, photos signées, disponibilités publiques et avis associés sont également masqués lorsque le compte gestionnaire est suspendu. La réactivation du compte restaure leur visibilité sans modifier les contenus.
 
 ## Règles de maintenance
 
