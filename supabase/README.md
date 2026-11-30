@@ -38,7 +38,7 @@ Les tables de plans, abonnements, événements d’usage, alertes et contrôles 
 
 ## Types de base
 
-`database.types.ts` est généré depuis le schéma Supabase et doit être régénéré après toute modification de table ou de vue. Un contrôle CI de régénération et de comparaison reste à mettre en place.
+`database.types.ts` est généré depuis le schéma Supabase et doit être régénéré après toute modification de table ou de vue. Le workflow [Supabase database types check](../.github/workflows/supabase-types-check.yml) régénère les types depuis la base de production et échoue si le fichier versionné diffère. Il utilise le secret GitHub `SUPABASE_DB_URL` et une version de CLI explicitement épinglée.
 
 ## Sécurité des fonctions privilégiées
 
