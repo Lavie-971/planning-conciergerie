@@ -329,16 +329,16 @@ async function syncFeed(
     );
   });
 
-  // Seules les lignes nouvelles ou modifiées sont écrites. Avant, tous les blocages étaient
-  // réécrits chaque heure : updated_at changeait partout, ce qui forçait tous les appareils
-  // à se resynchroniser pour rien.
-  const changed = safeImported.filter(item => {
-    const row = existingById.get(item.id);
-    return !row || row.deleted !== false || stableStringify(row.data) !== stableStringify(item);
-  });
+  // iCal est strictement en lecture seule vis-à-vis des réservations :
+  // - seules les réservations absentes sont créées ;
+  // - une ligne déjà existante n'est jamais mise à jour, même si ses dates/statut
+  //   diffèrent du flux (les modifications manuelles restent prioritaires) ;
+  // - une réservation absente du flux n'est jamais supprimée ni désactivée ;
+  // - une ligne supprimée manuellement n'est jamais recréée par la synchronisation.
+  const newOnly = safeImported.filter(item => !existingById.has(item.id));
 
-  if (changed.length) {
-    const rows = changed.map(data => ({
+  if (newOnly.length) {
+    const rows = newOnly.map(data => ({
       user_id: userId,
       id: data.id,
       data,
@@ -346,33 +346,19 @@ async function syncFeed(
       updated_at: new Date().toISOString()
     }));
 
+    // ignoreDuplicates garantit qu'un conflit concurrent ne peut pas écraser
+    // une réservation créée/modifiée entre la lecture et l'insertion.
     const { error } = await admin
       .from("bookings")
-      .upsert(rows, { onConflict: "user_id,id" });
+      .upsert(rows, { onConflict: "user_id,id", ignoreDuplicates: true });
 
     if (error) throw error;
   }
 
-  const keep = new Set(safeImported.map(x => x.id));
+  // Important : aucun UPDATE/DELETE n'est exécuté pour les événements devenus
+  // absents du flux. L'utilisateur garde le contrôle total de ses réservations.
 
-  const obsolete = managed
-    .filter(row => !keep.has(String(row.id)))
-    .map(row => String(row.id));
-
-  if (obsolete.length) {
-    const { error } = await admin
-      .from("bookings")
-      .update({
-        deleted: true,
-        updated_at: new Date().toISOString()
-      })
-      .eq("user_id", userId)
-      .in("id", obsolete);
-
-    if (error) throw error;
-  }
-
-  return safeImported.length;
+  return newOnly.length;
 }
 
 async function syncUser(userId: string) {
