@@ -5,12 +5,12 @@
 Dernière vérification : **30 novembre 2026**.
 
 - Projet Supabase : `pezxvjollptmwmadykfk` (PostgreSQL 17.12, région eu-west-1).
-- Les 58 migrations historiques ont été récupérées depuis la base et sont conservées sans modification dans `supabase/migrations-archive/legacy/` sur la branche de baseline.
-- Le candidat consolidé a été rejoué avec succès dans un environnement Supabase PostgreSQL 17.12 isolé. Le test [46524965819](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524965819) a validé le schéma public/private, les ACL, les politiques Storage séparées, l'audit des DML historiques et la simulation Supabase CLI v3.4.0 du passage de 58 versions à une baseline `20261130150000`.
+- Les 58 migrations historiques ont été récupérées depuis la base et sont conservées sans modification dans `supabase/migrations-archive/legacy/`.
+- La baseline consolidée a été rejouée avec succès dans Supabase PostgreSQL 17.12 isolé. Le test [46524965819](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524965819) a validé le schéma public/private, les ACL, les politiques Storage séparées, l'audit des DML historiques et la simulation Supabase CLI v3.4.0 du passage de 58 versions à une baseline `20261130150000`.
 - Une sauvegarde chiffrée fraîche ([46524841320](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524841320)) et sa restauration réelle ([46525376785](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46525376785)) ont réussi.
-- Le registre de migrations de production contient maintenant une seule version : `20261130150000`. Seul `supabase_migrations.schema_migrations` a été modifié ; aucune donnée applicative ni aucun schéma n'a été rejoué.
-- Le candidat est conservé sur la branche [phase2/baseline-transition-46524965819](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524965819). Elle contient une baseline active, les 58 migrations historiques archivées, les politiques Storage à appliquer avec le rôle administrateur approprié et un backfill optionnel de `public_listings`.
-- **La branche candidate n'est pas encore fusionnée dans `main`** : le dépôt principal conserve temporairement ses 58 anciens fichiers actifs. Ne lancer aucune commande de migration depuis `main` avant la fusion de cette branche.
+- Le registre de migrations de production contient désormais une seule version : `20261130150000`. Seul `supabase_migrations.schema_migrations` a été modifié ; aucune donnée applicative ni aucun schéma n'a été rejoué.
+- La baseline est intégrée dans `main` par le commit de fusion `e2d3aa884a5d17dff8ddc1d4b6946522f72118cc`. Le dossier actif contient une baseline ; les 58 migrations historiques sont archivées.
+- Les politiques Storage à appliquer avec le rôle administrateur approprié et le backfill optionnel de `public_listings` sont conservés dans `supabase/operations/`.
 
 ## Fonctions Edge
 
@@ -29,8 +29,8 @@ Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les numéro
 
 ## Migrations
 
-- La branche candidate contient **une seule migration active**, `20261130150000_baseline_current_application_schema.sql`, et conserve les 58 migrations historiques dans `migrations-archive/legacy/`.
-- La production référence désormais uniquement la version `20261130150000` dans `supabase_migrations.schema_migrations`.
+- Le dossier actif contient **une seule migration** : `20261130150000_baseline_current_application_schema.sql`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
+- La production référence uniquement la version `20261130150000` dans `supabase_migrations.schema_migrations`.
 - Les fichiers historiques ont été récupérés depuis les tableaux `statements` de l'ancien registre et conservés sans modification ; ils ne sont pas rejoués.
 - Une migration historique porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Le fichier est conservé tel quel dans l'archive.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
