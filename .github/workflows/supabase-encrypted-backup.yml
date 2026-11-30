@@ -25,7 +25,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Check required secrets without printing their values
         shell: bash
@@ -104,7 +104,7 @@ jobs:
           echo "Encrypted backup verified; plaintext files removed from the runner."
 
       - name: Store encrypted backup for 30 days
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: supabase-backup-${{ github.run_id }}
           path: |
