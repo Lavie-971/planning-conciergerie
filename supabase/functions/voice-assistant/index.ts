@@ -29,6 +29,44 @@ const GROQ_MAX_CONTEXT_CHARS = 9000; // ~3 000 jetons : le prompt Groq reste sou
 const PERMANENT_STATUSES = new Set([401, 403]);
 
 type Json = Record<string, unknown>;
+
+export type ServiceRoleCredentials = { key: string; legacyJwt: boolean };
+
+export function serviceRoleCredentials(
+  env: Record<string, string | undefined>,
+): ServiceRoleCredentials | null {
+  const secretKeys = env.SUPABASE_SECRET_KEYS;
+  if (secretKeys) {
+    try {
+      const parsed = JSON.parse(secretKeys) as Record<string, unknown>;
+      if (typeof parsed.default === "string" && parsed.default.trim()) {
+        return { key: parsed.default, legacyJwt: false };
+      }
+    } catch {
+      // Continue with the single-key and legacy fallbacks.
+    }
+  }
+
+  if (env.SUPABASE_SECRET_KEY) {
+    return { key: env.SUPABASE_SECRET_KEY, legacyJwt: false };
+  }
+  if (env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { key: env.SUPABASE_SERVICE_ROLE_KEY, legacyJwt: true };
+  }
+  return null;
+}
+
+export function serviceRoleHeaders(credentials: ServiceRoleCredentials): Record<string, string> {
+  const headers: Record<string, string> = {
+    apikey: credentials.key,
+    "Content-Type": "application/json",
+  };
+  if (credentials.legacyJwt) {
+    headers.Authorization = `Bearer ${credentials.key}`;
+  }
+  return headers;
+}
+
 type Attempt = { ok: true; value: Json } | { ok: false; status: number; reason: string };
 
 // ---------------------------------------------------------------------------
@@ -464,7 +502,12 @@ export async function handler(req: Request): Promise<Response> {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  if (!supabaseUrl || !supabaseKey) {
+  const serviceCredentials = serviceRoleCredentials({
+    SUPABASE_SECRET_KEYS: Deno.env.get("SUPABASE_SECRET_KEYS"),
+    SUPABASE_SECRET_KEY: Deno.env.get("SUPABASE_SECRET_KEY"),
+    SUPABASE_SERVICE_ROLE_KEY: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),
+  });
+  if (!supabaseUrl || !supabaseKey || !serviceCredentials) {
     console.error("Configuration Supabase absente pour voice-assistant.");
     return json({ error: "Service momentanément indisponible." }, 503);
   }
@@ -514,15 +557,11 @@ export async function handler(req: Request): Promise<Response> {
 
     // Limitation persistante par compte approuvé avant tout appel à un fournisseur IA.
     const rateLimitResponse = await fetch(
-      `${supabaseUrl}/rest/v1/rpc/consume_voice_assistant_rate_limit`,
+      `${supabaseUrl}/rest/v1/rpc/consume_voice_assistant_rate_limit_for_user`,
       {
         method: "POST",
-        headers: {
-          apikey: supabaseKey,
-          Authorization: authorization,
-          "Content-Type": "application/json",
-        },
-        body: "{}",
+        headers: serviceRoleHeaders(serviceCredentials),
+        body: JSON.stringify({ p_user_id: userId }),
         signal: AbortSignal.timeout(5000),
       },
     );
