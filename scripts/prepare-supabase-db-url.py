@@ -36,7 +36,15 @@ def normalize_database_url(raw: str) -> str:
     port = endpoint.port
 
     username = unquote(raw_user)
-    if host.endswith(".pooler.supabase.com"):
+    # GitHub-hosted runners may not have IPv6 connectivity. The project's
+    # direct db.<ref>.supabase.co endpoint resolves to IPv6, so route it
+    # through the known EU West 1 Supavisor session pooler instead.
+    if host == f"db.{PROJECT_REF}.supabase.co":
+        host = "aws-0-eu-west-1.pooler.supabase.com"
+        if username == "postgres":
+            username = f"postgres.{PROJECT_REF}"
+        port = 5432
+    elif host.endswith(".pooler.supabase.com"):
         if username == "postgres":
             username = f"postgres.{PROJECT_REF}"
         if port == 6543:
@@ -76,7 +84,7 @@ def self_test() -> None:
         ),
         (
             "postgresql://postgres:p%40ss@db.pezxvjollptmwmadykfk.supabase.co:5432/postgres",
-            "postgresql://postgres:p%40ss@db.pezxvjollptmwmadykfk.supabase.co:5432/postgres?sslmode=require&connect_timeout=15",
+            "postgresql://postgres.pezxvjollptmwmadykfk:p%40ss@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=require&connect_timeout=15",
         ),
     ]
     for source, expected in cases:
