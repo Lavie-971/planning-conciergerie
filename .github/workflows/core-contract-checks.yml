@@ -1,0 +1,36 @@
+name: Core contract checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-contract-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Check application and migration contracts
+        run: node scripts/check-core-contracts.mjs
+
+      - name: Test voice assistant helpers
+        run: node --experimental-strip-types supabase/functions/voice-assistant/index.test.mjs
