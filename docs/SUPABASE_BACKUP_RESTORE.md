@@ -9,7 +9,7 @@ Il exporte :
 - les objets de tous les buckets Supabase Storage accessibles avec la clé de service ;
 - les paramètres des buckets dans le manifeste Storage.
 
-Le dossier de sauvegarde est chiffré avec GPG AES-256 avant son envoi dans les artefacts GitHub Actions. Aucun dump ni fichier Storage en clair n'est commité dans le dépôt. Les artefacts sont conservés 30 jours puis supprimés automatiquement.
+Le dossier de sauvegarde est chiffré avec GPG AES-256 avant son envoi dans les artefacts GitHub Actions. Aucun dump ni fichier Storage en clair n'est commité dans le dépôt. Les artefacts sont conservés 14 jours puis supprimés automatiquement.
 
 **Important pour ce dépôt public :** les artefacts GitHub peuvent être accessibles aux personnes ayant accès au dépôt. Le contenu téléchargeable est donc chiffré. La phrase secrète de chiffrement ne doit jamais être publiée, committée ou envoyée dans une conversation.
 
@@ -77,6 +77,6 @@ Les objets Storage sont exportés séparément de la base. Ils doivent être ré
 
 ## Limites
 
-- Les artefacts GitHub sont conservés 30 jours : télécharger périodiquement une copie chiffrée vers un emplacement privé indépendant pour une conservation plus longue.
+- Les artefacts GitHub sont conservés 14 jours : télécharger périodiquement une copie chiffrée vers un emplacement privé indépendant pour une conservation plus longue.
 - Une sauvegarde planifiée ne peut pas être garantie tant que les quatre secrets ne sont pas configurés et qu'un premier run n'a pas réussi.
 - Les sauvegardes ne sont pas stockées dans le dépôt Git, les commits ou les pages publiques.
