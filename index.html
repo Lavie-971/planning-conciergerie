@@ -5903,60 +5903,56 @@ if(result.objectType === 'agenda'){
     return;
   }
 
-  showConfirm(
-    'Appliquer ces informations à l’Agenda ?\n\n' + fields.join('\n'),
-    ()=>{
-      // Le formulaire Agenda remplace l'assistant dès son ouverture.
-      if(typeof closeVoiceChat === 'function') closeVoiceChat();
-      if(result.action === 'update'){
-        editingAgendaId = targetEvent.id;
-        agendaPanel.hidden = false;
-        document.getElementById('agendaAddBtn').hidden = true;
-        document.getElementById('agendaEventsList').hidden = true;
+    // Le formulaire Agenda remplace l'assistant dès son ouverture.
+    if(typeof closeVoiceChat === 'function') closeVoiceChat();
+    if(result.action === 'update'){
+      editingAgendaId = targetEvent.id;
+      agendaPanel.hidden = false;
+      document.getElementById('agendaAddBtn').hidden = true;
+      document.getElementById('agendaEventsList').hidden = true;
 
-        const start = targetEvent.start_at ? new Date(targetEvent.start_at) : null;
-        const end = targetEvent.end_at ? new Date(targetEvent.end_at) : null;
+      const start = targetEvent.start_at ? new Date(targetEvent.start_at) : null;
+      const end = targetEvent.end_at ? new Date(targetEvent.end_at) : null;
 
-        const frDate = d => d && !isNaN(d.getTime())
-          ? String(d.getDate()).padStart(2,'0') + '/' +
-            String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear()
-          : '';
+      const frDate = d => d && !isNaN(d.getTime())
+        ? String(d.getDate()).padStart(2,'0') + '/' +
+          String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear()
+        : '';
 
-        document.getElementById('agendaTitle').value = targetEvent.title || '';
-        document.getElementById('agendaDescription').value = targetEvent.description || '';
-        document.getElementById('agendaStartDate').value = frDate(start);
-        document.getElementById('agendaStartTime').value = start
-          ? String(start.getHours()).padStart(2,'0') + ':' + String(start.getMinutes()).padStart(2,'0')
-          : '';
-        document.getElementById('agendaEndDate').value = frDate(end);
-        document.getElementById('agendaEndTime').value = end
-          ? String(end.getHours()).padStart(2,'0') + ':' + String(end.getMinutes()).padStart(2,'0')
-          : '';
-        document.getElementById('agendaCategory').value = targetEvent.category || 'personnel';
-        document.getElementById('agendaApartment').value = targetEvent.apartment_id || '';
-        agendaForm.hidden = false;
-      }else if(!agendaForm || agendaForm.hidden){
-        document.getElementById('agendaBtn').click();
-      }
-
-      if(result.title) document.getElementById('agendaTitle').value = result.title;
-      if(result.notes) document.getElementById('agendaDescription').value = result.notes;
-
-      const toFR = value => {
-        if(!value) return '';
-        const p = value.split('-');
-        return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
-      };
-
-      if(result.startDate) document.getElementById('agendaStartDate').value = toFR(result.startDate);
-      if(result.startTime) document.getElementById('agendaStartTime').value = result.startTime;
-      if(result.endDate) document.getElementById('agendaEndDate').value = toFR(result.endDate);
-      if(result.endTime) document.getElementById('agendaEndTime').value = result.endTime;
-      if(apartment) document.getElementById('agendaApartment').value = apartment.id;
-
+      document.getElementById('agendaTitle').value = targetEvent.title || '';
+      document.getElementById('agendaDescription').value = targetEvent.description || '';
+      document.getElementById('agendaStartDate').value = frDate(start);
+      document.getElementById('agendaStartTime').value = start
+        ? String(start.getHours()).padStart(2,'0') + ':' + String(start.getMinutes()).padStart(2,'0')
+        : '';
+      document.getElementById('agendaEndDate').value = frDate(end);
+      document.getElementById('agendaEndTime').value = end
+        ? String(end.getHours()).padStart(2,'0') + ':' + String(end.getMinutes()).padStart(2,'0')
+        : '';
+      document.getElementById('agendaCategory').value = targetEvent.category || 'personnel';
+      document.getElementById('agendaApartment').value = targetEvent.apartment_id || '';
       agendaForm.hidden = false;
+    }else if(!agendaForm || agendaForm.hidden){
+      document.getElementById('agendaBtn').click();
     }
-  );
+
+    if(result.title) document.getElementById('agendaTitle').value = result.title;
+    if(result.notes) document.getElementById('agendaDescription').value = result.notes;
+
+    const toFR = value => {
+      if(!value) return '';
+      const p = value.split('-');
+      return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
+    };
+
+    if(result.startDate) document.getElementById('agendaStartDate').value = toFR(result.startDate);
+    if(result.startTime) document.getElementById('agendaStartTime').value = result.startTime;
+    if(result.endDate) document.getElementById('agendaEndDate').value = toFR(result.endDate);
+    if(result.endTime) document.getElementById('agendaEndTime').value = result.endTime;
+    if(apartment) document.getElementById('agendaApartment').value = apartment.id;
+
+    agendaForm.hidden = false;
+  }
   return;
 }
 
@@ -6124,41 +6120,41 @@ if(result.source && SOURCES.some(s=>s.key===result.source)){
       const overlaps = proposedApartmentId && /^\d{4}-\d{2}-\d{2}$/.test(proposedStart) && /^\d{4}-\d{2}-\d{2}$/.test(proposedEnd) && proposedEnd > proposedStart
         ? findOverlaps(proposedApartmentId, proposedStart, proposedEnd, targetBooking.id)
         : [];
-      const openTargetForm = ()=>{
-        // L'enregistrement reste manuel : seule l'action « Enregistrer » valide les changements.
-        if(bookingIsOpen && editingBookingId !== targetBooking.id) closeBookingModal();
-        openEditBooking(targetBooking.id);
-        prepareBookingForm();
-        const modal = document.getElementById('modalBackdrop');
-        const content = modal && modal.querySelector('.modal');
-        if(content) content.scrollTop = 0;
-        closeVoiceChat();
-      };
+      // Ouvrir directement le formulaire : aucune fenêtre intermédiaire.
+      // L'enregistrement reste manuel : seule l'action « Enregistrer » valide les changements.
+      if(bookingIsOpen && editingBookingId !== targetBooking.id) closeBookingModal();
+      openEditBooking(targetBooking.id);
+      prepareBookingForm();
+      const updateModal = document.getElementById('modalBackdrop');
+      const updateContent = updateModal && updateModal.querySelector('.modal');
+      if(updateContent) updateContent.scrollTop = 0;
       if(overlaps.length){
         const aptName = (apartments.find(a=>String(a.id)===proposedApartmentId)||{}).name || 'ce logement';
         const lines = overlaps.map(b=>'• '+(b.client||'Client sans nom')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\n');
-        showConfirm('⚠️ ALERTE CHEVAUCHEMENT\n\nLa réservation de '+(targetBooking.client||'client sans nom')+' reste celle qui sera modifiée. Le logement « '+aptName+' » et les dates proposées chevauchent :\n'+lines+'\n\nVeux-tu quand même préparer cette modification ?', openTargetForm);
-      }else{
-        openTargetForm();
+        const warning = document.getElementById('bookingFormError');
+        if(warning){
+          warning.style.display = 'block';
+          warning.textContent = '⚠️ CHEVAUCHEMENT : la réservation de '+(targetBooking.client||'client sans nom')+' reste celle qui sera modifiée. Le logement « '+aptName+' » et les dates proposées chevauchent :\n'+lines;
+        }
       }
+      closeVoiceChat();
     }else{
       const startDate = hasValue(result.startDate) ? String(result.startDate).slice(0,10) : '';
       const endDate = hasValue(result.endDate) ? String(result.endDate).slice(0,10) : '';
       const overlaps = apartment && /^\d{4}-\d{2}-\d{2}$/.test(startDate) && /^\d{4}-\d{2}-\d{2}$/.test(endDate) && endDate > startDate
         ? findOverlaps(String(apartment.id), startDate, endDate, null)
         : [];
-      const overlapAlert = overlaps.length
-        ? '\n\n⚠️ ALERTE : ces dates chevauchent déjà une ou plusieurs réservations pour ' + apartment.name + ' :\n' + overlaps.map(b=>'• '+(b.client||'Client sans nom')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\n') + '\n\nJe prépare bien une NOUVELLE réservation, sans modifier les réservations existantes. Veux-tu continuer ?'
-        : '';
-      showConfirm(
-        'Préparer la nouvelle réservation ?' + overlapAlert + (overlapAlert ? '' : '\n\n' + changes.join('\n')),
-        ()=>{
-          // Le formulaire de création remplace l'assistant vocal.
-          if(typeof closeVoiceChat === 'function') closeVoiceChat();
-          prepareBookingForm();
-
+      // Ouvrir directement le formulaire de création, sans fenêtre intermédiaire.
+      if(typeof closeVoiceChat === 'function') closeVoiceChat();
+      prepareBookingForm();
+      if(overlaps.length && apartment){
+        const lines = overlaps.map(b=>'• '+(b.client||'Client sans nom')+' : '+fmtDateShort(b.checkin)+' → '+fmtDateShort(b.checkout)).join('\n');
+        const warning = document.getElementById('bookingFormError');
+        if(warning){
+          warning.style.display = 'block';
+          warning.textContent = '⚠️ ALERTE CHEVAUCHEMENT : ces dates chevauchent déjà une ou plusieurs réservations pour '+apartment.name+' :\n'+lines+'\n\nIl s’agit bien d’une nouvelle réservation. Aucune réservation existante ne sera modifiée.';
         }
-      );
+      }
     }
   }catch(error){
     if(readOnly){
