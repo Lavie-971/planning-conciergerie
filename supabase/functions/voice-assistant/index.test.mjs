@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { jwtSubject, matcher, buildGroqContext, keepFields } from "./index.ts";
+import { jwtSubject, matcher, buildGroqContext, keepFields, selectContextForVoiceRequest } from "./index.ts";
 import { GROQ_SYSTEM_PROMPT } from "./prompts.ts";
 
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -17,6 +17,18 @@ assert.deepEqual(
   keepFields([{ id: 1, title: "Ménage", start_at: "2026-12-01T09:00", phone: "secret" }], ["id", "title", "start_at"]),
   [{ id: 1, title: "Ménage", start_at: "2026-12-01T09:00" }]
 );
+
+const cleaningContext = selectContextForVoiceRequest("Quels ménages sont à faire cette semaine ?", {
+  dateDuJour: "2026-11-30",
+  logements: [{ id: "a1", name: "Villa Soleil" }],
+  reservations: [{ id: "b1", apartmentId: "a1", checkout: "2026-12-02", status: "payé" }],
+  agenda: [{ id: "e1", title: "Ménage", start_at: "2026-12-02T09:00:00", description: "Préparer les chambres" }],
+  statuts: [{ key: "payé", label: "Payé" }],
+  origines: [],
+});
+assert.equal(cleaningContext.reservations.length, 1, "une question ménage doit inclure les départs");
+assert.equal(cleaningContext.agenda.length, 1, "une question ménage doit inclure l'Agenda");
+assert.equal(cleaningContext.logements.length, 1, "une question ménage doit conserver les logements");
 
 const reservations = Array.from({ length: 100 }, (_, i) => ({
   id: "b" + i, client: "Client " + i, checkin: "2026-12-01",
