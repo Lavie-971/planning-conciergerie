@@ -248,6 +248,13 @@ jobs:
           test "$(wc -l < "$RUNNER_TEMP/baseline/legacy-versions.txt")" -eq 58
           mapfile -t versions < <(cut -f1 "$RUNNER_TEMP/baseline/legacy-versions.txt")
 
+          # Remove legacy files from the active migration path before repairing the history.
+          mkdir -p supabase/migrations-archive/legacy
+          for migration in supabase/migrations/*.sql; do
+            git mv "$migration" supabase/migrations-archive/legacy/
+          done
+          cp "$RUNNER_TEMP/baseline/baseline.sql" "supabase/migrations/$BASELINE_VERSION"_baseline_current_application_schema.sql
+
           psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           CREATE SCHEMA IF NOT EXISTS supabase_migrations;
           CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
@@ -275,12 +282,6 @@ jobs:
 
           npx --yes supabase@3.4.0 migration repair "${versions[@]}" --status reverted --yes --remote="$TEST_DATABASE_URL"
           npx --yes supabase@3.4.0 migration repair "$BASELINE_VERSION" --status applied --yes --remote="$TEST_DATABASE_URL"
-
-          mkdir -p supabase/migrations-archive/legacy
-          for migration in supabase/migrations/*.sql; do
-            git mv "$migration" supabase/migrations-archive/legacy/
-          done
-          cp "$RUNNER_TEMP/baseline/baseline.sql" "supabase/migrations/$BASELINE_VERSION"_baseline_current_application_schema.sql
 
           npx --yes supabase@3.4.0 migration list --remote="$TEST_DATABASE_URL" | tee "$RUNNER_TEMP/baseline/migration-list.txt"
           npx --yes supabase@3.4.0 db push --dry-run --yes --remote="$TEST_DATABASE_URL" | tee "$RUNNER_TEMP/baseline/db-push-dry-run.txt"
