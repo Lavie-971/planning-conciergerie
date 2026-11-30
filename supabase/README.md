@@ -15,7 +15,7 @@ Les réglages JWT des six fonctions sont enregistrés dans [config.toml](config.
 
 ## Migrations
 
-- Les **49 migrations SQL appliquées** sont maintenant présentes dans ce dépôt.
+- Les **50 migrations SQL appliquées** sont maintenant présentes dans ce dépôt.
 - Elles ont été récupérées depuis les tableaux `statements` de `supabase_migrations.schema_migrations`, puis enregistrées sous leurs versions et noms exacts.
 - Les migrations historiques ont été versionnées dans GitHub sans être rejouées sur la base de production.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
