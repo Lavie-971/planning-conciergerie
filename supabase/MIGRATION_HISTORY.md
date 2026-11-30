@@ -2,7 +2,7 @@
 
 Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 novembre 2026.
 
-**52 migrations appliquées et 52 sources SQL présentes dans GitHub.** Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
+**53 migrations appliquées et 53 sources SQL présentes dans GitHub.** Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
 
 | Version | Nom enregistré dans Supabase | Source SQL |
 |---|---|---|
@@ -58,3 +58,4 @@ Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 n
 | `20261130010614` | `grant_private_schema_access_to_service_role` | [20261130010614_grant_private_schema_access_to_service_role.sql](migrations/20261130010614_grant_private_schema_access_to_service_role.sql) |
 | `20261130010824` | `allow_admin_read_saas_subscriptions_and_usage` | [20261130010824_allow_admin_read_saas_subscriptions_and_usage.sql](migrations/20261130010824_allow_admin_read_saas_subscriptions_and_usage.sql) |
 | `20261130020838` | `consolidate_saas_read_policies` | [20261130020838_consolidate_saas_read_policies.sql](migrations/20261130020838_consolidate_saas_read_policies.sql) |
+| `20261130034132` | `gate_owner_management_for_paused_accounts` | [20261130034132_gate_owner_management_for_paused_accounts.sql](migrations/20261130034132_gate_owner_management_for_paused_accounts.sql) |
