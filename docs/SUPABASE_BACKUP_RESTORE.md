@@ -104,3 +104,24 @@ Les premiers contrôles automatisés complets ont été exécutés avec succès 
 **Portée du test Storage :** il vérifie l'intégrité de tous les fichiers sauvegardés et la cohérence du nombre de lignes `storage.objects` après restauration PostgreSQL. Il ne simule pas encore leur réimport dans un service Storage Supabase complet ; lors d'une reprise réelle, les fichiers et les paramètres des buckets doivent être réimportés/vérifiés séparément comme décrit ci-dessus.
 
 **Portée du candidat SQL :** la reconstruction du schéma courant est validée dans PostgreSQL Supabase 17.12. La conversion de ce candidat en baseline active et la transition de l'historique des 58 migrations restent une opération distincte, qui nécessite un test de migration dédié avant toute modification de l'historique de production.
+
+## Deuxième validation — répétition de transition réussie
+
+Le workflow [Supabase baseline transition rehearsal](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524034103) a réussi le 30 novembre 2026.
+
+- Branche candidate : [phase2/baseline-transition-46524034103](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524034103).
+- Artefact de preuve : `supabase-baseline-transition-46524034103`, conservé jusqu'au 30 décembre 2026.
+- Une migration active candidate : `20261130150000_baseline_current_application_schema.sql`.
+- Les 58 fichiers historiques sont archivés sans modification dans `supabase/migrations-archive/legacy/` sur cette branche.
+- Le schéma public/private et les ACL ont été comparés après rejeu. Les privilèges par défaut ont été normalisés pendant la restauration pour éviter des droits supplémentaires à `anon` et `authenticated`.
+- Le schéma Storage géré par Supabase a été fourni comme fixture de test ; les politiques personnalisées sont livrées séparément dans `supabase/operations/storage-policies.sql`, car `storage.objects` appartient au rôle `supabase_storage_admin`.
+- Supabase CLI v3.4.0 a simulé avec succès les 58 versions historiques en état `reverted`, puis la baseline en état `applied`. La liste finale ne contenait que la baseline et `db push --dry-run` indiquait que la base locale était à jour.
+
+Deux opérations de données historiques ont été explicitement examinées et ne sont pas rejouées par la baseline :
+
+- `20261125143359_create_public_vacation_listings.sql` remplit `public.public_listings` à partir des logements et profils administrateur approuvés. Le script optionnel et idempotent `supabase/operations/backfill-public-listings.sql` permet de recréer ces lignes dérivées après import des données dans un nouvel environnement.
+- `20261127222356_fix_public_booking_rate_limit.sql` supprime une ancienne ligne de limitation de réservation ; ce nettoyage ponctuel n'est pas rejoué.
+
+**La branche candidate n'est pas fusionnée dans `main`.** La base de production conserve ses 58 entrées de migration et ses données : 21 logements, 172 réservations, 3 profils et 168 objets Storage. La simulation a été faite exclusivement dans le conteneur PostgreSQL isolé. Ne jamais exécuter la baseline sur la base de production existante : lors d'une future bascule, il faudra seulement réparer le registre des migrations après une sauvegarde fraîche et une fenêtre de maintenance.
+
+Les éléments opérationnels qui ne font pas partie de la baseline restent à provisionner séparément : le secret Vault `cron_sync_calendars_key`, le job Cron `sync-calendars-hourly`, les paramètres Auth et les secrets des Edge Functions.
