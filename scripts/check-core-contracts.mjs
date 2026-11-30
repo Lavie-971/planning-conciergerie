@@ -20,9 +20,9 @@ for (const directive of ["default-src 'none'", "script-src 'self'", "style-src '
   if (!avisCsp.includes(directive)) throw new Error("Politique CSP absente ou incomplète dans avis/index.html : " + directive);
 }
 if (avisCsp.includes("unsafe-inline")) throw new Error("La CSP de la page d'avis autorise encore le code inline.");
-if (/<script(?![^>]*\\bsrc=)[^>]*>[\\s\\S]*?<\\/script>/i.test(avisHtml)) throw new Error("Script inline détecté dans avis/index.html.");
+if (/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/i.test(avisHtml)) throw new Error("Script inline détecté dans avis/index.html.");
 if (/<style[^>]*>[\\s\\S]*?<\\/style>/i.test(avisHtml) || /\\sstyle\\s*=/i.test(avisHtml)) {
-  throw new Error("Style inline détecté dans avis/index.html.");
+if (/<style[^>]*>[\s\S]*?<\/style>/i.test(avisHtml) || /\sstyle\s*=/i.test(avisHtml)) {
 }
 if (!avisHtml.includes('src="./avis.js"') || !avisHtml.includes('href="./avis.css"')) {
   throw new Error("Les ressources externes de la page d'avis sont absentes.");
