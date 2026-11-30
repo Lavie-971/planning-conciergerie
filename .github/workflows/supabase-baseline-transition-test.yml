@@ -338,13 +338,15 @@ jobs:
           psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           CREATE SCHEMA IF NOT EXISTS supabase_migrations;
           CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
-            version text NOT NULL,
+            version text PRIMARY KEY,
             statements text[],
             name text,
             created_by text,
             idempotency_key text,
             rollback text[]
           );
+          CREATE UNIQUE INDEX IF NOT EXISTS schema_migrations_version_key
+            ON supabase_migrations.schema_migrations(version);
           TRUNCATE TABLE supabase_migrations.schema_migrations;
           SQL
 
