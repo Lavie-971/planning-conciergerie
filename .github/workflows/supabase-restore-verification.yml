@@ -29,7 +29,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate restore verifier syntax
-        run: python -m py_compile scripts/verify-supabase-restore.py
+        run: |
+          python -m py_compile scripts/verify-supabase-restore.py
+          python scripts/verify-supabase-restore.py --self-test
 
   restore:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
@@ -145,12 +147,14 @@ jobs:
             (SELECT count(*) FROM public.bookings) AS restored_bookings,
             (SELECT count(*) FROM public.user_profiles) AS restored_profiles,
             (SELECT count(*) FROM storage.objects) AS restored_storage_metadata;
-          SELECT CASE
-            WHEN (SELECT count(*) FROM storage.objects) = :'expected_storage_objects'::bigint
-              THEN 'OK: Storage metadata matches the exported object manifest'
-            ELSE 'ERROR: Storage metadata count differs from the exported object manifest'
-          END;
           SQL
+          actual_storage_objects="$(psql "postgresql://postgres:postgres@127.0.0.1:54322/restore_verification" --no-psqlrc --tuples-only --no-align --command="SELECT count(*) FROM storage.objects;")"
+          if [ "$actual_storage_objects" != "$EXPECTED_STORAGE_OBJECTS" ]; then
+            echo "::error::Storage metadata count ($actual_storage_objects) does not match backup manifest ($EXPECTED_STORAGE_OBJECTS)."
+            exit 1
+          fi
+          echo "OK: Storage metadata matches the exported object manifest ($actual_storage_objects objects)."
+
 
       - name: Stop local Supabase stack
         if: always()
