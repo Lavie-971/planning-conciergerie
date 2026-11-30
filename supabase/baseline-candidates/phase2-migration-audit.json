@@ -1,0 +1,414 @@
+{
+  "migrations": [
+    {
+      "file": "20261124202857_make_keepalive_rpc_safe_for_anon.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261124203003_increase_ical_cron_http_timeout.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": true
+    },
+    {
+      "file": "20261125143359_create_public_vacation_listings.sql",
+      "data_dml": true,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125144716_create_public_booking_requests.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125144738_add_public_booking_workflow_functions.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125144750_add_manager_public_booking_request_list.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125144824_restrict_public_site_activation_to_admin.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125144935_protect_public_booking_overlaps.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125144944_expire_stale_public_booking_requests_in_manager_list.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125192746_add_public_site_image_uploads.sql",
+      "data_dml": false,
+      "storage_buckets": true,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125193553_gate_public_booking_requests_on_site_approval.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125193718_require_site_approval_for_booking_notifications.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125200241_add_editable_public_site_texts.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125215806_create_guest_reviews.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125233627_secure_public_views_with_invoker_rls.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125233633_restrict_privileged_rpc_execution.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261125233659_grant_minimal_public_columns_and_index_foreign_keys.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261126104044_hardening_grants_and_field_limits.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261126154330_secure_full_apartment_deletion.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261126155152_complete_apartment_bundle_cleanup.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261126155230_grant_scoped_apartment_cleanup_permissions.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261126155632_grant_scoped_apartment_cleanup_select_permissions.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127041039_sync_signature_rpc.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127131050_allow_admin_site_booking_requests.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127131239_public_booking_requests_all_approved_users.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127131621_list_public_booking_requests_for_all_approved_users.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127134507_public_listing_rules_price_range_contract_expiry.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127135725_allow_overlapping_pending_booking_requests.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127140730_public_booking_email_or_phone.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127141200_public_calendar_contract_end_date.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127153853_increase_public_owner_sites_texts_size_limit.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127222356_fix_public_booking_rate_limit.sql",
+      "data_dml": true,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127222411_mark_public_booking_rate_limit_response.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127231956_add_secure_guest_review_tokens.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127233135_secure_guest_review_submission.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127233243_default_guest_reviews_pending_moderation.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127234949_saas_foundation_and_security_hardening.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127235027_saas_policy_and_index_tuning.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127235117_secure_public_listing_view.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127235135_grant_public_view_minimal_columns.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127235209_explicitly_deny_client_guest_review_tokens.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261127235630_tighten_saas_grants_and_owner_portal_rate_limit.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261128000509_add_reversible_account_pause.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261128000540_prevent_client_profile_deletion.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261129224033_20261130100000_secure_public_listings_view.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130005707_harden_privileged_functions_and_enable_owner_self_service.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130010056_disable_owner_portal_for_paused_accounts.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130010458_hide_public_sites_for_paused_accounts.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130010537_hide_public_availability_for_paused_accounts.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130010614_grant_private_schema_access_to_service_role.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130010824_allow_admin_read_saas_subscriptions_and_usage.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130020838_consolidate_saas_read_policies.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130034132_gate_owner_management_for_paused_accounts.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130141436_harden_public_availability_and_paused_owner_access.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130142418_add_voice_assistant_rate_limits.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130142942_remove_unused_legacy_site_images_upload_policy.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130144003_add_service_role_voice_rate_limit_rpc.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    },
+    {
+      "file": "20261130144128_remove_public_voice_rate_limit_rpc.sql",
+      "data_dml": false,
+      "storage_buckets": false,
+      "cron_jobs": false,
+      "vault": false
+    }
+  ],
+  "reviewed_data_dml": {
+    "20261125143359_create_public_vacation_listings.sql": "Backfill public.public_listings from existing apartments and approved admin profiles; derived data, not copied into the baseline.",
+    "20261127222356_fix_public_booking_rate_limit.sql": "Delete one stale public booking rate-limit row; cleanup only, not replayed by the baseline."
+  }
+}
