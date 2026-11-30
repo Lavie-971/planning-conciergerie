@@ -18,14 +18,31 @@ const migrationFiles = readdirSync("supabase/migrations").filter(file => {
   return version.length === 14 && [...version].every(char => char >= "0" && char <= "9") && file.endsWith(".sql");
 });
 const ledger = readFileSync("supabase/MIGRATION_HISTORY.md", "utf8");
-const ledgerVersions = ledger.split("\n").filter(line => line.startsWith("| `")).map(line => line.split("`")[1]);
-if (migrationFiles.length !== ledgerVersions.length) {
+const ledgerRows = ledger.split("\n").filter(line => line.startsWith("| `"));
+const ledgerVersions = ledgerRows.map(line => line.split("`")[1]);
+const migrationVersions = migrationFiles.map(file => file.slice(0, 14));
+if (new Set(ledgerVersions).size !== ledgerVersions.length) {
+  throw new Error("Le registre contient des versions de migration en doublon.");
+}
+if (new Set(migrationVersions).size !== migrationVersions.length) {
+  throw new Error("Le dossier des migrations contient des versions en doublon.");
+}
+if (migrationFiles.length !== ledgerRows.length) {
   throw new Error("Le nombre de migrations SQL ne correspond pas au registre Supabase.");
 }
 for (const file of migrationFiles) {
   if (!ledgerVersions.includes(file.slice(0, 14))) throw new Error("Migration absente du registre : " + file);
 }
-console.log("OK migrations: " + migrationFiles.length + " fichiers alignés sur le registre");
+for (const line of ledgerRows) {
+  const version = line.split("`")[1];
+  const source = line.match(/\]\((?:migrations\/)?([^)]*\.sql)\)/)?.[1];
+  if (!source) throw new Error("Source SQL absente du registre pour la migration " + version);
+  const filename = source.split("/").pop();
+  if (filename.slice(0, 14) !== version || !migrationFiles.includes(filename)) {
+    throw new Error("Source SQL du registre absente ou mal nommée : " + filename);
+  }
+}
+console.log("OK migrations: " + migrationFiles.length + " fichiers, versions et liens alignés sur le registre");
 
 const config = readFileSync("supabase/config.toml", "utf8");
 const expectedFunctions = [
