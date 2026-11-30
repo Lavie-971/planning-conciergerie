@@ -115,6 +115,15 @@ export function jwtSubject(authorization: string): string | null {
   }
 }
 
+export function sanitizeAgendaDescription(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim()
+    .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[contact masqué]")
+    .replace(/(?:\\+?\\d{1,3}[\\s.-]?)?(?:0\\d|[1-9]\\d)(?:[\\s.-]?\\d{2}){4}/g, "[numéro masqué]")
+    .replace(/https?:\\/\\/\\S+/gi, "[lien masqué]")
+    .slice(0, 400);
+}
+
 export function keepFields(items: unknown, allowed: string[], maxItems = 60): Json[] {
   return (Array.isArray(items) ? items : []).slice(0, maxItems).flatMap((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];
@@ -504,9 +513,40 @@ export async function handler(req: Request): Promise<Response> {
       return json({ error: "La phrase est vide ou trop longue." }, 400);
     }
 
+    // Limitation persistante par compte approuvé avant tout appel à un fournisseur IA.
+    const rateLimitResponse = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/consume_voice_assistant_rate_limit`,
+      {
+        method: "POST",
+        headers: {
+          apikey: supabaseKey,
+          Authorization: authorization,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+        signal: AbortSignal.timeout(5000),
+      },
+    );
+    if (!rateLimitResponse.ok) {
+      console.error("Limitation voice-assistant indisponible.", rateLimitResponse.status);
+      return json({ error: "Le service vocal est momentanément indisponible. Réessaie dans quelques instants." }, 503);
+    }
+    const rateLimit = await rateLimitResponse.json();
+    if (typeof rateLimit?.allowed !== "boolean") {
+      console.error("Réponse de limitation voice-assistant invalide.");
+      return json({ error: "Le service vocal est momentanément indisponible." }, 503);
+    }
+    if (!rateLimit.allowed) {
+      return json({
+        error: "Tu as atteint la limite temporaire de demandes vocales. Réessaie un peu plus tard.",
+        code: "VOICE_RATE_LIMITED",
+        retry_after_seconds: Number(rateLimit.retry_after_seconds) || 900,
+      }, 429);
+    }
+
     // Réduction stricte des données envoyées aux fournisseurs IA.
-    // Les téléphones, e-mails, adresses précises, coordonnées des propriétaires,
-    // numéros de vol et notes libres ne quittent plus l'application.
+    // Les coordonnées structurées, adresses des propriétaires et numéros de vol
+    // sont exclus. Les descriptions Agenda sont limitées et nettoyées avant envoi.
     const contexte = {
       dateDuJour: String(body.today || "").slice(0, 10),
       logements: keepFields(body.apartments, [
@@ -541,7 +581,7 @@ export async function handler(req: Request): Promise<Response> {
       // start_at / end_at / category : champs réellement envoyés par l'application
       // (ils étaient supprimés, l'IA ne voyait donc aucune date d'agenda).
       agenda: keepFields(body.agenda, [
-        "id", "title", "startDate", "endDate", "startTime", "endTime",
+        "id", "title", "description", "startDate", "endDate", "startTime", "endTime",
         "start_at", "end_at", "category", "apartmentName", "apartment_id",
       ]).map((event) => {
         const apartmentId = String(event.apartment_id || "");
@@ -551,8 +591,8 @@ export async function handler(req: Request): Promise<Response> {
         const apartmentName = typeof event.apartmentName === "string" && event.apartmentName.trim()
           ? event.apartmentName.trim().slice(0, 120)
           : typeof apartment?.name === "string" ? apartment.name.trim().slice(0, 120) : "";
-        const description = typeof event.description === "string" ? event.description.trim().slice(0, 400) : "";
-        return { ...event, apartmentName, description };
+        const description = sanitizeAgendaDescription(event.description);
+        return { ...event, apartmentName, ...(description ? { description } : {}) };
       }),
       statuts: (Array.isArray(body.statuses) ? body.statuses : []).slice(0, 40),
       origines: (Array.isArray(body.sources) ? body.sources : []).slice(0, 40),
