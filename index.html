@@ -8860,7 +8860,7 @@ async function prepareBookingWhatsApp(choiceOverride){
   // sur ordinateur, WhatsApp peut ouvrir WhatsApp Web.
   // encodeURIComponent préserve correctement les accents et les emojis.
   const encodedMessage=encodeURIComponent(String(message).normalize('NFC'));
-  const url = 'https://wa.me/'+phone+'?text='+encodedMessage;
+  const url = 'https://web.whatsapp.com/send?phone='+phone+'&text='+encodedMessage;
   // Prépare le message dans WhatsApp sans considérer son ouverture comme un envoi.
   _pendingWhatsAppSend={bookingId:b.id,choice};
   _returnToMainAfterWhatsApp=true;
