@@ -146,7 +146,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if ! psql "$TEST_DATABASE_URL" --no-psqlrc --tuples-only --no-align --command="SELECT 1 FROM pg_roles WHERE rolname='postgres';" | grep -qx 1; then
+            psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
+              --command="CREATE ROLE postgres WITH LOGIN SUPERUSER PASSWORD 'baseline_postgres_password';"
+          fi
           psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --command="SET ROLE postgres;" \
             --file="$RUNNER_TEMP/baseline/baseline.sql"
           psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           DO $$
