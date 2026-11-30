@@ -4043,7 +4043,7 @@ function vxSay(arr, fn, max){
 function vxBookingItem(b, extra){
   const n = vxNights(b);
   const parts = [vxAptName(b.apartmentId), n ? vxPlural(n, 'nuit') : null, vxGuests(b) ? vxPlural(vxGuests(b), 'voyageur') : null, extra].filter(Boolean);
-  return { t: b.client || 'Client sans nom', s: parts.join(' • '), b: vxDateDay(b.checkin) + ' → ' + vxDateDay(b.checkout), c: b.status };
+  return { t: b.client || 'Client sans nom', s: parts.join(' • '), b: (b.checkin ? vxDateDay(b.checkin) : 'arrivée manquante') + ' → ' + (b.checkout ? vxDateDay(b.checkout) : 'départ manquant'), c: b.status };
 }
 function vxItems(list, fn, F, o){
   const max = (o && o.max) || vxLimit(F);
@@ -4707,9 +4707,10 @@ function vxIsCommand(F){
   const t = F.t;
   if(!t) return false;
   const namedClients = F.getClients();
-  const stayPeriod = F.period('future');
+  const hasArrival = /\b(?:arrivee|arriver|checkin|check in)\s+(?:le\s+)?\d{1,2}\s+[a-z]+/.test(t);
+  const hasDeparture = /\b(?:depart|partir|checkout|check out)\s+(?:le\s+)?\d{1,2}\s+[a-z]+/.test(t);
   if(namedClients.length === 1 && namedClients[0].bookings.length === 1 &&
-     F.apts.length === 1 && stayPeriod && stayPeriod.kind === 'stay' &&
+     F.apts.length === 1 && hasArrival && hasDeparture &&
      /\b(?:reservation|sejour|client|logement|appartement|arrivee|depart)\b/.test(t) &&
      !/\b(?:quelle|quelles|combien|quand|qui|est ce que|est ce qu)\b/.test(t)) return true;
   if(/^(?:nouvelle|nouveau|nouvel) (?:reservation|client|evenement|tache|rendez ?vous|logement|menage|sejour)\b/.test(t)) return true;
@@ -5635,6 +5636,8 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
       result.objectType = 'reservation';
       result.target = bookingUpdateTarget.id;
       result.client = result.client || bookingUpdateTarget.client || '';
+      result.clarification = '';
+      if(explicitApts.length === 1) result.apartmentName = explicitApts[0].name;
       const spoken = vxPrep(phrase);
       const extractDate = cue => {
         const re = new RegExp('\\\\b(?:' + cue + ')\\\\s+(?:le\\\\s+)?(\\\\d{1,2})\\\\s+(' + VX_MONTH_RE + ')(?:\\\\s+(20\\\\d{2}))?\\\\b');
