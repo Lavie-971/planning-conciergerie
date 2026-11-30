@@ -8803,65 +8803,65 @@ async function prepareBookingWhatsApp(choiceOverride){
   };
   const templates = {
     "1": [
-      'Bonjour'+(name ? ' '+name : '')+' \u{1F60A}',
+      'Bonjour'+(name ? ' '+name : '')+' '+E.smile,
       '',
       'Toute l’équipe est ravie de vous accueillir prochainement !',
       'Pour préparer votre arrivée en toute tranquillité, voici le récapitulatif de votre séjour :',
       '',
-      ...(lodging ? ['\u{1F3E1}  Votre logement', lodging, ''] : []),
+      ...(lodging ? [E.home+'  Votre logement', lodging, ''] : []),
       ...((arrival || departure) ? [
-        '\u{1F5D3}\uFE0F  Votre séjour',
+        E.calendar+'  Votre séjour',
         ...(arrival ? ['Arrivée : '+arrival] : []),
         ...(departure ? ['Départ : '+departure] : []),
         ''
       ] : []),
       ...((flightNumber || flightTime) ? [
-        '\u{2708}\uFE0F  Votre voyage',
+        E.plane+'  Votre voyage',
         ...(flightNumber ? ['Vol : '+flightNumber+(flightTime ? ' — arrivée prévue à '+flightTime : '')] : flightTime ? ['Heure d’arrivée : '+flightTime] : []),
         ''
       ] : []),
       'Si vous avez la moindre question ou besoin d’un renseignement, écrivez-nous : nous serons heureux de vous aider.',
       '',
-      'Nous vous souhaitons un excellent voyage et avons hâte de vous accueillir ! \u{1F334}',
+      'Nous vous souhaitons un excellent voyage et avons hâte de vous accueillir ! '+E.palm,
       'À très bientôt !'
     ],
     "2": [
-      'Bonjour'+(name ? ' '+name : '')+' \u{1F60A}',
+      'Bonjour'+(name ? ' '+name : '')+' '+E.smile,
       '',
       'Votre séjour approche à grands pas !'+(lodging ? ' Nous avons hâte de vous accueillir à '+lodging+'.' : ''),
       ...((arrival || departure) ? [
         '',
         'Petit rappel pour organiser votre arrivée sereinement :',
         '',
-        ...(arrival ? ['\u{1F5D3}\uFE0F  Arrivée : '+arrival] : []),
-        ...(departure ? ['\u{1F9F3}  Départ : '+departure] : [])
+        ...(arrival ? [E.calendar+'  Arrivée : '+arrival] : []),
+        ...(departure ? [E.suitcase+'  Départ : '+departure] : [])
       ] : []),
       '',
       'Si vous avez une question ou si vous avez besoin d’une précision avant votre venue, n’hésitez surtout pas à nous écrire.',
       '',
-      'Nous vous souhaitons une belle préparation de voyage et vous disons à très bientôt ! \u{2600}\uFE0F'
+      'Nous vous souhaitons une belle préparation de voyage et vous disons à très bientôt ! '+E.sun
     ],
     "3": [
-      'Bonjour'+(name ? ' '+name : '')+' \u{1F60A}',
+      'Bonjour'+(name ? ' '+name : '')+' '+E.smile,
       '',
       'Nous espérons que vous êtes bien rentrés et que vous gardez de beaux souvenirs'+(lodging ? ' de votre séjour à '+lodging : ' de votre séjour')+'.',
       '',
-      'Un grand merci d’avoir choisi notre logement ! Ce fut un plaisir de vous accueillir. \u{2600}\uFE0F',
+      'Un grand merci d’avoir choisi notre logement ! Ce fut un plaisir de vous accueillir. '+E.sun,
       '',
-      '\u{2B50} Votre avis compte beaucoup pour nous !',
+      E.star+' Votre avis compte beaucoup pour nous !',
       'Pour noter directement votre séjour, cliquez sur ce lien sécurisé :',
-      '\u{1F449} '+reviewLink,
+      E.pointer+' '+reviewLink,
       'Choisissez de 1 à 5 étoiles et laissez-nous un commentaire si vous le souhaitez.',
-      '1 \u{2B50}  Pas satisfait',
-      '2 \u{2B50}\u{2B50}  Peut mieux faire',
-      '3 \u{2B50}\u{2B50}\u{2B50}  Bien',
-      '4 \u{2B50}\u{2B50}\u{2B50}\u{2B50}  Très bien',
-      '5 \u{2B50}\u{2B50}\u{2B50}\u{2B50}\u{2B50}  Excellent',
+      '1 '+E.star+'  Pas satisfait',
+      '2 '+E.star+E.star+'  Peut mieux faire',
+      '3 '+E.star+E.star+E.star+'  Bien',
+      '4 '+E.star+E.star+E.star+E.star+'  Très bien',
+      '5 '+E.star+E.star+E.star+E.star+E.star+'  Excellent',
       '',
-      'Vous pouvez aussi ajouter un petit commentaire pour nous dire ce que vous avez aimé ou ce que nous pourrions améliorer. \u{1F60A}',
+      'Vous pouvez aussi ajouter un petit commentaire pour nous dire ce que vous avez aimé ou ce que nous pourrions améliorer. '+E.smile,
       '',
       'Encore merci pour votre confiance, et peut-être à une prochaine fois !',
-      'Nous vous souhaitons une très belle continuation. \u{1F33A}'
+      'Nous vous souhaitons une très belle continuation. '+E.flower
     ]
   };
   if(!templates[choice]){
