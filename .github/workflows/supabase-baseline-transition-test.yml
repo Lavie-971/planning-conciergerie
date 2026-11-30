@@ -170,8 +170,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pg_dump "$TEST_DATABASE_URL" --schema-only --schema=public --schema=private --no-owner \
-            --file="$RUNNER_TEMP/baseline/restored-app-schema.sql"
+          pg_dump "$TEST_DATABASE_URL" --schema-only --schema=public --schema=private --no-owner --format=custom \
+            --file="$RUNNER_TEMP/baseline/restored-app-schema.dump"
+          pg_restore --schema-only --no-owner --file="$RUNNER_TEMP/baseline/restored-app-schema.sql" \
+            "$RUNNER_TEMP/baseline/restored-app-schema.dump"
+          python - <<'PY'
+          from pathlib import Path
+          root = Path("$RUNNER_TEMP/baseline")
+          for name in ("app-schema.sql", "restored-app-schema.sql"):
+              path = root / name
+              lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("\\restrict ") and not line.startswith("\\unrestrict ")]
+              path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          PY
           if ! diff -u "$RUNNER_TEMP/baseline/app-schema.sql" "$RUNNER_TEMP/baseline/restored-app-schema.sql" > "$RUNNER_TEMP/baseline/schema-diff.txt"; then
             echo "::error::The public/private schema or grants differ after replay."
             sed -n '1,240p' "$RUNNER_TEMP/baseline/schema-diff.txt"
