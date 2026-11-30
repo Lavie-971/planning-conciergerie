@@ -52,6 +52,17 @@ jobs:
           sudo apt-get install -y postgresql-client
           python -m pip install --disable-pip-version-check requests
 
+      - name: Prepare database connection for Supabase pooler
+        run: python scripts/prepare-supabase-db-url.py
+
+      - name: Test PostgreSQL connection
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$SUPABASE_DB_URL" --no-password --no-psqlrc \
+            --set=ON_ERROR_STOP=1 \
+            --command="SELECT current_database() AS database, current_user AS role;"
+      
       - name: Export database
         shell: bash
         run: |
