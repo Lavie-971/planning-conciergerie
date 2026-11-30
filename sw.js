@@ -52,7 +52,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(networkRequest).then(keep).catch(() =>
       caches.match(req).then(r => r || caches.match('./index.html'))
     ));
-  } else if (/(^|\\.)fonts\\.(googleapis|gstatic)\\.com$/.test(url.hostname)) {
+  } else if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
     // Polices Google : mises en cache à la première visite.
     e.respondWith(caches.match(req).then(r => r || fetch(req).then(keep)));
   }
