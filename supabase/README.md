@@ -20,6 +20,10 @@ Les réglages JWT des six fonctions sont enregistrés dans [config.toml](config.
 - Les migrations historiques ont été versionnées dans GitHub sans être rejouées sur la base de production.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
 
+## Abonnements SaaS
+
+Les tables de plans, abonnements, événements d’usage, alertes et contrôles de santé sont en place avec RLS. Les administrateurs peuvent consulter les abonnements et usages ; chaque client ne lit que ses propres données. Elles sont encore vides et aucun paiement automatique n’est activé : les tarifs, limites de logements/sites et le mode de paiement doivent être validés avant d’activer la souscription commerciale.
+
 ## Types de base
 
 `database.types.ts` est généré depuis le schéma Supabase et doit être régénéré après toute modification de table ou de vue.
