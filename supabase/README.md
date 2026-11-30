@@ -34,6 +34,14 @@ Les implémentations `SECURITY DEFINER` des RPC administratives et propriétaire
 
 Les sites, annonces, photos signées, disponibilités publiques et avis associés sont également masqués lorsque le compte gestionnaire est suspendu. La réactivation du compte restaure leur visibilité sans modifier les contenus.
 
+## Sauvegardes chiffrées
+
+Le workflow [Encrypted Supabase backup](../.github/workflows/supabase-encrypted-backup.yml) sauvegarde PostgreSQL et tous les objets Storage, chiffre l'archive en AES-256 et conserve l'artefact pendant 14 jours. Il est planifié chaque dimanche et peut être lancé manuellement depuis GitHub Actions.
+
+Le secret GitHub `SUPABASE_DB_URL` doit contenir l'URI PostgreSQL actuelle du projet. Pour GitHub Actions sur l'offre Free, utiliser la **Session pooler** Supabase (hôte fourni par le tableau de bord, port `5432`) et le nom d'utilisateur `postgres.pezxvjollptmwmadykfk`. Le script `scripts/prepare-supabase-db-url.py` normalise ce nom d'utilisateur, force SSL et encode les caractères réservés du mot de passe sans afficher l'URI.
+
+Le workflow [Supabase backup connection check](../.github/workflows/supabase-backup-connection-check.yml) teste la connexion réelle sans modifier la base. Si PostgreSQL refuse l'authentification après normalisation, mettre à jour le secret `SUPABASE_DB_URL` avec le mot de passe actuel de la base depuis Supabase → Connect → Session pooler. Ne pas publier le mot de passe dans le dépôt, les logs ou la conversation. Ne réinitialiser le mot de passe de la base que si le mot de passe actuel est perdu, car cette action invalide les connexions utilisant l'ancien mot de passe.
+
 ## Règles de maintenance
 
 - Préserver l'application existante et modifier les fichiers de manière ciblée.
