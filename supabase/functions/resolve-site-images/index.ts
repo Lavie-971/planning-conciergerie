@@ -48,6 +48,14 @@ Deno.serve(async (req: Request) => {
     const site = sites?.[0];
     if (!site) return reply({ error: "Site indisponible." }, 404);
     ownerId = site.user_id;
+    if (!preview) {
+      const { data: publicProfile, error: publicProfileError } = await admin
+        .from("user_profiles").select("status").eq("user_id", ownerId).maybeSingle();
+      if (publicProfileError) throw publicProfileError;
+      if (!publicProfile || publicProfile.status !== "approved") {
+        return reply({ error: "Site indisponible." }, 404);
+      }
+    }
 
     let listingQuery = admin.from("public_listings").select("id,photo_urls").eq("user_id", ownerId).eq("site_slug", slug);
     if (!preview) listingQuery = listingQuery.eq("is_published", true);
