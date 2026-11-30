@@ -1,0 +1,222 @@
+name: Test encrypted Supabase restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: "GitHub Actions run ID containing the encrypted backup"
+        required: true
+        default: "46349862849"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: supabase-restore-test
+  cancel-in-progress: false
+
+jobs:
+  restore-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      RESTORE_TEST_DB_URL: ${{ secrets.RESTORE_TEST_DB_URL }}
+      RESTORE_TEST_SERVICE_ROLE_KEY: ${{ secrets.RESTORE_TEST_SERVICE_ROLE_KEY }}
+      RESTORE_TEST_SUPABASE_URL: https://khrblflgmpgtpsgchvux.supabase.co
+
+    steps:
+      - name: Check required secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in BACKUP_PASSPHRASE RESTORE_TEST_DB_URL RESTORE_TEST_SERVICE_ROLE_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          if [ "${#BACKUP_PASSPHRASE}" -lt 32 ]; then
+            echo "::error::BACKUP_PASSPHRASE must contain at least 32 characters."
+            exit 1
+          fi
+          case "$RESTORE_TEST_DB_URL" in
+            postgres://*|postgresql://*) ;;
+            *) echo "::error::RESTORE_TEST_DB_URL must be a PostgreSQL connection URI"; exit 1 ;;
+          esac
+
+      - name: Install PostgreSQL client and GPG
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client gnupg
+
+      - name: Download encrypted backup artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.backup_run_id }}
+          name: supabase-backup-${{ inputs.backup_run_id }}
+          path: ${{ runner.temp }}/encrypted-backup
+
+      - name: Verify checksum and decrypt archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/encrypted-backup"
+          sha256sum --check supabase-backup.tar.gz.gpg.sha256
+          umask 077
+          passphrase_file="$RUNNER_TEMP/restore-passphrase"
+          trap 'rm -f "$passphrase_file"' EXIT
+          printf '%s' "$BACKUP_PASSPHRASE" > "$passphrase_file"
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-file "$passphrase_file" \
+            --output "$RUNNER_TEMP/supabase-backup.tar.gz" \
+            --decrypt supabase-backup.tar.gz.gpg
+          mkdir -p "$RUNNER_TEMP/restore"
+          tar -xzf "$RUNNER_TEMP/supabase-backup.tar.gz" -C "$RUNNER_TEMP/restore"
+          test -s "$RUNNER_TEMP/restore/backup/database/planning-conciergerie.dump"
+          test -s "$RUNNER_TEMP/restore/backup/storage/manifest.json"
+          rm -f "$RUNNER_TEMP/supabase-backup.tar.gz"
+          unset BACKUP_PASSPHRASE
+          echo "Encrypted archive decrypted and contents verified."
+
+      - name: Test connection to the isolated restore project
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$RESTORE_TEST_DB_URL" --no-password --no-psqlrc \
+            --set=ON_ERROR_STOP=1 \
+            --command="SELECT current_database(), current_user, version();"
+
+      - name: Restore database into the isolated test project
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_restore \
+            --clean --if-exists \
+            --no-owner --no-acl \
+            --exit-on-error --single-transaction \
+            --dbname="$RESTORE_TEST_DB_URL" \
+            "$RUNNER_TEMP/restore/backup/database/planning-conciergerie.dump"
+          echo "Database restore completed."
+
+      - name: Verify restored application tables and RLS
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$RESTORE_TEST_DB_URL" --no-password --no-psqlrc \
+            --set=ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            required_table text;
+          BEGIN
+            FOREACH required_table IN ARRAY ARRAY[
+              'apartments', 'bookings', 'user_settings', 'user_profiles'
+            ] LOOP
+              IF to_regclass('public.' || required_table) IS NULL THEN
+                RAISE EXCEPTION 'Missing restored table: public.%', required_table;
+              END IF;
+            END LOOP;
+          END $$;
+
+          SELECT 'public_tables' AS check_name, count(*) AS result
+          FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_type = 'BASE TABLE';
+
+          SELECT 'rls_enabled_tables' AS check_name, count(*) AS result
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity;
+          SQL
+
+      - name: Restore Storage buckets and files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check requests
+          python <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          from urllib.parse import quote
+
+          import requests
+
+          base = os.environ["RESTORE_TEST_SUPABASE_URL"].rstrip("/")
+          key = os.environ["RESTORE_TEST_SERVICE_ROLE_KEY"]
+          root = Path(os.environ["RUNNER_TEMP"]) / "restore" / "backup" / "storage"
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          session = requests.Session()
+          session.headers.update({
+              "apikey": key,
+              "Authorization": f"Bearer {key}",
+          })
+
+          existing_response = session.get(f"{base}/storage/v1/bucket", timeout=60)
+          existing_response.raise_for_status()
+          existing = {item["name"] for item in existing_response.json()}
+
+          for bucket in manifest.get("bucket_settings", []):
+              name = bucket["name"]
+              if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+                  raise RuntimeError(f"Unsafe bucket name in backup: {name!r}")
+              if name not in existing:
+                  payload = {
+                      "name": name,
+                      "public": bool(bucket.get("public", False)),
+                  }
+                  if bucket.get("file_size_limit") is not None:
+                      payload["file_size_limit"] = bucket["file_size_limit"]
+                  if bucket.get("allowed_mime_types") is not None:
+                      payload["allowed_mime_types"] = bucket["allowed_mime_types"]
+                  response = session.post(
+                      f"{base}/storage/v1/bucket", json=payload, timeout=60
+                  )
+                  response.raise_for_status()
+                  existing.add(name)
+
+          restored = 0
+          for item in manifest.get("objects", []):
+              bucket = item["bucket"]
+              object_name = item["path"]
+              parts = object_name.split("/")
+              if (not re.fullmatch(r"[A-Za-z0-9._-]+", bucket)
+                  or not parts or any(part in ("", ".", "..") for part in parts)):
+                  raise RuntimeError("Unsafe object path found in Storage manifest")
+              source = (root / bucket).joinpath(*parts).resolve()
+              bucket_root = (root / bucket).resolve()
+              if source != bucket_root and bucket_root not in source.parents:
+                  raise RuntimeError("Storage object escaped backup directory")
+              if not source.is_file():
+                  raise RuntimeError(f"Missing backed-up file: {bucket}/{object_name}")
+              url = (
+                  f"{base}/storage/v1/object/{quote(bucket, safe='')}/"
+                  f"{quote(object_name, safe='/')}"
+              )
+              headers = {"x-upsert": "true", "Content-Type": "application/octet-stream"}
+              with source.open("rb") as stream:
+                  response = session.put(url, headers=headers, data=stream, timeout=(30, 300))
+              response.raise_for_status()
+              restored += 1
+
+          expected = int(manifest.get("object_count", -1))
+          if restored != expected:
+              raise RuntimeError(f"Storage count mismatch: restored {restored}, expected {expected}")
+          print(f"Storage restore complete: {restored} files uploaded successfully.")
+          PY
+
+      - name: Final verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$RESTORE_TEST_DB_URL" --no-password --no-psqlrc \
+            --set=ON_ERROR_STOP=1 \
+            --command="SELECT 'restore_test_ok' AS result, now() AS verified_at;"
+          rm -rf "$RUNNER_TEMP/restore" "$RUNNER_TEMP/encrypted-backup"
+          rm -f "$RUNNER_TEMP/restore-passphrase" "$RUNNER_TEMP/supabase-backup.tar.gz"
+          unset RESTORE_TEST_SERVICE_ROLE_KEY RESTORE_TEST_DB_URL BACKUP_PASSPHRASE
+          echo "Isolated restore test finished. Production project was not targeted."
