@@ -55,7 +55,7 @@ html,body{margin:0;padding:0;}
 body{
   background:var(--bg);
   color:var(--ink);
-  font-family:'Inter',system-ui,sans-serif;
+  font-family:'Inter',system-ui,'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif;
   font-size:14px;
   line-height:1.45;
 }
@@ -8635,6 +8635,16 @@ function ensureBookingWhatsAppWorkflow(b){
     if(!Object.prototype.hasOwnProperty.call(welcome,'promptedDate')){welcome.promptedDate=null;changed=true;}
     workflow.steps.welcome=welcome;
   }
+  // Le rappel J-3 est créé dès que le suivi existe, puis reste en attente du bienvenue confirmé.
+  if(!workflow.steps.reminder || !workflow.steps.reminder.sentAt){
+    const reminder=workflow.steps.reminder||{};
+    const dueDate=addDaysISO(b.checkin,-3);
+    if(reminder.dueDate!==dueDate){reminder.dueDate=dueDate;changed=true;}
+    if(!reminder.template){reminder.template='2';changed=true;}
+    if(!Object.prototype.hasOwnProperty.call(reminder,'sentAt')){reminder.sentAt=null;changed=true;}
+    if(!Object.prototype.hasOwnProperty.call(reminder,'promptedDate')){reminder.promptedDate=null;changed=true;}
+    workflow.steps.reminder=reminder;
+  }
   if(!b.whatsappWorkflow || b.whatsappWorkflow!==workflow){b.whatsappWorkflow=workflow;changed=true;}
   if(changed)saveBookingWhatsAppWorkflow(b,workflow);
   return true;
@@ -8647,6 +8657,7 @@ function activateBookingWhatsAppWorkflow(b){
   workflow.welcomeSentAt=now;
   workflow.steps=workflow.steps||{};
   workflow.steps.welcome=Object.assign({},workflow.steps.welcome||{template:'1'}, {dueDate:addDaysISO(b.checkin,-3),template:'1',sentAt:now});
+  workflow.steps.reminder=Object.assign({},workflow.steps.reminder||{}, {dueDate:addDaysISO(b.checkin,-3),template:'2',sentAt:workflow.steps.reminder?.sentAt||null,promptedDate:workflow.steps.reminder?.promptedDate||null});
   workflow.steps.afterStay=workflow.steps.afterStay||{dueDate:addDaysISO(b.checkout,1),template:'3',sentAt:null,promptedDate:null};
   workflow.steps.afterStay.dueDate=addDaysISO(b.checkout,1);
   saveBookingWhatsAppWorkflow(b,workflow);
@@ -8729,6 +8740,10 @@ async function prepareBookingWhatsApp(choiceOverride){
   if(choiceOverride && typeof choiceOverride==='object') choiceOverride=undefined;
   const b = bookings.find(x=>String(x.id)===String(detailBookingId));
   if(!b) return;
+  // Demande l'autorisation depuis le geste utilisateur pour permettre les alertes ordinateur.
+  if('Notification' in window && Notification.permission==='default'){
+    try{await Notification.requestPermission();}catch(e){}
+  }
   let phone = String(b.phone||'').replace(/[^0-9]/g,'');
   if(phone.startsWith('00')) phone = phone.slice(2);
   if(phone.length===10 && /^(0690|0691|0590|0591)/.test(phone)) phone = '590'+phone.slice(1);
@@ -8887,6 +8902,18 @@ function showWhatsAppScheduleNotification(message,onPrepare,onLater){
   toast.append(title,body,actions);
   document.body.appendChild(toast);
 }
+function notifyWhatsAppScheduleOnDesktop(message,booking,key,today){
+  if(!('Notification' in window) || Notification.permission!=='granted')return;
+  try{
+    const notification=new Notification('Planning Conciergerie · WhatsApp',{
+      body:message,
+      tag:'whatsapp-'+String(booking.id)+'-'+key+'-'+today,
+      icon:'./favicon.ico',
+      renotify:false
+    });
+    notification.onclick=()=>{try{window.focus();notification.close();}catch(e){}};
+  }catch(e){/* Le rappel intégré reste disponible si les notifications système sont bloquées. */}
+}
 function checkWhatsAppSchedules(){
   const app=document.getElementById('app');
   if(!app || app.classList.contains('app-access-hidden') || _whatsappSchedulePromptOpen)return;
@@ -8901,18 +8928,21 @@ function checkWhatsAppSchedules(){
     if(!steps)continue;
     // Les rappels automatiques ne démarrent qu'après confirmation de l'envoi du message de bienvenue.
     // Les anciens rappels "reminder" restent disponibles en préparation manuelle, jamais en déclenchement automatique.
-    for(const key of ['welcome','afterStay']){
+    for(const key of ['reminder','afterStay']){
       const step=steps[key];
-      if(key==='afterStay' && !booking.whatsappWorkflow.welcomeSentAt && !steps.welcome?.sentAt)continue;
+      // En WhatsApp classique, le suivi démarre uniquement après confirmation du bienvenue.
+      if(!booking.whatsappWorkflow.welcomeSentAt && !steps.welcome?.sentAt)continue;
       if(!step||step.sentAt||!step.dueDate||step.dueDate>today||step.promptedDate===today)continue;
       if(key==='welcome' && booking.checkin<=today)continue;
       const markPromptHandled=()=>{
         step.promptedDate=today;
         saveBookingWhatsAppWorkflow(booking,booking.whatsappWorkflow);
       };
-      const labels={welcome:"Message de bienvenue (3 jours avant l’arrivée)",reminder:"Rappel avant l’arrivée",afterStay:"Remerciement et demande d’avis"};
+      const labels={reminder:"Rappel 3 jours avant l’arrivée",afterStay:"Remerciements et demande d’avis (1 jour après le départ)"};
+      const notificationMessage="Message à envoyer pour "+(booking.client||'ce client')+" : "+labels[key]+".";
+      notifyWhatsAppScheduleOnDesktop(notificationMessage,booking,key,today);
       _whatsappSchedulePromptOpen=true;
-      showWhatsAppScheduleNotification("À préparer pour "+(booking.client||'ce client')+" : "+labels[key]+". Aucun envoi automatique.",()=>{
+      showWhatsAppScheduleNotification(notificationMessage+" Ouvre WhatsApp pour vérifier et envoyer le message.",()=>{
         detailBookingId=booking.id;
         prepareBookingWhatsApp(step.template);
       },markPromptHandled);
