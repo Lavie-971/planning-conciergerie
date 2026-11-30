@@ -1,7 +1,16 @@
 // Service worker : permet d'ouvrir l'app sans connexion (fichiers mis en cache).
 // Les données, elles, sont gardées par l'app dans le navigateur et synchronisées au retour du réseau.
-const CACHE = 'conciergerie-v51';
+const CACHE = 'conciergerie-v52';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+
+function isSensitiveRequest(req, url) {
+  if (url.pathname.includes('/avis/')) return true;
+  if (req.headers.has('authorization')) return true;
+  for (const key of url.searchParams.keys()) {
+    if (/^(token|access_token|refresh_token|code|session|secret)$/i.test(key)) return true;
+  }
+  return false;
+}
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -9,7 +18,9 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      // Ne supprimer que les anciennes versions de CE service worker.
+      // Les autres applications du même domaine conservent leurs caches.
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('conciergerie-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -17,15 +28,33 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const keep = res => { if(res && res.ok){ const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; };
+  const sensitive = isSensitiveRequest(req, url);
+
+  // Les pages de validation d'avis et les URLs contenant des jetons ne sont
+  // jamais mises en cache et ne reçoivent jamais de copie hors ligne.
+  if (sensitive) {
+    e.respondWith(fetch(new Request(req, { cache: 'no-store' })));
+    return;
+  }
+
+  const keep = res => {
+    if (res && res.ok) {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(req, copy));
+    }
+    return res;
+  };
+
   if (url.origin === self.location.origin) {
-    // Page et fichiers de l'app : le réseau d'abord (mises à jour), sinon la copie en cache
+    // Page et fichiers de l'app : le réseau d'abord (mises à jour), sinon la copie en cache.
     const isAppHtml = url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
-    const networkRequest = isAppHtml ? new Request(req, {cache:'no-store'}) : req;
-    e.respondWith(fetch(networkRequest).then(keep).catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
-  } else if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
-    // Polices Google : mises en cache à la première visite
+    const networkRequest = isAppHtml ? new Request(req, { cache: 'no-store' }) : req;
+    e.respondWith(fetch(networkRequest).then(keep).catch(() =>
+      caches.match(req).then(r => r || caches.match('./index.html'))
+    ));
+  } else if (/(^|\\.)fonts\\.(googleapis|gstatic)\\.com$/.test(url.hostname)) {
+    // Polices Google : mises en cache à la première visite.
     e.respondWith(caches.match(req).then(r => r || fetch(req).then(keep)));
   }
-  // Supabase (autre origine) : non intercepté
+  // Supabase (autre origine) : non intercepté.
 });
