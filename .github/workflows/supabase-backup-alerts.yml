@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           title="Alerte sauvegarde Supabase : échec"
-          body="$(printf 'Le workflow **%s** s’est terminé avec le statut **%s**.\\n\\nExécution : %s\\nIdentifiant : %s\\n\\nVérifier le journal GitHub Actions avant toute nouvelle tentative.' "$RUN_NAME" "$RUN_CONCLUSION" "$RUN_URL" "$RUN_ID")"
+          body="$(printf 'Le workflow **%s** s’est terminé avec le statut **%s**.\n\nExécution : %s\nIdentifiant : %s\n\nVérifier le journal GitHub Actions avant toute nouvelle tentative.' "$RUN_NAME" "$RUN_CONCLUSION" "$RUN_URL" "$RUN_ID")"
           issue_number="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
             --jq '.[] | select(.title == "Alerte sauvegarde Supabase : échec") | .number' | head -n 1 || true)"
           if [ -n "$issue_number" ]; then
