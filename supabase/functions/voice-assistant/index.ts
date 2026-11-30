@@ -118,12 +118,11 @@ export function jwtSubject(authorization: string): string | null {
 export function sanitizeAgendaDescription(value: unknown): string {
   if (typeof value !== "string") return "";
   return value.trim()
-    .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[contact masqué]")
-    .replace(/(?:\\+?\\d{1,3}[\\s.-]?)?(?:0\\d|[1-9]\\d)(?:[\\s.-]?\\d{2}){4}/g, "[numéro masqué]")
-    .replace(/https?:\\/\\/\\S+/gi, "[lien masqué]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[contact masqué]")
+    .replace(/(?:\+?\d{1,3}[\s.-]?)?(?:0\d|[1-9]\d)(?:[\s.-]?\d{2}){4}/g, "[numéro masqué]")
+    .replace(/https?:\/\/\S+/gi, "[lien masqué]")
     .slice(0, 400);
 }
-
 export function keepFields(items: unknown, allowed: string[], maxItems = 60): Json[] {
   return (Array.isArray(items) ? items : []).slice(0, maxItems).flatMap((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];
