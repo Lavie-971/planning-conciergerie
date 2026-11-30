@@ -103,7 +103,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/baseline/app-schema.sql" > "$RUNNER_TEMP/baseline/app-schema.sql.sha256"
 
           psql "$SUPABASE_DB_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
-            --command="SELECT format('CREATE EXTENSION IF NOT EXISTS %I WITH SCHEMA %I VERSION %L;', e.extname, n.nspname, e.extversion) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname <> 'plpgsql' ORDER BY e.extname;" \
+            --command="SELECT format('CREATE EXTENSION IF NOT EXISTS %I WITH SCHEMA %I;', e.extname, n.nspname) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname <> 'plpgsql' ORDER BY e.extname;" \
             > "$RUNNER_TEMP/baseline/extensions.sql"
           {
             echo "-- Required extensions and application schema."
@@ -135,7 +135,7 @@ jobs:
 
           # Record non-sensitive operational inventory only. Never export cron command text or Vault values.
           psql "$SUPABASE_DB_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
-            --command="SELECT jsonb_pretty(jsonb_build_object('buckets',(SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'public',public,'file_size_limit',file_size_limit,'allowed_mime_types',allowed_mime_types) ORDER BY id) FROM storage.buckets),'storage_object_policies',(SELECT count(*) FROM pg_policies WHERE schemaname='storage' AND tablename='objects'),'cron_jobs',(SELECT jsonb_agg(jsonb_build_object('name',jobname,'schedule',schedule,'active',active,'uses_vault_secret',position('cron_sync_calendars_key' in command)>0,'contains_bearer_literal',command ~* 'Bearer[[:space:]]+[A-Za-z0-9._-]{24,}') ORDER BY jobname) FROM cron.job),'vault_secret_names',(SELECT jsonb_agg(name ORDER BY name) FROM vault.secrets)))" \
+            --command="SELECT jsonb_pretty(jsonb_build_object('buckets',(SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'public',public,'file_size_limit',file_size_limit,'allowed_mime_types',allowed_mime_types) ORDER BY id) FROM storage.buckets),'storage_object_policies',(SELECT count(*) FROM pg_policies WHERE schemaname='storage' AND tablename='objects'),'cron_jobs',(SELECT jsonb_agg(jsonb_build_object('name',jobname,'schedule',schedule,'active',active,'uses_vault_secret',position('cron_sync_calendars_key' in command)>0,'contains_bearer_literal',command ~* 'Bearer[[:space:]]+[A-Za-z0-9._-]{24,}') ORDER BY jobname) FROM cron.job),'vault_secret_names',(SELECT jsonb_agg(name ORDER BY name) FROM vault.secrets),'extensions',(SELECT jsonb_agg(jsonb_build_object('name',e.extname,'schema',n.nspname,'version',e.extversion) ORDER BY e.extname) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname <> 'plpgsql')))" \
             > "$RUNNER_TEMP/baseline/operational-inventory.json"
           cat "$RUNNER_TEMP/baseline/operational-inventory.json"
 
@@ -312,7 +312,7 @@ jobs:
           ## Contenu de la baseline
 
           - Schéma applicatif public et private, y compris ACL, vues, fonctions, déclencheurs, contraintes, index et politiques RLS.
-          - Extensions actuellement activées, avec leurs schémas et versions.
+          - Extensions actuellement activées et leurs schémas ; leurs versions exactes figurent dans l'inventaire de cette branche.
           - Définitions des buckets Storage site-images et site-images-private.
           - Quatre politiques RLS personnalisées de storage.objects.
           - Aucune réservation, aucun logement, aucun profil, aucun objet Storage, aucun secret Vault ni valeur de clé.
