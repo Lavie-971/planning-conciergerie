@@ -27,7 +27,7 @@ Créer exactement ces quatre secrets :
 | `SUPABASE_SERVICE_ROLE_KEY` | Clé serveur/service-role actuelle du projet Supabase |
 | `BACKUP_PASSPHRASE` | Phrase secrète aléatoire d'au moins 32 caractères, conservée séparément hors de GitHub |
 
-Pour obtenir l'URI PostgreSQL : Supabase Dashboard → projet → Connect → Connection string → URI. Utiliser une chaîne compatible avec le client PostgreSQL du runner. Ne jamais coller le mot de passe dans le dépôt ou dans un fichier de configuration.
+Pour obtenir l'URI PostgreSQL : Supabase Dashboard → projet → Connect → Connection string → URI. Si la connexion directe échoue depuis le runner GitHub (notamment à cause de l'IPv6), utiliser la chaîne **Session pooler** fournie par Supabase et son port indiqué dans le tableau de bord. Vérifier que la chaîne inclut le mode SSL requis. Ne jamais coller le mot de passe dans le dépôt ou dans un fichier de configuration.
 
 Pour la phrase secrète, utiliser un gestionnaire de mots de passe et en conserver une copie hors ligne. **Sans cette phrase, une sauvegarde chiffrée est irrécupérable.** Ne pas réutiliser le mot de passe Supabase.
 
