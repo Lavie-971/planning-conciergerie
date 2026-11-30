@@ -5545,6 +5545,12 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
     const bookingUpdateIntent = !readOnly && !!bookingUpdateTarget &&
       (/\\b(?:modifi\\w*|chang\\w*|corrig\\w*|complet\\w*|prolong\\w*|decal\\w*)\\b/.test(vxPrep(phrase)) ||
        (!!namedBooking && (explicitApts.length > 0 || /\\b(?:arrivee|depart|reservation|sejour|logement)\\b/.test(vxPrep(phrase)))));
+    if(!readOnly && bookingUpdateTarget && /\\b(?:modifi\\w*|chang\\w*|remplac\\w*)\\b/.test(vxPrep(phrase)) &&
+       /\\b(?:logement|appartement|villa|maison|studio)\\b/.test(vxPrep(phrase)) &&
+       explicitApts.length === 0){
+      voiceNotify('Pour la réservation de ' + (bookingUpdateTarget.client || 'ce client') + ', quel logement veux-tu attribuer ?');
+      return true;
+    }
     if(!explicitNewBooking && bookingUpdateTarget && bookingUpdateIntent){
       contextualPhrase += '\\n[INSTRUCTION PRIORITAIRE : modifier la réservation existante du client ' + (bookingUpdateTarget.client || 'client sans nom') + '. Identifiant exact target=' + bookingUpdateTarget.id + '. action=update et objectType=reservation obligatoires. Les informations de logement et de dates dictées concernent cette réservation, jamais une autre réservation ni la fiche logement.]';
     }else if(!explicitNewBooking && !explicitClients.length && focusedBooking){
