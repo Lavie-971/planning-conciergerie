@@ -2830,7 +2830,16 @@ function siteBookingStatusMessage(request,status){
    ?greeting+'\n\nExcellente nouvelle ! Nous avons le plaisir de vous confirmer que votre demande de réservation pour '+logement+' ('+dates+') est acceptée. \u{1F389}\n\nNous sommes ravis de pouvoir vous accueillir prochainement en Guadeloupe !\n\nNous vous communiquerons les prochaines informations utiles pour préparer votre arrivée et profiter pleinement de votre séjour.\n\nÀ très bientôt sous le soleil des Antilles ! \u{1F334}'+signature
    :greeting+'\n\nMerci beaucoup pour votre intérêt et pour votre demande de séjour dans '+logement+' ('+dates+') !\n\nNous avons bien reçu votre demande et sommes ravis que vous envisagiez de séjourner chez nous en Guadeloupe. \u{1F334}\n\nNous vérifions actuellement les disponibilités et les détails de votre séjour.\n\nNous revenons vers vous très rapidement avec une réponse.\n\nÀ très bientôt,'+signature;
  const rawPhone=String(request.guest_phone||'').trim(),digits=rawPhone.replace(/\D/g,'');
- if(digits){let waNumber=digits;if((digits.length===10&&digits.startsWith('0690'))||(digits.length===10&&digits.startsWith('0691')))waNumber='590'+digits.slice(1);else if(digits.length===10&&digits.startsWith('0'))waNumber='33'+digits.slice(1);return {url:'https://wa.me/'+waNumber+'?text='+encodeURIComponent(message),channel:'WhatsApp',message};}
+   const encodedMessage=encodeURIComponent(String(message).normalize('NFC'));
+   if(encodedMessage.toUpperCase().includes('%EF%BF%BD')){
+    alert("Les emojis n’ont pas été correctement encodés. Aucun message n’a été préparé. Recharge l’application puis réessaie.");
+    return null;
+   }
+   const isMobileDevice=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+   const url=isMobileDevice
+    ?'https://wa.me/'+waNumber+'?text='+encodedMessage
+    :'https://web.whatsapp.com/send?phone='+waNumber+'&text='+encodedMessage;
+   return {url,channel:'WhatsApp',message};
  const email=String(request.guest_email||'').trim();
  if(email)return {url:'mailto:'+email+'?subject='+encodeURIComponent(status==='rejected'?'Réponse à votre demande de réservation':'Votre demande de réservation est en cours de traitement')+'&body='+encodeURIComponent(message),channel:'e-mail',message};
  return null;
