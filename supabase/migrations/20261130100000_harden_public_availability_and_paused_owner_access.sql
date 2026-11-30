@@ -220,6 +220,7 @@ $function$;
 REVOKE ALL ON FUNCTION private.is_public_listing_active(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.is_public_listing_active(uuid, text) TO anon, authenticated, service_role;
 
+DROP POLICY IF EXISTS "Anon can read published listings for enabled sites" ON public.public_listings;
 CREATE POLICY "Anon can read published listings for enabled sites"
 ON public.public_listings
 FOR SELECT
