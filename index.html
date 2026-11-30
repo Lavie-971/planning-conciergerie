@@ -10314,6 +10314,8 @@ function renderAgenda(){
 }
 
 function openAgendaDetail(id){
+  // L'affichage d'un détail Agenda ferme aussi l'assistant vocal.
+  if(typeof closeVoiceChat === 'function') closeVoiceChat();
   const ev = agendaEvents.find(e=>e.id===id);
   if(!ev) return;
 
@@ -10360,6 +10362,8 @@ function openNewAgendaForDate(iso){
   document.getElementById('agendaStartDate').value = p[2]+'/'+p[1]+'/'+p[0];
 }
 function editAgendaEvent(id){
+  // L'édition d'un événement Agenda ne doit pas laisser le vocal ouvert.
+  if(typeof closeVoiceChat === 'function') closeVoiceChat();
   const ev = agendaEvents.find(e=>e.id===id);
   if(!ev) return;
   const apartmentSelect=document.getElementById('agendaApartment');
@@ -10403,6 +10407,8 @@ function initAgenda(){
  panel.hidden = true;
 
 document.getElementById('agendaBtn').addEventListener('click',()=>{
+  // L'ouverture de l'Agenda ferme complètement l'assistant vocal.
+  if(typeof closeVoiceChat === 'function') closeVoiceChat();
   panel.hidden = false;
 
   document.getElementById('agendaAddBtn').hidden = true;
