@@ -235,6 +235,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          candidate_branch="phase2/baseline-transition-$GITHUB_RUN_ID"
+          git switch -c "$candidate_branch"
           VERSIONS_FILE="$RUNNER_TEMP/baseline/legacy-versions.txt" python - <<'PY'
           import os, pathlib
           files = sorted(pathlib.Path("supabase/migrations").glob("*.sql"))
@@ -256,6 +258,7 @@ jobs:
             idempotency_key text,
             rollback text[]
           );
+          TRUNCATE TABLE supabase_migrations.schema_migrations;
           SQL
 
           VERSIONS_FILE="$RUNNER_TEMP/baseline/legacy-versions.txt" SEED_FILE="$RUNNER_TEMP/baseline/seed-legacy-history.sql" python - <<'PY'
