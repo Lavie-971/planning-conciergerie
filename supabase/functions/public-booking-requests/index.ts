@@ -68,6 +68,8 @@ Deno.serve(async (req: Request) => {
     if (action === "availability") {
       const listingId = String(body.listing_id || ""), from = body.from, to = body.to;
       if (!listingId || !validIsoDate(from) || !validIsoDate(to) || String(to) <= String(from)) return json({ error: "Période invalide" }, 400);
+      const requestedDays = (Date.parse(String(to) + "T00:00:00Z") - Date.parse(String(from) + "T00:00:00Z")) / 86400000;
+      if (!Number.isFinite(requestedDays) || requestedDays > 400) return json({ error: "La période demandée est trop longue." }, 400);
       const authHeader = req.headers.get("Authorization") || "";
       if (authHeader.startsWith("Bearer ")) {
         const auth = await getManager(req);
@@ -85,6 +87,33 @@ Deno.serve(async (req: Request) => {
         (requests || []).forEach(r => ranges.push({ start: r.checkin, end: r.checkout, kind: "request" }));
         return json({ ok: true, ranges });
       }
+      // Limitation persistante par IP hachée et logement pour les consultations publiques.
+      const clientIp = req.headers.get("cf-connecting-ip")
+        || req.headers.get("x-real-ip")
+        || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim()
+        || "unknown";
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(serviceKey + ":" + clientIp),
+      );
+      const ipHash = Array.from(new Uint8Array(digest))
+        .map((value) => value.toString(16).padStart(2, "0"))
+        .join("");
+      const { data: rateLimit, error: rateLimitError } = await service.rpc(
+        "consume_public_listing_availability_rate_limit",
+        { p_ip_hash: ipHash, p_listing_id: listingId },
+      );
+      if (rateLimitError) {
+        console.error("Limitation des consultations indisponible.", rateLimitError.message);
+        return json({ error: "La vérification des disponibilités est momentanément indisponible." }, 503);
+      }
+      if (rateLimit?.allowed !== true) {
+        return json({
+          error: "Trop de consultations rapprochées. Réessayez un peu plus tard.",
+          retry_after_seconds: Number(rateLimit?.retry_after_seconds) || 900,
+        }, 429);
+      }
+
       const { data, error } = await service.rpc("get_public_listing_availability", { p_listing_id: listingId, p_from: from, p_to: to });
       if (error) return json({ error: error.message }, 400);
       return json({ ok: true, ...(data || { ranges: [] }) });

@@ -1,0 +1,44 @@
+name: Supabase backup failure alerts
+
+on:
+  workflow_run:
+    workflows:
+      - Encrypted Supabase backup
+      - Supabase restore verification
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  actions: read
+  issues: write
+
+jobs:
+  notify:
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create or update one visible failure alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NAME: ${{ github.event.workflow_run.name }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="Alerte sauvegarde Supabase : échec"
+          body="$(printf 'Le workflow **%s** s’est terminé avec le statut **%s**.\n\nExécution : %s\nIdentifiant : %s\n\nVérifier le journal GitHub Actions avant toute nouvelle tentative.' "$RUN_NAME" "$RUN_CONCLUSION" "$RUN_URL" "$RUN_ID")"
+          issue_number="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            --jq '.[] | select(.title == "Alerte sauvegarde Supabase : échec") | .number' | head -n 1 || true)"
+          if [ -n "$issue_number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$issue_number/comments" \
+              --method POST -f body="$body" >/dev/null
+            echo "Alerte ajoutée à l'incident ouvert #$issue_number"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" \
+              --method POST -f title="$title" -f body="$body" >/dev/null
+            echo "Nouvelle alerte de sauvegarde créée."
+          fi

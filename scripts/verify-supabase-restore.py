@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Verify every Storage object in an extracted encrypted backup archive."""
+# Used by the isolated Supabase PostgreSQL restore workflow after a backup run.
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+
+def verify(manifest_path: Path, storage_root: Path) -> int:
+    manifest_path = manifest_path.resolve()
+    storage_root = storage_root.resolve()
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    objects = payload.get("objects")
+    if not isinstance(objects, list):
+        raise SystemExit("Invalid Storage manifest: objects must be a list")
+
+    total = 0
+    seen = set()
+    for item in objects:
+        if not isinstance(item, dict):
+            raise SystemExit("Invalid Storage manifest entry")
+        bucket = item.get("bucket")
+        name = item.get("path")
+        expected = item.get("bytes")
+        if not isinstance(bucket, str) or not bucket or not isinstance(name, str) or not name:
+            raise SystemExit("Invalid bucket or object path in manifest")
+        if not isinstance(expected, int) or expected < 0:
+            raise SystemExit(f"Invalid byte count for {bucket}/{name}")
+        parts = name.split("/")
+        if any(part in ("", ".", "..") for part in parts):
+            raise SystemExit(f"Unsafe object path: {bucket}/{name}")
+        key = (bucket, name)
+        if key in seen:
+            raise SystemExit(f"Duplicate object in manifest: {bucket}/{name}")
+        seen.add(key)
+        path = (storage_root / bucket).joinpath(*parts).resolve()
+        if path != storage_root and storage_root not in path.parents:
+            raise SystemExit(f"Object escaped Storage root: {bucket}/{name}")
+        if not path.is_file():
+            raise SystemExit(f"Missing restored Storage object: {bucket}/{name}")
+        actual = path.stat().st_size
+        if actual != expected:
+            raise SystemExit(
+                f"Size mismatch for {bucket}/{name}: expected {expected}, got {actual}"
+            )
+        total += actual
+
+    if payload.get("object_count") != len(objects):
+        raise SystemExit("Manifest object_count does not match the objects list")
+    if payload.get("total_bytes") != total:
+        raise SystemExit("Manifest total_bytes does not match restored files")
+    print(len(objects))
+    print(
+        f"OK Storage restore archive: {len(objects)} objects, "
+        f"{total} bytes, all paths and sizes verified.",
+        file=sys.stderr,
+    )
+    return 0
+
+
+def self_test() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        storage = root / "storage"
+        (storage / "private-bucket" / "owner-1").mkdir(parents=True)
+        sample = storage / "private-bucket" / "owner-1" / "photo.webp"
+        sample.write_bytes(b"sample-image")
+        manifest = root / "manifest.json"
+        manifest.write_text(json.dumps({
+            "objects": [{"bucket": "private-bucket", "path": "owner-1/photo.webp", "bytes": 12}],
+            "object_count": 1,
+            "total_bytes": 12,
+        }), encoding="utf-8")
+        assert verify(manifest, storage) == 0
+        bad = json.loads(manifest.read_text(encoding="utf-8"))
+        bad["objects"][0]["path"] = "../outside"
+        manifest.write_text(json.dumps(bad), encoding="utf-8")
+        try:
+            verify(manifest, storage)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("Unsafe path was not rejected")
+    print("OK restore verifier self-test")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 2 and sys.argv[1] == "--self-test":
+        self_test()
+    elif len(sys.argv) == 3:
+        raise SystemExit(verify(Path(sys.argv[1]), Path(sys.argv[2])))
+    else:
+        raise SystemExit("Usage: verify-supabase-restore.py <manifest.json> <storage-root> | --self-test")

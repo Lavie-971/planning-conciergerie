@@ -29,6 +29,44 @@ const GROQ_MAX_CONTEXT_CHARS = 9000; // ~3 000 jetons : le prompt Groq reste sou
 const PERMANENT_STATUSES = new Set([401, 403]);
 
 type Json = Record<string, unknown>;
+
+export type ServiceRoleCredentials = { key: string; legacyJwt: boolean };
+
+export function serviceRoleCredentials(
+  env: Record<string, string | undefined>,
+): ServiceRoleCredentials | null {
+  const secretKeys = env.SUPABASE_SECRET_KEYS;
+  if (secretKeys) {
+    try {
+      const parsed = JSON.parse(secretKeys) as Record<string, unknown>;
+      if (typeof parsed.default === "string" && parsed.default.trim()) {
+        return { key: parsed.default, legacyJwt: false };
+      }
+    } catch {
+      // Continue with the single-key and legacy fallbacks.
+    }
+  }
+
+  if (env.SUPABASE_SECRET_KEY) {
+    return { key: env.SUPABASE_SECRET_KEY, legacyJwt: false };
+  }
+  if (env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { key: env.SUPABASE_SERVICE_ROLE_KEY, legacyJwt: true };
+  }
+  return null;
+}
+
+export function serviceRoleHeaders(credentials: ServiceRoleCredentials): Record<string, string> {
+  const headers: Record<string, string> = {
+    apikey: credentials.key,
+    "Content-Type": "application/json",
+  };
+  if (credentials.legacyJwt) {
+    headers.Authorization = `Bearer ${credentials.key}`;
+  }
+  return headers;
+}
+
 type Attempt = { ok: true; value: Json } | { ok: false; status: number; reason: string };
 
 // ---------------------------------------------------------------------------
@@ -115,6 +153,14 @@ export function jwtSubject(authorization: string): string | null {
   }
 }
 
+export function sanitizeAgendaDescription(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim()
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[contact masqué]")
+    .replace(/(?:\+?\d{1,3}[\s.-]?)?(?:0\d|[1-9]\d)(?:[\s.-]?\d{2}){4}/g, "[numéro masqué]")
+    .replace(/https?:\/\/\S+/gi, "[lien masqué]")
+    .slice(0, 400);
+}
 export function keepFields(items: unknown, allowed: string[], maxItems = 60): Json[] {
   return (Array.isArray(items) ? items : []).slice(0, maxItems).flatMap((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];
@@ -456,7 +502,12 @@ export async function handler(req: Request): Promise<Response> {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  if (!supabaseUrl || !supabaseKey) {
+  const serviceCredentials = serviceRoleCredentials({
+    SUPABASE_SECRET_KEYS: Deno.env.get("SUPABASE_SECRET_KEYS"),
+    SUPABASE_SECRET_KEY: Deno.env.get("SUPABASE_SECRET_KEY"),
+    SUPABASE_SERVICE_ROLE_KEY: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),
+  });
+  if (!supabaseUrl || !supabaseKey || !serviceCredentials) {
     console.error("Configuration Supabase absente pour voice-assistant.");
     return json({ error: "Service momentanément indisponible." }, 503);
   }
@@ -504,9 +555,36 @@ export async function handler(req: Request): Promise<Response> {
       return json({ error: "La phrase est vide ou trop longue." }, 400);
     }
 
+    // Limitation persistante par compte approuvé avant tout appel à un fournisseur IA.
+    const rateLimitResponse = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/consume_voice_assistant_rate_limit_for_user`,
+      {
+        method: "POST",
+        headers: serviceRoleHeaders(serviceCredentials),
+        body: JSON.stringify({ p_user_id: userId }),
+        signal: AbortSignal.timeout(5000),
+      },
+    );
+    if (!rateLimitResponse.ok) {
+      console.error("Limitation voice-assistant indisponible.", rateLimitResponse.status);
+      return json({ error: "Le service vocal est momentanément indisponible. Réessaie dans quelques instants." }, 503);
+    }
+    const rateLimit = await rateLimitResponse.json();
+    if (typeof rateLimit?.allowed !== "boolean") {
+      console.error("Réponse de limitation voice-assistant invalide.");
+      return json({ error: "Le service vocal est momentanément indisponible." }, 503);
+    }
+    if (!rateLimit.allowed) {
+      return json({
+        error: "Tu as atteint la limite temporaire de demandes vocales. Réessaie un peu plus tard.",
+        code: "VOICE_RATE_LIMITED",
+        retry_after_seconds: Number(rateLimit.retry_after_seconds) || 900,
+      }, 429);
+    }
+
     // Réduction stricte des données envoyées aux fournisseurs IA.
-    // Les téléphones, e-mails, adresses précises, coordonnées des propriétaires,
-    // numéros de vol et notes libres ne quittent plus l'application.
+    // Les coordonnées structurées, adresses des propriétaires et numéros de vol
+    // sont exclus. Les descriptions Agenda sont limitées et nettoyées avant envoi.
     const contexte = {
       dateDuJour: String(body.today || "").slice(0, 10),
       logements: keepFields(body.apartments, [
@@ -541,7 +619,7 @@ export async function handler(req: Request): Promise<Response> {
       // start_at / end_at / category : champs réellement envoyés par l'application
       // (ils étaient supprimés, l'IA ne voyait donc aucune date d'agenda).
       agenda: keepFields(body.agenda, [
-        "id", "title", "startDate", "endDate", "startTime", "endTime",
+        "id", "title", "description", "startDate", "endDate", "startTime", "endTime",
         "start_at", "end_at", "category", "apartmentName", "apartment_id",
       ]).map((event) => {
         const apartmentId = String(event.apartment_id || "");
@@ -551,8 +629,8 @@ export async function handler(req: Request): Promise<Response> {
         const apartmentName = typeof event.apartmentName === "string" && event.apartmentName.trim()
           ? event.apartmentName.trim().slice(0, 120)
           : typeof apartment?.name === "string" ? apartment.name.trim().slice(0, 120) : "";
-        const description = typeof event.description === "string" ? event.description.trim().slice(0, 400) : "";
-        return { ...event, apartmentName, description };
+        const description = sanitizeAgendaDescription(event.description);
+        return { ...event, apartmentName, ...(description ? { description } : {}) };
       }),
       statuts: (Array.isArray(body.statuses) ? body.statuses : []).slice(0, 40),
       origines: (Array.isArray(body.sources) ? body.sources : []).slice(0, 40),
