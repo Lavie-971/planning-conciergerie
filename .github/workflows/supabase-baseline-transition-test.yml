@@ -25,6 +25,7 @@ jobs:
       PGUSER: supabase_admin
       PGPASSWORD: baseline_test_password
       TEST_DATABASE_URL: postgresql://supabase_admin:baseline_test_password@127.0.0.1:54322/postgres
+      TEST_DATABASE_URL_POSTGRES: postgresql://postgres:baseline_postgres_password@127.0.0.1:54322/postgres
       BASELINE_VERSION: "20261130150000"
     services:
       postgres:
@@ -146,14 +147,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! psql "$TEST_DATABASE_URL" --no-psqlrc --tuples-only --no-align --command="SELECT 1 FROM pg_roles WHERE rolname='postgres';" | grep -qx 1; then
-            psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
+          if psql "$TEST_DATABASE_URL" --no-psqlrc --tuples-only --no-align --command="SELECT 1 FROM pg_roles WHERE rolname='postgres';" | grep -qx 1; then
+            psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 \
+              --command="ALTER ROLE postgres WITH LOGIN SUPERUSER PASSWORD 'baseline_postgres_password';"
+          else
+            psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 \
               --command="CREATE ROLE postgres WITH LOGIN SUPERUSER PASSWORD 'baseline_postgres_password';"
           fi
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
-            --command="SET ROLE postgres;" \
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --command="GRANT supabase_admin TO postgres;"
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 \
             --file="$RUNNER_TEMP/baseline/baseline.sql"
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF to_regclass('public.apartments') IS NULL
@@ -184,7 +189,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pg_dump "$TEST_DATABASE_URL" --schema-only --schema=public --schema=private --no-owner --format=custom \
+          pg_dump "$TEST_DATABASE_URL_POSTGRES" --schema-only --schema=public --schema=private --no-owner --format=custom \
             --file="$RUNNER_TEMP/baseline/restored-app-schema.dump"
           pg_restore --schema-only --no-owner --file="$RUNNER_TEMP/baseline/restored-app-schema.sql" \
             "$RUNNER_TEMP/baseline/restored-app-schema.dump"
@@ -255,7 +260,7 @@ jobs:
           done
           cp "$RUNNER_TEMP/baseline/baseline.sql" "supabase/migrations/$BASELINE_VERSION"_baseline_current_application_schema.sql
 
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           CREATE SCHEMA IF NOT EXISTS supabase_migrations;
           CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
             version text NOT NULL,
@@ -278,15 +283,15 @@ jobs:
           sql = "INSERT INTO supabase_migrations.schema_migrations(version,name) VALUES " + ",".join(rows) + ";"
           pathlib.Path(os.environ["SEED_FILE"]).write_text(sql, encoding="utf-8")
           PY
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --file="$RUNNER_TEMP/baseline/seed-legacy-history.sql"
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 --file="$RUNNER_TEMP/baseline/seed-legacy-history.sql"
 
-          npx --yes supabase@3.4.0 migration repair "${versions[@]}" --status reverted --yes --remote="$TEST_DATABASE_URL"
-          npx --yes supabase@3.4.0 migration repair "$BASELINE_VERSION" --status applied --yes --remote="$TEST_DATABASE_URL"
+          npx --yes supabase@3.4.0 migration repair "${versions[@]}" --status reverted --yes --remote="$TEST_DATABASE_URL_POSTGRES"
+          npx --yes supabase@3.4.0 migration repair "$BASELINE_VERSION" --status applied --yes --remote="$TEST_DATABASE_URL_POSTGRES"
 
-          npx --yes supabase@3.4.0 migration list --remote="$TEST_DATABASE_URL" | tee "$RUNNER_TEMP/baseline/migration-list.txt"
-          npx --yes supabase@3.4.0 db push --dry-run --yes --remote="$TEST_DATABASE_URL" | tee "$RUNNER_TEMP/baseline/db-push-dry-run.txt"
+          npx --yes supabase@3.4.0 migration list --remote="$TEST_DATABASE_URL_POSTGRES" | tee "$RUNNER_TEMP/baseline/migration-list.txt"
+          npx --yes supabase@3.4.0 db push --dry-run --yes --remote="$TEST_DATABASE_URL_POSTGRES" | tee "$RUNNER_TEMP/baseline/db-push-dry-run.txt"
 
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF (SELECT count(*) FROM supabase_migrations.schema_migrations) <> 1
