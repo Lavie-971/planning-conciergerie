@@ -22,7 +22,7 @@ assert.equal(
   "Préparer les chambres ; contact [contact masqué] ; [numéro masqué]"
 );
 assert.ok(SYSTEM_PROMPT.includes("si le contexte et la formulation rendent la date future ou passée certaine"));
-assert.ok(GROQ_SYSTEM_PROMPT.includes("le contexte ne permet pas de déterminer avec certitude si la date est passée ou future"));
+assert.ok(GROQ_SYSTEM_PROMPT.includes("si l'année manque et que le contexte ne permet pas de déterminer avec certitude si la date est passée ou future"));
 
 const cleaningContext = selectContextForVoiceRequest("Quels ménages sont à faire cette semaine ?", {
   dateDuJour: "2026-11-30",
