@@ -88,6 +88,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/baseline"
           pg_dump "$SUPABASE_DB_URL" --schema-only --schema=public --schema=private --no-owner --format=custom --file="$RUNNER_TEMP/baseline/app-schema.dump"
           pg_restore --schema-only --no-owner --file="$RUNNER_TEMP/baseline/app-schema.sql" "$RUNNER_TEMP/baseline/app-schema.dump"
+          # The Postgres image does not run the Storage service; capture its managed schema as a test fixture only.
+          pg_dump "$SUPABASE_DB_URL" --schema-only --schema=storage --no-owner --no-acl --format=custom \
+            --file="$RUNNER_TEMP/baseline/storage-schema.dump"
+          pg_restore --schema-only --no-owner --no-acl --file="$RUNNER_TEMP/baseline/storage-schema.sql" \
+            "$RUNNER_TEMP/baseline/storage-schema.dump"
+          STORAGE_SCHEMA_FILE="$RUNNER_TEMP/baseline/storage-schema.sql" python - <<'PY'
+          import os, re
+          from pathlib import Path
+          path = Path(os.environ["STORAGE_SCHEMA_FILE"])
+          sql = path.read_text(encoding="utf-8")
+          sql = sql.replace("CREATE SCHEMA storage;", "CREATE SCHEMA IF NOT EXISTS storage;")
+          sql = re.sub(r"(?is)CREATE POLICY\\b.*?;\\s*", "", sql)
+          path.write_text(sql, encoding="utf-8")
+          PY
           # Supabase already creates the public schema before migrations run.
           APP_SCHEMA_FILE="$RUNNER_TEMP/baseline/app-schema.sql" python - <<'PY'
           import os
@@ -150,8 +164,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Supabase's postgres role is non-superuser but is the owner of the app schema.
-          # Set a test-only password via supabase_admin, then replay as postgres like the CLI.
+          # Recreate the Supabase-managed Storage schema in this Postgres-only test container.
+          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --file="$RUNNER_TEMP/baseline/storage-schema.sql"
+          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --command="GRANT USAGE ON SCHEMA storage TO postgres; GRANT ALL ON storage.buckets TO postgres;"
+          # Replay the app baseline as postgres, matching the role used by Supabase CLI.
           psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
             --command="ALTER ROLE postgres WITH PASSWORD 'baseline_postgres_password';"
           psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 \
