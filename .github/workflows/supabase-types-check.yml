@@ -46,7 +46,7 @@ jobs:
 
       - name: Install pinned Supabase CLI
         run: |
-          npm install --global supabase@2.120.0
+          npm install --global supabase@3.4.0
           supabase --version
 
       - name: Normalize database connection without exposing credentials
