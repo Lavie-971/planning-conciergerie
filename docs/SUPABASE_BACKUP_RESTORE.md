@@ -135,6 +135,6 @@ Contrôle après opération : 1 entrée de migration ; 21 logements, 172 réserv
 
 La répétition Supabase CLI v3.4.0 en environnement isolé a validé le scénario 58 → 1 et `db push --dry-run` sans migration en attente dans cet environnement. Le CLI n'a pas été lancé contre la production après la mise à jour du registre ; celle-ci a été vérifiée directement par SQL.
 
-**La branche candidate [phase2/baseline-transition-46524965819](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524965819) n'est pas encore fusionnée dans `main`.** Le dépôt principal conserve temporairement les 58 anciens fichiers actifs tandis que la production référence la baseline. Ne lancer aucune commande de migration depuis `main` avant la fusion de cette branche.
+**La baseline est maintenant intégrée dans `main`** par le commit de fusion `e2d3aa884a5d17dff8ddc1d4b6946522f72118cc`. Le dossier actif contient une seule migration et les 58 migrations historiques sont conservées dans `supabase/migrations-archive/legacy/`. Le registre de production référence la même version `20261130150000`.
 
 Les éléments opérationnels hors baseline restent à provisionner séparément : le secret Vault `cron_sync_calendars_key`, le job Cron `sync-calendars-hourly`, les paramètres Auth et les secrets des Edge Functions.
