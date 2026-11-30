@@ -137,6 +137,27 @@ export function matcher(text: string) {
   };
 }
 
+/** Sélectionne les sections de données nécessaires à la question.
+ * Une demande de ménage doit voir l'Agenda ET les départs de réservation.
+ */
+export function selectContextForVoiceRequest(phrase: string, contexte: Json): Json {
+  const has = matcher(phrase.toLocaleLowerCase("fr"));
+  const demandeGlobale = has(["ensemble", "bilan", "récapitulatif", "récap", "statistique", "statistiques", "activité", "global", "globalement"]);
+  const demandeReservation = has(["réservation", "réservations", "réserve", "réserver", "client", "voyageur", "voyageurs", "arrivée", "arrivées", "départ", "départs", "séjour", "séjours", "nuitée", "nuitées", "paiement", "payé", "acompte", "commission", "facture", "annul*", "plateforme", "revenu", "revenus", "chiffre d'affaires", "recette", "recettes", "encaissé", "encaissée", "gagné", "gagnés"]);
+  const demandeAgenda = has(["agenda", "calendrier", "tâche", "tâches", "ménage", "ménages", "nettoyage", "intervention", "rendez-vous", "événement", "événements", "maintenance", "travaux", "visite", "passage", "planning", "départ", "départs"]);
+  const demandeLogement = has(["logement", "logements", "appartement", "appartements", "villa", "maison", "studio", "propriétaire", "propriétaires", "adresse", "capacité", "chambre", "chambres", "couchages", "commission"]);
+  const demandePlanningMixte = has(["planning", "calendrier"]);
+  const demandeCiblee = demandeReservation || demandeAgenda || demandeLogement;
+  return {
+    dateDuJour: contexte.dateDuJour,
+    logements: demandeGlobale || demandeLogement || demandeReservation || demandeAgenda || !demandeCiblee ? contexte.logements : [],
+    reservations: demandeGlobale || demandeReservation || demandePlanningMixte || demandeAgenda || !demandeCiblee ? contexte.reservations : [],
+    agenda: demandeGlobale || demandeAgenda || !demandeCiblee ? contexte.agenda : [],
+    statuts: demandeGlobale || demandeReservation || demandeAgenda || !demandeCiblee ? contexte.statuts : [],
+    origines: demandeGlobale || demandeReservation || !demandeCiblee ? contexte.origines : [],
+  };
+}
+
 function parseJsonObject(text: string): Json | null {
   const clean = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try {
@@ -327,7 +348,7 @@ export function buildGroqContext(contexte: Json): string {
   const fields: Record<string, string[]> = {
     logements: ["id", "name", "apartmentName", "owner", "propertyType", "commune", "bedroomCount", "maxGuests", "cleaningDurationMinutes", "commissionPercent"],
     reservations: ["id", "apartment_id", "apartmentId", "apartmentName", "client", "checkin", "checkout", "startDate", "endDate", "adults", "children", "babies", "status", "source", "total", "pricePerNight", "commissionPercent", "services"],
-    agenda: ["id", "title", "startDate", "endDate", "startTime", "endTime", "start_at", "end_at", "apartmentName", "apartment_id"],
+    agenda: ["id", "title", "description", "startDate", "endDate", "startTime", "endTime", "start_at", "end_at", "apartmentName", "apartment_id"],
   };
   const compact = (items: unknown, allowed: string[]) =>
     (Array.isArray(items) ? items : []).flatMap((value) => {
@@ -508,34 +529,37 @@ export async function handler(req: Request): Promise<Response> {
           const price = typeof item.price === "number" && Number.isFinite(item.price) ? item.price : null;
           return [{ label, price }];
         });
-        return { ...booking, services };
+        const apartmentId = String(booking.apartmentId || booking.apartment_id || "");
+        const apartment = (Array.isArray(body.apartments) ? body.apartments : []).find((item) =>
+          item && typeof item === "object" && String((item as Json).id || "") === apartmentId
+        ) as Json | undefined;
+        const apartmentName = typeof booking.apartmentName === "string" && booking.apartmentName.trim()
+          ? booking.apartmentName.trim().slice(0, 120)
+          : typeof apartment?.name === "string" ? apartment.name.trim().slice(0, 120) : "";
+        return { ...booking, apartmentName, services };
       }),
       // start_at / end_at / category : champs réellement envoyés par l'application
       // (ils étaient supprimés, l'IA ne voyait donc aucune date d'agenda).
       agenda: keepFields(body.agenda, [
         "id", "title", "startDate", "endDate", "startTime", "endTime",
         "start_at", "end_at", "category", "apartmentName", "apartment_id",
-      ]),
+      ]).map((event) => {
+        const apartmentId = String(event.apartment_id || "");
+        const apartment = (Array.isArray(body.apartments) ? body.apartments : []).find((item) =>
+          item && typeof item === "object" && String((item as Json).id || "") === apartmentId
+        ) as Json | undefined;
+        const apartmentName = typeof event.apartmentName === "string" && event.apartmentName.trim()
+          ? event.apartmentName.trim().slice(0, 120)
+          : typeof apartment?.name === "string" ? apartment.name.trim().slice(0, 120) : "";
+        const description = typeof event.description === "string" ? event.description.trim().slice(0, 400) : "";
+        return { ...event, apartmentName, description };
+      }),
       statuts: (Array.isArray(body.statuses) ? body.statuses : []).slice(0, 40),
       origines: (Array.isArray(body.sources) ? body.sources : []).slice(0, 40),
     };
 
-    // Sélectionne les données selon le sujet demandé, sans mélanger inutilement les sections.
-    const has = matcher(phrase.toLocaleLowerCase("fr"));
-    const demandeGlobale = has(["ensemble", "bilan", "récapitulatif", "récap", "statistique", "statistiques", "activité", "global", "globalement"]);
-    const demandeReservation = has(["réservation", "réservations", "réserve", "réserver", "client", "voyageur", "voyageurs", "arrivée", "arrivées", "départ", "départs", "séjour", "séjours", "nuitée", "nuitées", "paiement", "payé", "acompte", "commission", "facture", "annul*", "plateforme", "revenu", "revenus", "chiffre d'affaires", "recette", "recettes", "encaissé", "encaissée", "gagné", "gagnés"]);
-    const demandeAgenda = has(["agenda", "calendrier", "tâche", "tâches", "ménage", "nettoyage", "intervention", "rendez-vous", "événement", "événements", "maintenance", "travaux", "visite", "passage", "planning"]);
-    const demandeLogement = has(["logement", "logements", "appartement", "appartements", "villa", "maison", "studio", "propriétaire", "propriétaires", "adresse", "capacité", "chambre", "chambres", "couchages", "commission"]);
-    const demandePlanningMixte = has(["planning", "calendrier"]);
-    const demandeCiblee = demandeReservation || demandeAgenda || demandeLogement;
-    const contextePourDemande = {
-      dateDuJour: contexte.dateDuJour,
-      logements: demandeGlobale || demandeLogement || demandeReservation || demandeAgenda || !demandeCiblee ? contexte.logements : [],
-      reservations: demandeGlobale || demandeReservation || demandePlanningMixte || !demandeCiblee ? contexte.reservations : [],
-      agenda: demandeGlobale || demandeAgenda || !demandeCiblee ? contexte.agenda : [],
-      statuts: demandeGlobale || demandeReservation || !demandeCiblee ? contexte.statuts : [],
-      origines: demandeGlobale || demandeReservation || !demandeCiblee ? contexte.origines : [],
-    };
+    // Une demande de ménage doit croiser les événements Agenda et les départs.
+    const contextePourDemande = selectContextForVoiceRequest(phrase, contexte);
 
     const userPrompt =
       `${readOnly ? "MODE CONSULTATION STRICTEMENT EN LECTURE SEULE : réponds à la question en français dans answer, action=unknown et objectType=unknown. N'interprète jamais cette demande comme une création, modification ou suppression. Si les données fournies ne suffisent pas, indique-le clairement sans inventer.\\n\\n" : ""}Date du jour : ${contexte.dateDuJour || "non précisée"}.\n\nDonnées existantes :\n${JSON.stringify(contextePourDemande)}\n\nDemande dictée :\n${JSON.stringify(phrase)}`;
