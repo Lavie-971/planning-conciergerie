@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { jwtSubject, matcher, buildGroqContext, keepFields, selectContextForVoiceRequest } from "./index.ts";
-import { GROQ_SYSTEM_PROMPT } from "./prompts.ts";
+import { jwtSubject, matcher, buildGroqContext, keepFields, selectContextForVoiceRequest, sanitizeAgendaDescription } from "./index.ts";
+import { GROQ_SYSTEM_PROMPT, SYSTEM_PROMPT } from "./prompts.ts";
 
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 const uid = "11111111-2222-3333-4444-555555555555";
@@ -14,9 +14,15 @@ assert.ok(matcher("annule la résa de martin")(["annul*"]));
 assert.ok(!matcher("ménagement")(["ménage"]));
 
 assert.deepEqual(
-  keepFields([{ id: 1, title: "Ménage", start_at: "2026-12-01T09:00", phone: "secret" }], ["id", "title", "start_at"]),
-  [{ id: 1, title: "Ménage", start_at: "2026-12-01T09:00" }]
+  keepFields([{ id: 1, title: "Ménage", description: "Préparer les chambres", start_at: "2026-12-01T09:00", phone: "secret" }], ["id", "title", "description", "start_at"]),
+  [{ id: 1, title: "Ménage", description: "Préparer les chambres", start_at: "2026-12-01T09:00" }]
 );
+assert.equal(
+  sanitizeAgendaDescription("Préparer les chambres ; contact test@example.com ; 0690 12 34 56"),
+  "Préparer les chambres ; contact [contact masqué] ; [numéro masqué]"
+);
+assert.ok(SYSTEM_PROMPT.includes("si le contexte et la formulation rendent la date future ou passée certaine"));
+assert.ok(GROQ_SYSTEM_PROMPT.includes("si le contexte ne permet pas de déterminer avec certitude si la date est passée ou future"));
 
 const cleaningContext = selectContextForVoiceRequest("Quels ménages sont à faire cette semaine ?", {
   dateDuJour: "2026-11-30",
