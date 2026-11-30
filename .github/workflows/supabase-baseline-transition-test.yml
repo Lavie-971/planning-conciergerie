@@ -238,7 +238,9 @@ jobs:
           report = []
           for path in files:
               source = path.read_text(encoding="utf-8")
-              report.append({"file": path.name, **{key: bool(pattern.search(source)) for key, pattern in patterns.items()}})
+              # Bucket rows are operational config and are captured separately from the live Storage schema.
+              dml_source = re.sub(r"\\bINSERT\\s+INTO\\s+storage\\.buckets\\b", "", source, flags=re.I)
+              report.append({"file": path.name, **{key: bool((patterns[key].search(dml_source) if key == "data_dml" else patterns[key].search(source))) for key in patterns}})
           pathlib.Path(os.environ["OUT_FILE"]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
           dml = [item["file"] for item in report if item["data_dml"]]
           if dml:
