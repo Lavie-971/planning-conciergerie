@@ -2822,13 +2822,13 @@ function siteBookingStatusMessage(request,status){
  const fmt=value=>{const p=String(value||'').split('-').map(Number);return p.length===3?new Date(p[0],p[1]-1,p[2]).toLocaleDateString('fr-FR'):'—';};
  const name=String(request.guest_name||'').trim(),logement=String(request.listing_title||'notre logement');
  const dates='du '+fmt(request.checkin)+' au '+fmt(request.checkout);
- const greeting='Bonjour '+(name||'')+' ☀️';
+ const greeting='Bonjour '+(name||'')+' \u{2600}\uFE0F';
  const signature='\n\nL’équipe Conciergerie Évasion Soleil';
  const message=status==='rejected'
-  ?greeting+'\n\nNous vous remercions sincèrement d’avoir pensé à notre logement pour votre séjour en Guadeloupe ('+dates+').\n\nMalheureusement, nous ne sommes pas en mesure de donner une suite favorable à votre demande de réservation pour les dates souhaitées.\n\nNous sommes désolés de ne pas pouvoir vous accueillir cette fois-ci et espérons avoir l’occasion de vous recevoir lors d’un prochain séjour sous le soleil des Antilles. 🌴\n\nNous vous souhaitons une excellente recherche et un très beau séjour en Guadeloupe !'+signature
+  ?greeting+'\n\nNous vous remercions sincèrement d’avoir pensé à notre logement pour votre séjour en Guadeloupe ('+dates+').\n\nMalheureusement, nous ne sommes pas en mesure de donner une suite favorable à votre demande de réservation pour les dates souhaitées.\n\nNous sommes désolés de ne pas pouvoir vous accueillir cette fois-ci et espérons avoir l’occasion de vous recevoir lors d’un prochain séjour sous le soleil des Antilles. \u{1F334}\n\nNous vous souhaitons une excellente recherche et un très beau séjour en Guadeloupe !'+signature
   :status==='accepted'
-   ?greeting+'\n\nExcellente nouvelle ! Nous avons le plaisir de vous confirmer que votre demande de réservation pour '+logement+' ('+dates+') est acceptée. 🎉\n\nNous sommes ravis de pouvoir vous accueillir prochainement en Guadeloupe !\n\nNous vous communiquerons les prochaines informations utiles pour préparer votre arrivée et profiter pleinement de votre séjour.\n\nÀ très bientôt sous le soleil des Antilles ! 🌴'+signature
-   :greeting+'\n\nMerci beaucoup pour votre intérêt et pour votre demande de séjour dans '+logement+' ('+dates+') !\n\nNous avons bien reçu votre demande et sommes ravis que vous envisagiez de séjourner chez nous en Guadeloupe. 🌴\n\nNous vérifions actuellement les disponibilités et les détails de votre séjour.\n\nNous revenons vers vous très rapidement avec une réponse.\n\nÀ très bientôt,'+signature;
+   ?greeting+'\n\nExcellente nouvelle ! Nous avons le plaisir de vous confirmer que votre demande de réservation pour '+logement+' ('+dates+') est acceptée. \u{1F389}\n\nNous sommes ravis de pouvoir vous accueillir prochainement en Guadeloupe !\n\nNous vous communiquerons les prochaines informations utiles pour préparer votre arrivée et profiter pleinement de votre séjour.\n\nÀ très bientôt sous le soleil des Antilles ! \u{1F334}'+signature
+   :greeting+'\n\nMerci beaucoup pour votre intérêt et pour votre demande de séjour dans '+logement+' ('+dates+') !\n\nNous avons bien reçu votre demande et sommes ravis que vous envisagiez de séjourner chez nous en Guadeloupe. \u{1F334}\n\nNous vérifions actuellement les disponibilités et les détails de votre séjour.\n\nNous revenons vers vous très rapidement avec une réponse.\n\nÀ très bientôt,'+signature;
  const rawPhone=String(request.guest_phone||'').trim(),digits=rawPhone.replace(/\D/g,'');
  if(digits){let waNumber=digits;if((digits.length===10&&digits.startsWith('0690'))||(digits.length===10&&digits.startsWith('0691')))waNumber='590'+digits.slice(1);else if(digits.length===10&&digits.startsWith('0'))waNumber='33'+digits.slice(1);return {url:'https://wa.me/'+waNumber+'?text='+encodeURIComponent(message),channel:'WhatsApp',message};}
  const email=String(request.guest_email||'').trim();
@@ -8790,65 +8790,65 @@ async function prepareBookingWhatsApp(choiceOverride){
   }
   const templates = {
     "1": [
-      'Bonjour'+(name ? ' '+name : '')+' 😊',
+      'Bonjour'+(name ? ' '+name : '')+' \u{1F60A}',
       '',
       'Toute l’équipe est ravie de vous accueillir prochainement !',
       'Pour préparer votre arrivée en toute tranquillité, voici le récapitulatif de votre séjour :',
       '',
-      ...(lodging ? ['🏡  Votre logement', lodging, ''] : []),
+      ...(lodging ? ['\u{1F3E1}  Votre logement', lodging, ''] : []),
       ...((arrival || departure) ? [
-        '🗓️  Votre séjour',
+        '\u{1F5D3}\uFE0F  Votre séjour',
         ...(arrival ? ['Arrivée : '+arrival] : []),
         ...(departure ? ['Départ : '+departure] : []),
         ''
       ] : []),
       ...((flightNumber || flightTime) ? [
-        '✈️  Votre voyage',
+        '\u{2708}\uFE0F  Votre voyage',
         ...(flightNumber ? ['Vol : '+flightNumber+(flightTime ? ' — arrivée prévue à '+flightTime : '')] : flightTime ? ['Heure d’arrivée : '+flightTime] : []),
         ''
       ] : []),
       'Si vous avez la moindre question ou besoin d’un renseignement, écrivez-nous : nous serons heureux de vous aider.',
       '',
-      'Nous vous souhaitons un excellent voyage et avons hâte de vous accueillir ! 🌴',
+      'Nous vous souhaitons un excellent voyage et avons hâte de vous accueillir ! \u{1F334}',
       'À très bientôt !'
     ],
     "2": [
-      'Bonjour'+(name ? ' '+name : '')+' 😊',
+      'Bonjour'+(name ? ' '+name : '')+' \u{1F60A}',
       '',
       'Votre séjour approche à grands pas !'+(lodging ? ' Nous avons hâte de vous accueillir à '+lodging+'.' : ''),
       ...((arrival || departure) ? [
         '',
         'Petit rappel pour organiser votre arrivée sereinement :',
         '',
-        ...(arrival ? ['🗓️  Arrivée : '+arrival] : []),
-        ...(departure ? ['🧳  Départ : '+departure] : [])
+        ...(arrival ? ['\u{1F5D3}\uFE0F  Arrivée : '+arrival] : []),
+        ...(departure ? ['\u{1F9F3}  Départ : '+departure] : [])
       ] : []),
       '',
       'Si vous avez une question ou si vous avez besoin d’une précision avant votre venue, n’hésitez surtout pas à nous écrire.',
       '',
-      'Nous vous souhaitons une belle préparation de voyage et vous disons à très bientôt ! ☀️'
+      'Nous vous souhaitons une belle préparation de voyage et vous disons à très bientôt ! \u{2600}\uFE0F'
     ],
     "3": [
-      'Bonjour'+(name ? ' '+name : '')+' 😊',
+      'Bonjour'+(name ? ' '+name : '')+' \u{1F60A}',
       '',
       'Nous espérons que vous êtes bien rentrés et que vous gardez de beaux souvenirs'+(lodging ? ' de votre séjour à '+lodging : ' de votre séjour')+'.',
       '',
-      'Un grand merci d’avoir choisi notre logement ! Ce fut un plaisir de vous accueillir. ☀️',
+      'Un grand merci d’avoir choisi notre logement ! Ce fut un plaisir de vous accueillir. \u{2600}\uFE0F',
       '',
-      '⭐ Votre avis compte beaucoup pour nous !',
+      '\u{2B50} Votre avis compte beaucoup pour nous !',
       'Pour noter directement votre séjour, cliquez sur ce lien sécurisé :',
-      '👉 '+reviewLink,
+      '\u{1F449} '+reviewLink,
       'Choisissez de 1 à 5 étoiles et laissez-nous un commentaire si vous le souhaitez.',
-      '1 ⭐  Pas satisfait',
-      '2 ⭐⭐  Peut mieux faire',
-      '3 ⭐⭐⭐  Bien',
-      '4 ⭐⭐⭐⭐  Très bien',
-      '5 ⭐⭐⭐⭐⭐  Excellent',
+      '1 \u{2B50}  Pas satisfait',
+      '2 \u{2B50}\u{2B50}  Peut mieux faire',
+      '3 \u{2B50}\u{2B50}\u{2B50}  Bien',
+      '4 \u{2B50}\u{2B50}\u{2B50}\u{2B50}  Très bien',
+      '5 \u{2B50}\u{2B50}\u{2B50}\u{2B50}\u{2B50}  Excellent',
       '',
-      'Vous pouvez aussi ajouter un petit commentaire pour nous dire ce que vous avez aimé ou ce que nous pourrions améliorer. 😊',
+      'Vous pouvez aussi ajouter un petit commentaire pour nous dire ce que vous avez aimé ou ce que nous pourrions améliorer. \u{1F60A}',
       '',
       'Encore merci pour votre confiance, et peut-être à une prochaine fois !',
-      'Nous vous souhaitons une très belle continuation. 🌺'
+      'Nous vous souhaitons une très belle continuation. \u{1F33A}'
     ]
   };
   if(!templates[choice]){
