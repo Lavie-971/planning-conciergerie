@@ -190,6 +190,183 @@ REVOKE ALL ON FUNCTION public.consume_public_listing_availability_rate_limit(tex
 GRANT EXECUTE ON FUNCTION public.consume_public_listing_availability_rate_limit(text, uuid)
   TO service_role;
 
+-- SECURITY DEFINER helper avoids an RLS cycle between apartments and public_listings.
+CREATE OR REPLACE FUNCTION private.is_public_listing_active(
+  target_user_id uuid,
+  target_apartment_id text
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.apartments a
+    WHERE a.user_id = target_user_id
+      AND a.id = target_apartment_id
+      AND a.deleted = false
+      AND CASE
+        WHEN NULLIF(pg_catalog.btrim(a.public_contract_end_date), '') IS NULL THEN true
+        WHEN a.public_contract_end_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+CREATE POLICY "Anon can read published listings for enabled sites"
+ON public.public_listings
+FOR SELECT
+TO anon
+USING (
+  is_published = true
+  AND private.is_user_approved(user_id)
+  AND EXISTS (
+    SELECT 1
+    FROM public.public_owner_sites s
+    WHERE s.user_id = public_listings.user_id
+      AND s.site_slug = public_listings.site_slug
+      AND s.site_enabled = true
+  )
+  AND private.is_public_listing_active(user_id, apartment_id)
+);
+
+-- Site creation is also a management action and requires an approved account.
+DROP POLICY IF EXISTS "Owners create own site settings" ON public.public_owner_sites;
+CREATE POLICY "Owners create own site settings"
+ON public.public_owner_sites
+FOR INSERT
+TO authenticated
+WITH CHECK (
+  user_id = (SELECT auth.uid())
+  AND private.is_user_approved(user_id)
+);
+
+-- A paused owner cannot manage listings or reviews through direct table access.
+DROP POLICY IF EXISTS "Owners and admins manage own public listings" ON public.public_listings;
+CREATE POLICY "Owners and admins manage own public listings"
+ON public.public_listings
+FOR ALL
+TO authenticated
+USING (
+  (user_id = (SELECT auth.uid()) AND private.is_user_approved(user_id))
+  OR (SELECT private.is_admin())
+)
+WITH CHECK (
+  (user_id = (SELECT auth.uid()) AND private.is_user_approved(user_id))
+  OR (SELECT private.is_admin())
+);
+
+DROP POLICY IF EXISTS "Anon can read published reviews on public listings" ON public.guest_reviews;
+CREATE POLICY "Anon can read published reviews on public listings"
+ON public.guest_reviews
+FOR SELECT
+TO anon
+USING (
+  is_published = true
+  AND listing_id IN (
+    SELECT l.id
+    FROM public.public_listings l
+    WHERE l.is_published = true
+  )
+);
+
+DROP POLICY IF EXISTS "Owners manage their own guest reviews" ON public.guest_reviews;
+CREATE POLICY "Owners manage their own guest reviews"
+ON public.guest_reviews
+FOR ALL
+TO authenticated
+USING (
+  (user_id = (SELECT auth.uid()) AND private.is_user_approved(user_id))
+  OR (SELECT private.is_admin())
+)
+WITH CHECK (
+  (SELECT private.is_admin())
+  OR (
+    user_id = (SELECT auth.uid())
+    AND private.is_user_approved(user_id)
+    AND EXISTS (
+      SELECT 1
+      FROM public.public_listings l
+      WHERE l.id = guest_reviews.listing_id
+        AND l.user_id = (SELECT auth.uid())
+    )
+  )
+);
+
+-- Gate both the current private bucket and the legacy bucket without deleting any files.
+DROP POLICY IF EXISTS "Site owners can upload their own site images" ON storage.objects;
+CREATE POLICY "Site owners can upload their own site images"
+ON storage.objects
+FOR INSERT
+TO authenticated
+WITH CHECK (
+  bucket_id = 'site-images'
+  AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+  AND private.is_user_approved((SELECT auth.uid()))
+);
+
+DROP POLICY IF EXISTS "site images private owner delete" ON storage.objects;
+CREATE POLICY "site images private owner delete"
+ON storage.objects
+FOR DELETE
+TO authenticated
+USING (
+  (bucket_id = 'site-images-private'
+    AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+    AND private.is_user_approved((SELECT auth.uid())))
+  OR (SELECT private.is_admin())
+);
+
+DROP POLICY IF EXISTS "site images private owner read" ON storage.objects;
+CREATE POLICY "site images private owner read"
+ON storage.objects
+FOR SELECT
+TO authenticated
+USING (
+  (bucket_id = 'site-images-private'
+    AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+    AND private.is_user_approved((SELECT auth.uid())))
+  OR (SELECT private.is_admin())
+);
+
+DROP POLICY IF EXISTS "site images private owner update" ON storage.objects;
+CREATE POLICY "site images private owner update"
+ON storage.objects
+FOR UPDATE
+TO authenticated
+USING (
+  (bucket_id = 'site-images-private'
+    AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+    AND private.is_user_approved((SELECT auth.uid())))
+  OR (SELECT private.is_admin())
+)
+WITH CHECK (
+  (bucket_id = 'site-images-private'
+    AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+    AND private.is_user_approved((SELECT auth.uid())))
+  OR (SELECT private.is_admin())
+);
+
+DROP POLICY IF EXISTS "site images private owner upload" ON storage.objects;
+CREATE POLICY "site images private owner upload"
+ON storage.objects
+FOR INSERT
+TO authenticated
+WITH CHECK (
+  (bucket_id = 'site-images-private'
+    AND (storage.foldername(name))[1] = (SELECT auth.uid())::text
+    AND private.is_user_approved((SELECT auth.uid())))
+  OR (SELECT private.is_admin())
+);
+
+COMMIT;
+
+          THEN a.public_contract_end_date::date >= (pg_catalog.now() AT TIME ZONE 'America/Guadeloupe')::date
+        ELSE false
+      END
+  );
+$function$;
+
+REVOKE ALL ON FUNCTION private.is_public_listing_active(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.is_public_listing_active(uuid, text) TO anon, authenticated, service_role;
+
 -- Published listings are visible only while the owner, site, property and contract are valid.
 DROP POLICY IF EXISTS "Anon can read published listings for enabled sites" ON public.public_listings;
 CREATE POLICY "Anon can read published listings for enabled sites"
