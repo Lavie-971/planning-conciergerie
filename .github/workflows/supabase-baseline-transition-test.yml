@@ -293,11 +293,11 @@ jobs:
           known_data_dml = {
               "20261125143359_create_public_vacation_listings.sql": {
                   "operation": "Backfill public.public_listings from existing apartments and approved admin profiles; derived data, not copied into the baseline.",
-                  "pattern": re.compile(r"(?im)^\\s*INSERT\\s+INTO\\s+public\\.public_listings\\b"),
+                  "pattern": re.compile(r"(?im)^\s*INSERT\s+INTO\s+public\.public_listings\b"),
               },
               "20261127222356_fix_public_booking_rate_limit.sql": {
                   "operation": "Delete one stale public booking rate-limit row; cleanup only, not replayed by the baseline.",
-                  "pattern": re.compile(r"(?im)^\\s*DELETE\\s+FROM\\s+public\\.public_booking_rate_limits\\b"),
+                  "pattern": re.compile(r"(?im)^\s*DELETE\s+FROM\s+public\.public_booking_rate_limits\b"),
               },
           }
           dml = [item["file"] for item in report if item["data_dml"]]
