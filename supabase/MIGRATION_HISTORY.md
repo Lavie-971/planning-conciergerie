@@ -64,3 +64,16 @@ Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 n
 | `20261130142942` | `remove_unused_legacy_site_images_upload_policy` | [20261130142942_remove_unused_legacy_site_images_upload_policy.sql](migrations/20261130142942_remove_unused_legacy_site_images_upload_policy.sql) |
 | `20261130144003` | `add_service_role_voice_rate_limit_rpc` | [20261130144003_add_service_role_voice_rate_limit_rpc.sql](migrations/20261130144003_add_service_role_voice_rate_limit_rpc.sql) |
 | `20261130144128` | `remove_public_voice_rate_limit_rpc` | [20261130144128_remove_public_voice_rate_limit_rpc.sql](migrations/20261130144128_remove_public_voice_rate_limit_rpc.sql) |
+
+
+## Migration au nom atypique
+
+Le fichier `20261129224033_20261130100000_secure_public_listings_view.sql` conserve le préfixe de version `20261129224033`, tandis que le reste du nom contient une autre date. La version effective est celle du préfixe, soit `20261129224033`.
+
+Ne pas renommer ce fichier : il est déjà appliqué et son identifiant doit rester cohérent avec l'historique de production.
+
+## Reconstruction d'une base vide
+
+Les 58 migrations historiques ont été récupérées depuis la base après leur application. Elles ne constituent pas encore une séquence de reconstruction depuis zéro, car plusieurs tables métier existaient avant la première migration. Ne pas exporter le schéma actuel comme migration initiale puis rejouer les 58 migrations : le dump contiendrait déjà leurs effets et les migrations risqueraient de créer ou modifier deux fois les mêmes objets.
+
+La stratégie de baseline doit être validée avant toute modification : reconstruire le schéma pré-migration exact et rejouer les 58 migrations, ou créer une baseline consolidée du schéma actuel, archiver les 58 migrations historiques hors du dossier actif et marquer la baseline comme appliquée en production sans exécution. Dans les deux cas, effectuer un test complet dans le conteneur PostgreSQL Supabase 17.12 avant de déclarer la reconstruction fiable.

@@ -2115,6 +2115,7 @@ async function sbAfterLogin(){
     }
     try{ window.localStorage.setItem(approvedCacheKey(userId),'1'); }catch(e){}
     accountApproved=true;
+    _lastProfileStatusCheckAt=Date.now();
     const accessScreen=document.getElementById('accountAccessScreen');
     if(accessScreen) accessScreen.remove();
     accountRole=profile.role;
@@ -2606,6 +2607,9 @@ function disableSync(){
 
 /* ---------------- actualisation automatique ---------------- */
 let autoRefreshTimer = null;
+// Le statut d'approbation est conservé en mémoire pendant la session et revérifié périodiquement.
+const PROFILE_STATUS_CHECK_MS = 5 * 60 * 1000;
+let _lastProfileStatusCheckAt = 0;
 // Actualisation automatique : toutes les AUTO_REFRESH_MS, UNE requête minuscule (rpc/sync_signature)
 // compare l'empreinte des réservations + logements. Les tables ne sont retéléchargées que si elle
 // a changé (ou au plus tard toutes les FULL_RELOAD_MAX_AGE_MS par sécurité).
@@ -2681,17 +2685,20 @@ async function silentRefresh(){
   if(!accountApproved || !syncUrl || !sbHasSession() || !activeUserId || _silentRefreshInProgress) return;
   _silentRefreshInProgress = true;
   try{
-    // Recontrôler régulièrement le statut du compte : une suspension doit aussi
-    // fermer une session déjà ouverte, pas seulement empêcher une nouvelle connexion.
-    try{
-      const currentProfile=await sbRest('GET','user_profiles?select=status&user_id=eq.'+encodeURIComponent(activeUserId));
-      if(!currentProfile || !currentProfile[0] || currentProfile[0].status!=='approved'){
-        await sbAfterLogin();
+    // Le profil est vérifié à la connexion, puis toutes les 5 minutes.
+    // La suspension reste contrôlée côté serveur sur les opérations sensibles.
+    if(Date.now()-_lastProfileStatusCheckAt>=PROFILE_STATUS_CHECK_MS){
+      try{
+        const currentProfile=await sbRest('GET','user_profiles?select=status&user_id=eq.'+encodeURIComponent(activeUserId));
+        _lastProfileStatusCheckAt=Date.now();
+        if(!currentProfile || !currentProfile[0] || currentProfile[0].status!=='approved'){
+          await sbAfterLogin();
+          return;
+        }
+      }catch(statusError){
+        console.warn('Vérification du statut du compte reportée.',statusError);
         return;
       }
-    }catch(statusError){
-      console.warn('Vérification du statut du compte reportée.',statusError);
-      return;
     }
     if(anyModalOpen() || _initialSyncInProgress || document.visibilityState==='hidden') return;
     // Ne pas écraser les données si une sauvegarde est en cours ou vient de se terminer
@@ -2936,8 +2943,8 @@ function startSiteBookingRequestNotifications(){
   finally{polling=false;}
  };
  poll();
- // Vérification toutes les 2 minutes (onglet visible uniquement) pour limiter les lectures réseau, sans désactiver les notifications.
- siteBookingRequestPollTimer=setInterval(poll,120000);
+ // Vérification toutes les 5 minutes (onglet visible uniquement) pour limiter les lectures réseau, sans désactiver les notifications.
+ siteBookingRequestPollTimer=setInterval(poll,300000);
 }
 function stopSiteBookingRequestNotifications(){
  if(siteBookingRequestPollTimer){clearInterval(siteBookingRequestPollTimer);siteBookingRequestPollTimer=null;}
