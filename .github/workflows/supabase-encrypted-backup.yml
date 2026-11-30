@@ -1,0 +1,106 @@
+name: Encrypted Supabase backup
+
+on:
+  schedule:
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-encrypted-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_STORAGE_DIR: backup/storage
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check required secrets without printing their values
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in SUPABASE_URL SUPABASE_DB_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_PASSPHRASE; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          if [ "${#BACKUP_PASSPHRASE}" -lt 32 ]; then
+            echo "::error::BACKUP_PASSPHRASE must contain at least 32 characters."
+            exit 1
+          fi
+          case "$SUPABASE_URL" in
+            https://*) ;;
+            *) echo "::error::SUPABASE_URL must start with https://"; exit 1 ;;
+          esac
+
+      - name: Install PostgreSQL client and Python dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          python -m pip install --disable-pip-version-check requests
+
+      - name: Export database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p backup/database
+          pg_dump "$SUPABASE_DB_URL" \
+            --format=custom \
+            --no-owner \
+            --no-acl \
+            --file=backup/database/planning-conciergerie.dump
+          pg_restore --list backup/database/planning-conciergerie.dump >/dev/null
+          echo "Database archive created and archive index verified."
+
+      - name: Export all Storage buckets and files
+        run: python scripts/backup-supabase-storage.py
+
+      - name: Add backup manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > backup/backup-info.txt <<EOF
+          Project: pezxvjollptmwmadykfk
+          Created (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')
+          Database: PostgreSQL custom-format archive
+          Storage: all buckets returned by the Supabase Storage API
+          Encryption: GPG symmetric AES-256
+          EOF
+
+      - name: Encrypt archive before it leaves the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -czf supabase-backup.tar.gz backup
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$BACKUP_PASSPHRASE" \
+            --symmetric --cipher-algo AES256 \
+            --output supabase-backup.tar.gz.gpg \
+            supabase-backup.tar.gz
+          sha256sum supabase-backup.tar.gz.gpg > supabase-backup.tar.gz.gpg.sha256
+          rm -rf backup supabase-backup.tar.gz
+          test -s supabase-backup.tar.gz.gpg
+          echo "Encrypted backup ready; plaintext files removed from the runner."
+
+      - name: Store encrypted backup for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-backup-${{ github.run_id }}
+          path: |
+            supabase-backup.tar.gz.gpg
+            supabase-backup.tar.gz.gpg.sha256
+          if-no-files-found: error
+          retention-days: 30
