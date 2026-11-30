@@ -26,7 +26,7 @@ const ledger = readFileSync("supabase/MIGRATION_HISTORY.md", "utf8");
 const ledgerRows = ledger.split("\n").filter(line => line.startsWith("| `"));
 const ledgerVersions = ledgerRows.map(line => line.split("`")[1]);
 const historicalVersions = historicalFiles.map(file => file.slice(0, 14));
-const allVersions = [...historicalVersions, ...migrationFiles.map(file => file.slice(0, 14))];
+const allVersions = isBaselineCandidate ? [...historicalVersions, ...migrationFiles.map(file => file.slice(0, 14))] : historicalVersions;
 
 if (new Set(ledgerVersions).size !== ledgerVersions.length) {
   throw new Error("Le registre contient des versions de migration en doublon.");
