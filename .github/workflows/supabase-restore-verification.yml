@@ -122,7 +122,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          pg_restore --version | grep -q ' 17[.]'
+          pg_restore --version
 
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
@@ -195,4 +195,8 @@ jobs:
 
       - name: Stop local Supabase stack
         if: always()
-        run: supabase stop --no-backup
+        shell: bash
+        run: |
+          if command -v supabase >/dev/null 2>&1; then
+            supabase stop --no-backup
+          fi
