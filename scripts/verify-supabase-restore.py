@@ -2,14 +2,13 @@
 """Verify every Storage object in an extracted encrypted backup archive."""
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 
-def main() -> int:
-    if len(sys.argv) != 3:
-        raise SystemExit("Usage: verify-supabase-restore.py <manifest.json> <storage-root>")
-    manifest_path = Path(sys.argv[1]).resolve()
-    storage_root = Path(sys.argv[2]).resolve()
+def verify(manifest_path: Path, storage_root: Path) -> int:
+    manifest_path = manifest_path.resolve()
+    storage_root = storage_root.resolve()
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
     objects = payload.get("objects")
     if not isinstance(objects, list):
@@ -59,5 +58,36 @@ def main() -> int:
     return 0
 
 
+def self_test() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        storage = root / "storage"
+        (storage / "private-bucket" / "owner-1").mkdir(parents=True)
+        sample = storage / "private-bucket" / "owner-1" / "photo.webp"
+        sample.write_bytes(b"sample-image")
+        manifest = root / "manifest.json"
+        manifest.write_text(json.dumps({
+            "objects": [{"bucket": "private-bucket", "path": "owner-1/photo.webp", "bytes": 12}],
+            "object_count": 1,
+            "total_bytes": 12,
+        }), encoding="utf-8")
+        assert verify(manifest, storage) == 0
+        bad = json.loads(manifest.read_text(encoding="utf-8"))
+        bad["objects"][0]["path"] = "../outside"
+        manifest.write_text(json.dumps(bad), encoding="utf-8")
+        try:
+            verify(manifest, storage)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("Unsafe path was not rejected")
+    print("OK restore verifier self-test")
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    if len(sys.argv) == 2 and sys.argv[1] == "--self-test":
+        self_test()
+    elif len(sys.argv) == 3:
+        raise SystemExit(verify(Path(sys.argv[1]), Path(sys.argv[2])))
+    else:
+        raise SystemExit("Usage: verify-supabase-restore.py <manifest.json> <storage-root> | --self-test")
