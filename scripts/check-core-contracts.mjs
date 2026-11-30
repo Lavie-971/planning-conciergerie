@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 const checks = [
   ["index.html", ["voiceCommandBtn", "agendaBtn", "addBookingBtn", "owner_portal_create_link", "owner_portal_revoke_link", "ownerSiteShareBackdrop"]],
@@ -12,6 +13,25 @@ for (const [file, markers] of checks) {
   }
   console.log("OK " + file + ": " + markers.length + " contrats d’intégration vérifiés");
 }
+
+const avisHtml = readFileSync("avis/index.html", "utf8");
+const avisCsp = avisHtml.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || "";
+for (const directive of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "object-src 'none'"]) {
+  if (!avisCsp.includes(directive)) throw new Error("Politique CSP absente ou incomplète dans avis/index.html : " + directive);
+}
+if (avisCsp.includes("unsafe-inline")) throw new Error("La CSP de la page d'avis autorise encore le code inline.");
+if (/<script(?![^>]*\\bsrc=)[^>]*>[\\s\\S]*?<\\/script>/i.test(avisHtml)) throw new Error("Script inline détecté dans avis/index.html.");
+if (/<style[^>]*>[\\s\\S]*?<\\/style>/i.test(avisHtml) || /\\sstyle\\s*=/i.test(avisHtml)) {
+  throw new Error("Style inline détecté dans avis/index.html.");
+}
+if (!avisHtml.includes('src="./avis.js"') || !avisHtml.includes('href="./avis.css"')) {
+  throw new Error("Les ressources externes de la page d'avis sont absentes.");
+}
+if (!avisHtml.includes('<meta name="referrer" content="no-referrer">')) {
+  throw new Error("La page d'avis ne protège pas le référent contenant le jeton.");
+}
+execFileSync(process.execPath, ["--check", "avis/avis.js"], { stdio: "inherit" });
+console.log("OK avis: CSP stricte, scripts et styles externalisés, syntaxe JavaScript valide");
 
 const migrationFiles = readdirSync("supabase/migrations").filter(file => {
   const version = file.slice(0, 14);
