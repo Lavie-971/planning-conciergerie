@@ -2,7 +2,6 @@ name: Supabase database types check
 
 on:
   push:
-    branches: [main]
     paths:
       - "supabase/database.types.ts"
       - "supabase/migrations/**"
