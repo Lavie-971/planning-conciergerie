@@ -1,0 +1,19 @@
+project_id = "pezxvjollptmwmadykfk"
+
+[functions.voice-assistant]
+verify_jwt = true
+
+[functions.sync-calendars]
+verify_jwt = false
+
+[functions.resolve-site-images]
+verify_jwt = false
+
+[functions.public-booking-requests]
+verify_jwt = false
+
+[functions.issue-guest-review]
+verify_jwt = true
+
+[functions.submit-guest-review]
+verify_jwt = false
