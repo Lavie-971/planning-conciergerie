@@ -145,17 +145,27 @@ jobs:
       - name: Wait for the isolated Supabase PostgreSQL 17 service
         run: pg_isready --host 127.0.0.1 --port 54322 --username supabase_admin --dbname postgres
 
-      - name: Create an isolated restore database
-        run: createdb --host 127.0.0.1 --port 54322 --username supabase_admin --maintenance-db postgres --template template0 restore_verification
+      - name: Disable scheduled jobs in the isolated restore database
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/postgres" \
+            --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --command="ALTER SYSTEM SET cron.launch_active_jobs = 'off';"
+          psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/postgres" \
+            --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --command="SELECT pg_reload_conf();"
 
-      - name: Restore PostgreSQL archive into the isolated database
+      - name: Restore PostgreSQL archive into the isolated Supabase database
         run: |
           set -euo pipefail
           pg_restore \
             --host 127.0.0.1 \
             --port 54322 \
             --username supabase_admin \
-            --dbname restore_verification \
+            --dbname postgres \
+            --clean \
+            --if-exists \
             --no-owner \
             --no-acl \
             --exit-on-error \
@@ -163,12 +173,14 @@ jobs:
 
       - name: Validate restored schema, critical functions and Storage metadata
         env:
-          PGPASSWORD: postgres
           EXPECTED_STORAGE_OBJECTS: ${{ steps.storage.outputs.object_count }}
         shell: bash
         run: |
           set -euo pipefail
-          psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/restore_verification" \
+          psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/postgres" \
+            --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --command="UPDATE cron.job SET active = false;"
+          psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/postgres" \
             --no-psqlrc --set=ON_ERROR_STOP=1 \
             --set=expected_storage_objects="$EXPECTED_STORAGE_OBJECTS" <<'SQL'
           DO $$
@@ -191,7 +203,7 @@ jobs:
             (SELECT count(*) FROM public.user_profiles) AS restored_profiles,
             (SELECT count(*) FROM storage.objects) AS restored_storage_metadata;
           SQL
-          actual_storage_objects="$(psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/restore_verification" --no-psqlrc --tuples-only --no-align --command="SELECT count(*) FROM storage.objects;")"
+          actual_storage_objects="$(psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/postgres" --no-psqlrc --tuples-only --no-align --command="SELECT count(*) FROM storage.objects;")"
           if [ "$actual_storage_objects" != "$EXPECTED_STORAGE_OBJECTS" ]; then
             echo "::error::Storage metadata count ($actual_storage_objects) does not match backup manifest ($EXPECTED_STORAGE_OBJECTS)."
             exit 1
