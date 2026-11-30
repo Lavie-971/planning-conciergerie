@@ -1,0 +1,74 @@
+name: Supabase production baseline verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/supabase-production-baseline-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-production-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check production secret
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error::SUPABASE_DB_URL secret is not configured."
+            exit 1
+          fi
+
+      - name: Verify repository baseline layout
+        run: |
+          set -euo pipefail
+          mapfile -t active < <(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sort)
+          archived="$(find supabase/migrations-archive/legacy -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
+          if [ "${#active[@]}" -ne 1 ] || [ "${active[0]}" != "20261130150000_baseline_current_application_schema.sql" ]; then
+            echo "::error::Expected exactly one active baseline migration."
+            printf 'Active: %s\n' "${active[@]}"
+            exit 1
+          fi
+          if [ "$archived" -ne 58 ]; then
+            echo "::error::Expected 58 archived historical migrations, found $archived."
+            exit 1
+          fi
+          echo "OK: one active baseline and 58 archived historical migrations."
+
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Verify production migration registry
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          actual="$(psql "$SUPABASE_DB_URL" --no-psqlrc --tuples-only --no-align --set=ON_ERROR_STOP=1 \
+            --command="SELECT count(*) || ':' || min(version) || ':' || max(version) || ':' || min(name) FROM supabase_migrations.schema_migrations;")"
+          expected="1:20261130150000:20261130150000:baseline_current_application_schema"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Unexpected production migration registry: $actual"
+            exit 1
+          fi
+          echo "OK: production registry contains only baseline 20261130150000."
+
+      - name: Install and verify Supabase CLI
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          npx --yes supabase@3.4.0 --version
+          npx --yes supabase@3.4.0 migration list --remote "$SUPABASE_DB_URL"
+          npx --yes supabase@3.4.0 db push --dry-run --remote "$SUPABASE_DB_URL" --yes
