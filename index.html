@@ -3574,7 +3574,13 @@ const VX_SYN = [
   [/\bapparts\b/g, 'appartements'], [/\bappart\b/g, 'appartement'],
   [/\bproprios\b/g, 'proprietaires'], [/\bproprio\b/g, 'proprietaire'],
   [/\bchek ?in\b|\bcheck ?in\b|\bcheckin\b/g, 'checkin'], [/\bchek ?out\b|\bcheck ?out\b|\bcheckout\b/g, 'checkout'],
-  [/\bmenache\b|\bmenaj\b|\bmenages\b/g, 'menage'],
+  [/\bmenache\b|\bmenaj\b|\bmenages\b|\bnettoyages?\b|\bremise au propre\b|\bremise en etat\b/g, 'menage'],
+  [/\b(?:arrivee|arrivees|arriver|arrivent|checkin|check in|chek in)\b/g, 'arrivee'],
+  [/\b(?:depart|departs|partir|checkout|check out|chek out)\b/g, 'depart'],
+  [/\b(?:attribue|attribuer|affecte|affecter|associe|associer|reaffecte|reaffecter)\b/g, 'attribuer'],
+  [/\b(?:decale|decaler|reporte|reporter|repousse|repousser)\b/g, 'decaler'],
+  [/\b(?:prolonge|prolonger|rallonge|rallonger)\b/g, 'prolonger'],
+  [/\b(?:raccourcis|raccourcir|ecourte|ecourter)\b/g, 'raccourcir'],
   [/\bweek ?ends?\b|\bweekends?\b/g, 'weekend'], [/\bw ?e\b/g, 'weekend'],
   [/\bsvp\b|\bstp\b|\bs il (?:te|vous) plait\b/g, ' '],
   [/\bdispos\b|\bdispo\b/g, 'disponible'],
@@ -3649,6 +3655,7 @@ function vxDateLong(iso){
 }
 const VX_MONTHS_ABBR = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
 function vxDateDay(iso){ // « lun. 5 déc. »
+  if(!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return 'date non renseignée';
   const p = parseISO(iso);
   return VX_DAYS_FR[vxDow(iso)].slice(0,3) + '. ' + p.d + ' ' + VX_MONTHS_ABBR[p.m];
 }
@@ -3953,9 +3960,9 @@ const VX_RE = {
   startsQ: /^(?:et )?(?:qui|quel|quels|quelle|quelles|combien|quand|ou|comment|pourquoi|est ce|est il|est elle|sont ils|y a t il|a t il|a t elle|ai je|a t on|reste t il|lequel|lesquels|laquelle|lesquelles|quest ce|jai|cest quoi|c est quoi)\b/,
   anyQ: /\b(?:qui|quel|quels|quelle|quelles|combien|quand|est ce que|est ce qu|y a t il|ai je|reste t il|lequel|lesquels|laquelle|lesquelles)\b/,
 };
-const VX_CMD = 'ajoute|ajouter|rajoute|rajouter|cree|creer|enregistre|enregistrer|saisis|saisir|inscris|inscrire|programme|programmer|planifie|planifier|prevois|prevoir|reserve|reserver|bloque|bloquer|modifie|modifier|change|changer|corrige|corriger|rectifie|rectifier|decale|decaler|deplace|deplacer|reporte|reporter|prolonge|prolonger|raccourcis|raccourcir|ecourte|ecourter|annule|annuler|supprime|supprimer|efface|effacer|retire|retirer|enleve|enlever|mets|met|mettre|passe|passer|marque|marquer|note|noter|renomme|renommer|remplace|remplacer|ajuste|ajuster|actualise|actualiser|complete|completer|renseigne|renseigner|confirme|confirmer|valide|valider|duplique|dupliquer|ouvre|ouvrir';
+const VX_CMD = 'ajoute|ajouter|rajoute|rajouter|cree|creer|enregistre|enregistrer|saisis|saisir|inscris|inscrire|programme|programmer|planifie|planifier|prevois|prevoir|reserve|reserver|bloque|bloquer|modifie|modifier|change|changer|corrige|corriger|rectifie|rectifier|decale|decaler|deplace|deplacer|reporte|reporter|prolonge|prolonger|raccourcis|raccourcir|ecourte|ecourter|annule|annuler|supprime|supprimer|efface|effacer|retire|retirer|enleve|enlever|mets|met|mettre|passe|passer|marque|marquer|note|noter|renomme|renommer|remplace|remplacer|ajuste|ajuster|actualise|actualiser|complete|completer|renseigne|renseigner|confirme|confirmer|valide|valider|duplique|dupliquer|ouvre|ouvrir|attribue|attribuer|associe|associer|affecte|affecter|reaffecte|reaffecter|transfere|transferer|reprogramme|reprogrammer|avance|avancer|retarde|retarder|augmente|augmenter|diminue|diminuer';
 const VX_CMD_LEAD = new RegExp('^(?:(?:alors|bon|ok|et|donc|peux tu|pouvez vous|pourrais tu|pourriez vous|tu peux|vous pouvez|je veux|je voudrais|j aimerais|il faut|il faudrait|n oublie pas de|merci de|essaie de|vas y|allez|s il te plait|rappelle moi de)\\s+)*(?:' + VX_CMD + ')\\b');
-const VX_CMD_ANY = /\b(?:ajoute|ajouter|rajoute|cree|creer|supprime|supprimer|efface|effacer|modifie|modifier|annule|annuler|decale|decaler|deplace|deplacer|prolonge|prolonger|enregistre|enregistrer|raccourcis|ecourte)\b/;
+const VX_CMD_ANY = /\b(?:ajoute|ajouter|rajoute|cree|creer|supprime|supprimer|efface|effacer|modifie|modifier|annule|annuler|decale|decaler|deplace|deplacer|prolonge|prolonger|enregistre|enregistrer|raccourcis|ecourte|attribue|attribuer|associe|associer|affecte|affecter|reaffecte|reaffecter|transfere|transferer|reprogramme|reprogrammer|avance|avancer|retarde|retarder|augmente|augmenter|diminue|diminuer)\b/;
 
 const VX_SOURCES = [['airbnb', /\bairbnb\b/], ['booking', /\bbooking\b/], ['direct', /\b(?:directes?|en direct|sans plateforme|sans intermediaire)\b/]];
 const VX_STATUS_WORDS = [
@@ -4707,11 +4714,10 @@ function vxIsCommand(F){
   const t = F.t;
   if(!t) return false;
   const namedClients = F.getClients();
-  const hasArrival = /\b(?:arrivee|arriver|checkin|check in)\s+(?:le\s+)?\d{1,2}\s+[a-z]+/.test(t);
-  const hasDeparture = /\b(?:depart|partir|checkout|check out)\s+(?:le\s+)?\d{1,2}\s+[a-z]+/.test(t);
+  const hasBookingFields = F.apts.length > 0 ||
+    /\b(?:arrivee|arriver|depart|partir|checkin|checkout|date|dates|logement|appartement|villa|maison|studio|tarif|prix|commission|acompte|arrhes|statut|plateforme|source)\b/.test(t);
   if(namedClients.length === 1 && namedClients[0].bookings.length === 1 &&
-     F.apts.length === 1 && hasArrival && hasDeparture &&
-     /\b(?:reservation|sejour|client|logement|appartement|arrivee|depart)\b/.test(t) &&
+     hasBookingFields && !F.q &&
      !/\b(?:quelle|quelles|combien|quand|qui|est ce que|est ce qu)\b/.test(t)) return true;
   if(/^(?:nouvelle|nouveau|nouvel) (?:reservation|client|evenement|tache|rendez ?vous|logement|menage|sejour)\b/.test(t)) return true;
   if(/\b(?:peut on|puis je|je peux|est il possible|est ce possible|possible de|on peut)\b/.test(t) && /\b(?:reserver|louer)\b/.test(t)) return false;
@@ -5490,26 +5496,38 @@ function voiceContextBookings(phrase){
   const d = new Date(); d.setDate(d.getDate() - 45);
   const pad = n => String(n).padStart(2,'0');
   const cutoff = d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
-  const low = String(phrase||'').toLowerCase();
+  const normalized = vxPrep(phrase);
   const period = vxFeatures(phrase).period();
+  const namedMatches = vxFindClients(normalized);
+  const namedIds = new Set(namedMatches.flatMap(c => (c.bookings || []).map(b => String(b.id))));
   const named = [], inPeriod = [], recent = [];
+  const focusMention = /\b(?:son|sa|ses|ce client|cette reservation|cette resa|ce sejour|ce dossier|le meme sejour)\b/.test(normalized);
+  const focusId = vxCtx.focusType === 'apartment' ? null : (vxCtx.bookingId || voiceLastBookingId);
+  if(!namedIds.size && focusMention && focusId){
+    const focused = bookings.find(b => String(b.id) === String(focusId));
+    if(focused) named.push(focused);
+  }
   (bookings||[]).forEach(b=>{
     if(!b) return;
-    const client = String(b.client||'').trim().toLowerCase();
-    const cited = client.length >= 3 && low.includes(client);
+    const client = vxNorm(b.client || '');
+    const cited = namedIds.has(String(b.id)) || (client.length >= 3 && normalized.includes(client));
     const start = String(b.checkin || '');
     const end = String(b.checkout || b.checkin || '');
     const overlapsPeriod = period && start && end &&
       start < String(period.end || '9999-12-31') && end > String(period.start || '0000-01-01');
     if(cited) named.push(b);
     else if(overlapsPeriod) inPeriod.push(b);
-    else if(end >= cutoff) recent.push(b);
+    else if(end && end >= cutoff) recent.push(b);
   });
   inPeriod.sort((a,b)=>String(a.checkin||'').localeCompare(String(b.checkin||'')));
   recent.sort((a,b)=>voiceDistanceFromToday(a.checkin||a.checkout) - voiceDistanceFromToday(b.checkin||b.checkout));
-  // Les réservations de la période demandée passent avant les séjours récents :
-  // les consultations sur un mois ou une année passée ne partent plus sans leurs données.
-  return named.concat(inPeriod,recent).slice(0,100);
+  const seen = new Set();
+  return named.concat(inPeriod,recent).filter(b=>{
+    const id = String(b.id);
+    if(seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  }).slice(0,100);
 }
 function voiceContextAgenda(phrase){
   const d = new Date(); d.setDate(d.getDate() - 7);
@@ -5539,27 +5557,59 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
     const explicitClients = vxFindClients(normalizedPhrase);
     const explicitApts = vxFindApts(normalizedPhrase);
     const focusedBooking = vxCtx.focusType === 'apartment' ? null : bookings.find(b => String(b.id) === String(vxCtx.bookingId || voiceLastBookingId));
-    const namedBooking = explicitClients.length === 1 && explicitClients[0].bookings.length === 1
-      ? explicitClients[0].bookings[0] : null;
-    const bookingUpdateTarget = !explicitNewBooking ? (namedBooking || focusedBooking) : null;
-    const bookingUpdateIntent = !readOnly && !!bookingUpdateTarget &&
-      (/\\b(?:modifi\\w*|chang\\w*|corrig\\w*|complet\\w*|prolong\\w*|decal\\w*)\\b/.test(vxPrep(phrase)) ||
-       (!!namedBooking && (explicitApts.length > 0 || /\\b(?:arrivee|depart|reservation|sejour|logement)\\b/.test(vxPrep(phrase)))));
-    if(!readOnly && bookingUpdateTarget && /\\b(?:modifi\\w*|chang\\w*|remplac\\w*)\\b/.test(vxPrep(phrase)) &&
-       /\\b(?:logement|appartement|villa|maison|studio)\\b/.test(vxPrep(phrase)) &&
+    const explicitClient = explicitClients.length === 1 ? explicitClients[0] : null;
+    const clientBookings = explicitClient ? (explicitClient.bookings || []) : [];
+    const focusedMatchesClient = !!(focusedBooking && clientBookings.some(b => String(b.id) === String(focusedBooking.id)));
+    const namedBooking = explicitClient
+      ? (clientBookings.length === 1 ? clientBookings[0] : (focusedMatchesClient ? focusedBooking : null))
+      : null;
+    // Si un nom de client est prononcé, ne jamais retomber silencieusement
+    // sur une réservation de contexte appartenant à quelqu'un d'autre.
+    const bookingUpdateTarget = !explicitNewBooking
+      ? (explicitClients.length ? namedBooking : focusedBooking)
+      : null;
+    const hasUpdateVerb = /\b(?:modifi\w*|chang\w*|corrig\w*|complet\w*|prolong\w*|decal\w*|deplac\w*|remplac\w*|renseign\w*|attribu\w*|affect\w*|associ\w*|rectifi\w*|actualis\w*|ajust\w*|avanc\w*|retard\w*|augment\w*|diminu\w*)\b/.test(normalizedPhrase);
+    const hasBookingFieldCue = explicitApts.length > 0 ||
+      /\b(?:arrivee|arriver|depart|partir|checkin|checkout|date|dates|logement|appartement|villa|maison|studio|tarif|prix|commission|acompte|arrhes|statut|plateforme|source)\b/.test(normalizedPhrase);
+    const bookingUpdateIntent = !readOnly && !explicitNewBooking &&
+      ((!!bookingUpdateTarget && (hasUpdateVerb || hasBookingFieldCue)) ||
+       (explicitClients.length > 0 && (hasUpdateVerb || hasBookingFieldCue)));
+    if(!readOnly && explicitClients.length > 1 && bookingUpdateIntent){
+      voiceNotify('Plusieurs clients correspondent à ta demande : ' +
+        explicitClients.slice(0,4).map(c=>c.name).join(', ') +
+        '. Lequel veux-tu modifier ?');
+      return true;
+    }
+    if(!readOnly && explicitClient && clientBookings.length > 1 && !namedBooking && bookingUpdateIntent){
+      voiceNotify('Il existe plusieurs réservations pour ' + explicitClient.name +
+        '. Précise le logement ou les dates du séjour à modifier.');
+      return true;
+    }
+    if(!readOnly && bookingUpdateTarget && hasUpdateVerb &&
+       /\b(?:logement|appartement|villa|maison|studio)\b/.test(normalizedPhrase) &&
        explicitApts.length === 0){
       voiceNotify('Pour la réservation de ' + (bookingUpdateTarget.client || 'ce client') + ', quel logement veux-tu attribuer ?');
       return true;
     }
     if(!explicitNewBooking && bookingUpdateTarget && bookingUpdateIntent){
-      contextualPhrase += '\\n[INSTRUCTION PRIORITAIRE : modifier la réservation existante du client ' + (bookingUpdateTarget.client || 'client sans nom') + '. Identifiant exact target=' + bookingUpdateTarget.id + '. action=update et objectType=reservation obligatoires. Les informations de logement et de dates dictées concernent cette réservation, jamais une autre réservation ni la fiche logement.]';
+      contextualPhrase += '\n[INSTRUCTION PRIORITAIRE : modifier la réservation existante du client ' +
+        (bookingUpdateTarget.client || 'client sans nom') +
+        '. Identifiant exact target=' + bookingUpdateTarget.id +
+        '. action=update et objectType=reservation obligatoires. Les informations de logement et de dates dictées concernent cette réservation précise. Ne jamais basculer vers une autre réservation qui chevauche les mêmes dates, même logement ou même client. Ne jamais modifier la fiche logement.]';
     }else if(!explicitNewBooking && !explicitClients.length && focusedBooking){
-      contextualPhrase += '\\n[CONTEXTE PRIORITAIRE : la réservation concernée est celle de ' + (focusedBooking.client || 'client sans nom') + ', identifiant exact ' + focusedBooking.id + ', au logement ' + vxAptName(focusedBooking.apartmentId) + ', du ' + (focusedBooking.checkin || 'date manquante') + ' au ' + (focusedBooking.checkout || 'date manquante') + '. Les mots « son logement » et « ses dates » concernent cette réservation.]';
+      contextualPhrase += '\n[CONTEXTE PRIORITAIRE : la réservation concernée est celle de ' +
+        (focusedBooking.client || 'client sans nom') +
+        ', identifiant exact ' + focusedBooking.id +
+        ', au logement ' + vxAptName(focusedBooking.apartmentId) +
+        ', du ' + (focusedBooking.checkin || 'date manquante') +
+        ' au ' + (focusedBooking.checkout || 'date manquante') +
+        '. Les mots « son logement », « ses dates », « ce séjour » et « cette réservation » concernent cette réservation.]';
     }else if(!explicitNewBooking && !explicitClients.length && vxCtx.aptIds && vxCtx.aptIds.length){
       const currentApts = apartments.filter(a => vxCtx.aptIds.includes(String(a.id)));
-      if(currentApts.length) contextualPhrase += '\\n[Contexte : le logement concerné est ' + currentApts.map(a => a.name).join(', ') + '. La demande actuelle concerne ce logement.]';
-    }
-    const token = await sbToken();
+      if(currentApts.length) contextualPhrase += '\n[Contexte : le logement concerné est ' +
+        currentApts.map(a => a.name).join(', ') +
+        '. La demande actuelle concerne ce logement.]';
+    }    const token = await sbToken();
     const now = new Date();
     const today = [
       now.getFullYear(),
@@ -5647,10 +5697,13 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
       if(explicitApts.length === 1) result.apartmentName = explicitApts[0].name;
       const spoken = vxPrep(phrase);
       const extractDate = cue => {
-        const re = new RegExp('\\\\b(?:' + cue + ')\\\\s+(?:le\\\\s+)?(\\\\d{1,2})\\\\s+(' + VX_MONTH_RE + ')(?:\\\\s+(20\\\\d{2}))?\\\\b');
+        // VX_MONTH_RE contient son propre groupe : on le rend non capturant ici.
+        const monthPattern = VX_MONTH_RE.slice(1, -1);
+        const re = new RegExp('\\b(?:' + cue + ')\\s+(?:le\\s+)?(\\d{1,2})\\s+(' + monthPattern + ')(?:\\s+(20\\d{2}))?\\b');
         const m = spoken.match(re);
         if(!m) return '';
         const month = vxMonthIdx(m[2]), day = Number(m[1]);
+        if(!Number.isInteger(month)) return '';
         const year = m[3] ? Number(m[3]) : vxPickYear(month, day, 'future');
         return day >= 1 && day <= daysInMonth(year, month) ? toISO(year, month, day) : '';
       };
