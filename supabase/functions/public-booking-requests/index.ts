@@ -1,0 +1,183 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+const service = createClient(supabaseUrl, serviceKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+async function getManager(req: Request) {
+  const header = req.headers.get("Authorization") || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (!token) return { error: "Connexion requise", user: null };
+
+  const authClient = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const { data, error } = await authClient.auth.getUser(token);
+  if (error || !data.user) return { error: "Session invalide", user: null };
+
+  const { data: profile, error: profileError } = await service
+    .from("user_profiles")
+    .select("status,role")
+    .eq("user_id", data.user.id)
+    .maybeSingle();
+
+  if (profileError || !profile || profile.status !== "approved") {
+    return { error: "Compte non autorisé", user: null };
+  }
+  return { error: null, user: data.user };
+}
+
+function validIsoDate(value: unknown) {
+  return typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405);
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Requête invalide" }, 400);
+  }
+
+  const action = String(body.action || "");
+
+  try {
+    if (action === "availability") {
+      const listingId = String(body.listing_id || ""), from = body.from, to = body.to;
+      if (!listingId || !validIsoDate(from) || !validIsoDate(to) || String(to) <= String(from)) return json({ error: "Période invalide" }, 400);
+      const authHeader = req.headers.get("Authorization") || "";
+      if (authHeader.startsWith("Bearer ")) {
+        const auth = await getManager(req);
+        if (auth.error || !auth.user) return json({ error: auth.error || "Non autorisé" }, 401);
+        const { data: listing, error: listingError } = await service.from("public_listings").select("user_id,apartment_id").eq("id", listingId).maybeSingle();
+        if (listingError || !listing || listing.user_id !== auth.user.id) return json({ error: "Aperçu non autorisé" }, 403);
+        const { data: bookings, error: bookingsError } = await service.from("bookings").select("data").eq("user_id", auth.user.id).eq("deleted", false);
+        if (bookingsError) return json({ error: "Impossible de lire le calendrier Planning" }, 500);
+        const ranges = (bookings || []).flatMap(row => {
+          const d = row.data || {}, start = String(d.checkin || ""), end = String(d.checkout || "");
+          return d.apartmentId === listing.apartment_id && ["indisponible","option","arrhes","paye"].includes(d.status) && validIsoDate(start) && validIsoDate(end) && start < String(to) && end > String(from) ? [{ start, end, kind: "booking" }] : [];
+        });
+        const { data: requests, error: requestsError } = await service.from("public_booking_requests").select("checkin,checkout").eq("owner_user_id", auth.user.id).eq("apartment_id", listing.apartment_id).eq("status", "pending").gt("expires_at", new Date().toISOString()).lt("checkin", String(to)).gt("checkout", String(from));
+        if (requestsError) return json({ error: "Impossible de lire les demandes en attente" }, 500);
+        (requests || []).forEach(r => ranges.push({ start: r.checkin, end: r.checkout, kind: "request" }));
+        return json({ ok: true, ranges });
+      }
+      const { data, error } = await service.rpc("get_public_listing_availability", { p_listing_id: listingId, p_from: from, p_to: to });
+      if (error) return json({ error: error.message }, 400);
+      return json({ ok: true, ...(data || { ranges: [] }) });
+    }
+
+    if (action === "create_request") {
+      // Piège invisible + délai minimum de remplissage vérifiés côté serveur.
+      // Les robots reçoivent une fausse confirmation, sans créer de demande ni consommer de quota.
+      if (String(body.website || "").trim()) return json({ ok: true, status: "pending" });
+      const formStartedAt = Number(body.form_started_at);
+      const elapsedMs = Date.now() - formStartedAt;
+      if (!Number.isFinite(formStartedAt) || formStartedAt <= 0 || elapsedMs < 2500) {
+        return json({ ok: true, status: "pending" });
+      }
+      const listingId = String(body.listing_id || "");
+      const checkin = body.checkin;
+      const checkout = body.checkout;
+      if (!listingId) return json({ error: "Logement invalide" }, 400);
+      if (!validIsoDate(checkin) || !validIsoDate(checkout) || String(checkout) <= String(checkin)) {
+        return json({ error: "Dates invalides" }, 400);
+      }
+
+      // Hachage de l'adresse IP : aucune adresse IP brute n'est conservée.
+      const clientIp = req.headers.get("cf-connecting-ip")
+        || req.headers.get("x-real-ip")
+        || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim()
+        || "unknown";
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(serviceKey + ":" + clientIp),
+      );
+      const ipHash = Array.from(new Uint8Array(digest))
+        .map((value) => value.toString(16).padStart(2, "0"))
+        .join("");
+
+      // La vérification du quota et la création sont regroupées dans une seule transaction SQL.
+      // Les demandes rejetées pour dates, disponibilité ou coordonnées invalides ne consomment pas le quota.
+      const { data, error } = await service.rpc("submit_public_booking_request", {
+        p_ip_hash: ipHash,
+        p_listing_id: listingId,
+        p_guest_name: String(body.guest_name || "").slice(0, 160),
+        p_guest_email: String(body.guest_email || "").slice(0, 254),
+        p_guest_phone: String(body.guest_phone || "").slice(0, 50),
+        p_checkin: checkin,
+        p_checkout: checkout,
+        p_adults: Math.max(1, Math.min(20, Number(body.adults) || 1)),
+        p_children: Math.max(0, Math.min(20, Number(body.children) || 0)),
+        p_babies: Math.max(0, Math.min(20, Number(body.babies) || 0)),
+        p_message: String(body.message || "").slice(0, 2000),
+      });
+      if (error) {
+        console.error("Création de demande impossible.", error.message);
+        return json({ error: "Impossible d'enregistrer la demande pour le moment." }, 503);
+      }
+      if (data?.rate_limited) {
+        return json({
+          error: data.error,
+          retry_after_seconds: Number(data.retry_after_seconds) || 900,
+        }, 429);
+      }
+      if (data?.error) return json({ error: data.error }, 409);
+      return json(data || { ok: true, status: "pending" });
+    }
+
+    if (action === "manager_list" || action === "manager_decide") {
+      const auth = await getManager(req);
+      if (auth.error || !auth.user) return json({ error: auth.error || "Non autorisé" }, 401);
+
+      if (action === "manager_list") {
+        const { data, error } = await service.rpc("list_manager_public_booking_requests", {
+          p_actor_user_id: auth.user.id,
+        });
+        if (error) return json({ error: "Impossible de charger les demandes" }, 500);
+        return json({ ok: true, requests: data || [] });
+      }
+
+      const requestId = String(body.request_id || "");
+      const decision = String(body.decision || "");
+      if (!requestId || !["accept", "reject"].includes(decision)) {
+        return json({ error: "Décision invalide" }, 400);
+      }
+      const { data, error } = await service.rpc("decide_public_booking_request", {
+        p_request_id: requestId,
+        p_actor_user_id: auth.user.id,
+        p_action: decision,
+        p_decision_note: String(body.decision_note || "").slice(0, 1000),
+      });
+      if (error) return json({ error: error.message }, 409);
+      return json(data || { ok: true });
+    }
+
+    return json({ error: "Action inconnue" }, 400);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "Erreur serveur" }, 500);
+  }
+});
