@@ -9,6 +9,7 @@ on:
       - "avis/**"
       - "supabase/**"
       - "scripts/**"
+      - "sw.js"
       - ".github/workflows/application-smoke-tests.yml"
   pull_request:
     paths:
@@ -35,3 +36,5 @@ jobs:
         run: node scripts/check-inline-scripts.mjs index.html owner.html vacances-en-guadeloupe/index.html avis/index.html
       - name: Vérifier les contrats entre les espaces
         run: node scripts/check-core-contracts.mjs
+      - name: Tester les règles de cache du service worker
+        run: node scripts/test-service-worker.mjs
