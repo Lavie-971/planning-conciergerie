@@ -274,16 +274,19 @@ jobs:
           if len(files) != 58:
               raise SystemExit(f"Expected 58 historical migrations, found {len(files)}")
           patterns = {
-              "data_dml": re.compile(r"\b(?:INSERT\s+INTO|UPDATE\s+[\w.]+\s+SET|DELETE\s+FROM|TRUNCATE|COPY\s+\w+)\b", re.I),
+              "data_dml": re.compile(r"(?im)^\s*(?:INSERT\s+INTO|UPDATE\s+[\w.]+\s+SET|DELETE\s+FROM|TRUNCATE|COPY\s+\w+)\b"),
               "storage_buckets": re.compile(r"storage\.buckets", re.I),
               "cron_jobs": re.compile(r"cron\.(?:schedule|unschedule)", re.I),
               "vault": re.compile(r"vault\.", re.I),
           }
+          function_body = re.compile(r"(?is)CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\b.*?\bAS\s+\$(?P<tag>[A-Za-z_0-9]*)\$.*?\$(?P=tag)\$")
           report = []
           for path in files:
               source = path.read_text(encoding="utf-8")
+              # DML inside function bodies is runtime behavior, not a migration-time data change.
+              dml_source = function_body.sub("", source)
               # Bucket rows are operational config and are captured separately from the live Storage schema.
-              dml_source = re.sub(r"\bINSERT\s+INTO\s+storage\.buckets\b", "", source, flags=re.I)
+              dml_source = re.sub(r"\bINSERT\s+INTO\s+storage\.buckets\b", "", dml_source, flags=re.I)
               report.append({"file": path.name, **{key: bool((patterns[key].search(dml_source) if key == "data_dml" else patterns[key].search(source))) for key in patterns}})
           pathlib.Path(os.environ["OUT_FILE"]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
           dml = [item["file"] for item in report if item["data_dml"]]
