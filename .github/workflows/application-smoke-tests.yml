@@ -16,6 +16,7 @@ on:
       - "index.html"
       - "owner.html"
       - "vacances-en-guadeloupe/**"
+      - "avis/**"
       - "supabase/**"
       - "scripts/**"
       - ".github/workflows/application-smoke-tests.yml"
@@ -38,3 +39,5 @@ jobs:
         run: node scripts/check-core-contracts.mjs
       - name: Tester les règles de cache du service worker
         run: node scripts/test-service-worker.mjs
+      - name: Vérifier la CSP de la page avis
+        run: node scripts/check-avis-csp.mjs
