@@ -5537,12 +5537,19 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
     const explicitClients = vxFindClients(phrase);
     const explicitApts = vxFindApts(phrase);
     const focusedBooking = vxCtx.focusType === 'apartment' ? null : bookings.find(b => String(b.id) === String(vxCtx.bookingId || voiceLastBookingId));
-    if(!explicitNewBooking && !explicitClients.length && focusedBooking){
-      contextualPhrase += '\n[CONTEXTE PRIORITAIRE : la réservation concernée est celle de ' + (focusedBooking.client || 'client sans nom') + ', identifiant exact ' + focusedBooking.id + ', au logement ' + vxAptName(focusedBooking.apartmentId) + ', du ' + (focusedBooking.checkin || 'date manquante') + ' au ' + (focusedBooking.checkout || 'date manquante') + '. Les mots « son logement », « ses dates » et les nouvelles informations de logement/dates concernent cette réservation. Pour une demande de modification, action=update, objectType=reservation, target=' + focusedBooking.id + '. Ne traite pas cela comme une modification de la fiche du logement.]';
+    const namedBooking = explicitClients.length === 1 && explicitClients[0].bookings.length === 1
+      ? explicitClients[0].bookings[0] : null;
+    const bookingUpdateTarget = !explicitNewBooking ? (namedBooking || focusedBooking) : null;
+    const bookingUpdateIntent = !readOnly && !!bookingUpdateTarget &&
+      (/\\b(?:modifi\\w*|chang\\w*|corrig\\w*|complet\\w*|prolong\\w*|decal\\w*)\\b/.test(vxPrep(phrase)) ||
+       (!!namedBooking && (explicitApts.length > 0 || /\\b(?:arrivee|depart|reservation|sejour|logement)\\b/.test(vxPrep(phrase)))));
+    if(!explicitNewBooking && bookingUpdateTarget && bookingUpdateIntent){
+      contextualPhrase += '\\n[INSTRUCTION PRIORITAIRE : modifier la réservation existante du client ' + (bookingUpdateTarget.client || 'client sans nom') + '. Identifiant exact target=' + bookingUpdateTarget.id + '. action=update et objectType=reservation obligatoires. Les informations de logement et de dates dictées concernent cette réservation, jamais une autre réservation ni la fiche logement.]';
+    }else if(!explicitNewBooking && !explicitClients.length && focusedBooking){
+      contextualPhrase += '\\n[CONTEXTE PRIORITAIRE : la réservation concernée est celle de ' + (focusedBooking.client || 'client sans nom') + ', identifiant exact ' + focusedBooking.id + ', au logement ' + vxAptName(focusedBooking.apartmentId) + ', du ' + (focusedBooking.checkin || 'date manquante') + ' au ' + (focusedBooking.checkout || 'date manquante') + '. Les mots « son logement » et « ses dates » concernent cette réservation.]';
     }else if(!explicitNewBooking && !explicitClients.length && vxCtx.aptIds && vxCtx.aptIds.length){
-        const currentApts = apartments.filter(a => vxCtx.aptIds.includes(String(a.id)));
-        if(currentApts.length) contextualPhrase += '\n[Contexte : le logement concerné est ' + currentApts.map(a => a.name).join(', ') + '. La demande actuelle concerne ce logement.]';
-      }
+      const currentApts = apartments.filter(a => vxCtx.aptIds.includes(String(a.id)));
+      if(currentApts.length) contextualPhrase += '\\n[Contexte : le logement concerné est ' + currentApts.map(a => a.name).join(', ') + '. La demande actuelle concerne ce logement.]';
     }
     const token = await sbToken();
     const now = new Date();
@@ -5623,6 +5630,30 @@ async function interpretVoiceCommandWithAI(phrase, readOnly=false){
     if(!response.ok) throw new Error(data.error || 'Erreur du service vocal.');
 
     const result = data.result || {};
+    if(bookingUpdateIntent && bookingUpdateTarget){
+      result.action = 'update';
+      result.objectType = 'reservation';
+      result.target = bookingUpdateTarget.id;
+      result.client = result.client || bookingUpdateTarget.client || '';
+      const spoken = vxPrep(phrase);
+      const extractDate = cue => {
+        const re = new RegExp('\\\\b(?:' + cue + ')\\\\s+(?:le\\\\s+)?(\\\\d{1,2})\\\\s+(' + VX_MONTH_RE + ')(?:\\\\s+(20\\\\d{2}))?\\\\b');
+        const m = spoken.match(re);
+        if(!m) return '';
+        const month = vxMonthIdx(m[2]), day = Number(m[1]);
+        const year = m[3] ? Number(m[3]) : vxPickYear(month, day, 'future');
+        return day >= 1 && day <= daysInMonth(year, month) ? toISO(year, month, day) : '';
+      };
+      const arrival = extractDate('arrivee|arriver|checkin|check in');
+      const departure = extractDate('depart|partir|checkout|check out');
+      if(arrival) result.startDate = arrival;
+      if(departure) result.endDate = departure;
+      const stay = vxPeriod(spoken, 'future');
+      if(stay && stay.kind === 'stay'){
+        if(!result.startDate) result.startDate = stay.start;
+        if(!result.endDate) result.endDate = stay.stayEnd || addDaysISO(stay.end, -1);
+      }
+    }
     // Une demande explicite de nouvelle réservation ne doit jamais être transformée
     // en modification d’un séjour existant, même si ses dates se chevauchent.
     if(explicitNewBooking && result.objectType === 'reservation' && result.action === 'update'){
