@@ -8875,7 +8875,13 @@ async function prepareBookingWhatsApp(choiceOverride){
     if(reviewWindow)reviewWindow.close();
     return;
   }
-  const url = 'https://wa.me/'+phone+'?text='+encodedMessage;
+  // Sur ordinateur, ouvrir WhatsApp Web directement évite le passage par le
+  // protocole wa.me -> application de bureau, qui peut mal décoder les emojis.
+  // Sur mobile, conserver le lien universel qui ouvre l'application WhatsApp classique.
+  const isMobileDevice=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+  const url = isMobileDevice
+    ? 'https://wa.me/'+phone+'?text='+encodedMessage
+    : 'https://web.whatsapp.com/send?phone='+phone+'&text='+encodedMessage;
   // Prépare le message dans WhatsApp sans considérer son ouverture comme un envoi.
   _pendingWhatsAppSend={bookingId:b.id,choice};
   _returnToMainAfterWhatsApp=true;
