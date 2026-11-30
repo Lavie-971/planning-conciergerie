@@ -132,7 +132,7 @@ jobs:
       - name: Start isolated local Supabase stack with PostgreSQL 17
         run: |
           mkdir -p supabase/.temp
-          printf '%s\\n' '17.6.1.136' > supabase/.temp/postgres-version
+          printf '%s\n' '17.6.1.136' > supabase/.temp/postgres-version
           supabase start
 
       - name: Create an isolated restore database
