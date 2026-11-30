@@ -9,7 +9,7 @@ Il exporte :
 - les objets de tous les buckets Supabase Storage accessibles avec la clé de service ;
 - les paramètres des buckets dans le manifeste Storage.
 
-Le dossier de sauvegarde est chiffré avec GPG AES-256 avant son envoi dans les artefacts GitHub Actions. Aucun dump ni fichier Storage en clair n'est commité dans le dépôt. Les artefacts sont conservés 14 jours puis supprimés automatiquement.
+Le dossier de sauvegarde est chiffré avec GPG AES-256 avant son envoi dans les artefacts GitHub Actions. Aucun dump ni fichier Storage en clair n'est commité dans le dépôt. Les artefacts sont conservés **30 jours** puis supprimés automatiquement.
 
 **Important pour ce dépôt public :** les artefacts GitHub peuvent être accessibles aux personnes ayant accès au dépôt. Le contenu téléchargeable est donc chiffré. La phrase secrète de chiffrement ne doit jamais être publiée, committée ou envoyée dans une conversation.
 
@@ -34,6 +34,8 @@ Pour la phrase secrète, utiliser un gestionnaire de mots de passe et en conserv
 La clé service-role donne des droits étendus sur le projet : elle doit rester uniquement dans GitHub Actions Secrets. Ne jamais la placer dans un fichier du dépôt, un workflow en clair, un ticket ou une conversation.
 
 ## Lancer et vérifier la première sauvegarde
+
+Le workflow est planifié chaque dimanche à 04:17 UTC et peut être lancé manuellement. Une modification du workflow lui-même sur la branche `main` déclenche également une exécution de contrôle initiale.
 
 1. Ouvrir l'onglet **Actions** du dépôt.
 2. Sélectionner **Encrypted Supabase backup**.
@@ -71,12 +73,19 @@ Ne jamais restaurer directement sur le projet de production pour faire un essai.
 4. Restaurer d'abord dans cet environnement isolé, en suivant la procédure Supabase adaptée à la version et aux schémas gérés.
 5. Vérifier les utilisateurs, les logements, les réservations, les agendas, les politiques RLS, les fonctions et les fichiers Storage avant toute bascule.
 
-Le fichier `pg_dump` est une archive complète PostgreSQL ; une restauration vers un autre projet Supabase peut nécessiter des adaptations pour les schémas et objets gérés par Supabase. Le workflow vérifie que l'archive est lisible, mais **cela ne constitue pas un test de restauration réel**.
+Le fichier `pg_dump` est une archive complète PostgreSQL ; une restauration vers un autre projet Supabase peut nécessiter des adaptations pour les schémas et objets gérés par Supabase. Le workflow `Supabase restore verification` restaure l'archive dans un conteneur Supabase PostgreSQL 17.12 isolé lorsqu'une sauvegarde chiffrée réussit sur `main`, ou lorsqu'il est lancé manuellement. Il contrôle ensuite les tables essentielles, une fonction critique et le nombre d'objets Storage. Un lancement déclenché par une pull request ne lance que la validation syntaxique du vérificateur : le job de restauration est alors ignoré. Un statut vert sur une pull request ne prouve donc pas qu'une sauvegarde a été restaurée.
 
 Les objets Storage sont exportés séparément de la base. Ils doivent être réimportés dans les buckets correspondants et les paramètres des buckets doivent être recréés ou vérifiés. Les URL signées et caches existants ne sont pas des sauvegardes des fichiers.
 
 ## Limites
 
-- Les artefacts GitHub sont conservés 14 jours : télécharger périodiquement une copie chiffrée vers un emplacement privé indépendant pour une conservation plus longue.
+- Les artefacts GitHub sont conservés 30 jours : télécharger périodiquement une copie chiffrée vers un emplacement privé indépendant pour une conservation plus longue.
 - Une sauvegarde planifiée ne peut pas être garantie tant que les quatre secrets ne sont pas configurés et qu'un premier run n'a pas réussi.
 - Les sauvegardes ne sont pas stockées dans le dépôt Git, les commits ou les pages publiques.
+
+
+## Baseline et reconstruction depuis zéro
+
+La sauvegarde complète protège les données, mais elle ne remplace pas une migration de départ. Les 58 migrations historiques du dépôt supposent que plusieurs tables et fonctions métier existaient déjà avant leur première version.
+
+Un workflow séparé, **Supabase baseline candidate capture**, capture uniquement le schéma (sans lignes métier), le restaure dans un PostgreSQL Supabase 17.12 isolé et publie le candidat testé sur une branche dédiée. Ce candidat n'est pas une migration active. Ne pas lancer db push et ne pas modifier l'historique de production tant que la stratégie de bascule des 58 migrations historiques n'a pas été revue.
