@@ -181,7 +181,7 @@ Deno.serve(async (req: Request) => {
       addPrivate(site.site_texts?.presentation_photo_url);
       for (const block of Array.isArray(site.site_texts?.custom_blocks) ? site.site_texts.custom_blocks : []) addPrivate(block?.image_url);
       for (const listing of listings || []) for (const photo of (Array.isArray(listing.photo_urls) ? listing.photo_urls : [])) addPrivate(photo);
-      const candidates = [...referenced].filter((path) => /\\.(jpe?g|png)$/i.test(path) && !processedSet.has(path)).sort();
+      const candidates = [...referenced].filter((path) => /\.(jpe?g|png)$/i.test(path) && !processedSet.has(path)).sort();
       const batch = candidates.slice(0, 4);
       const replacements = new Map<string, string>();
       let optimizedCount = 0;

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Create an encrypted-workflow-ready copy of every Supabase Storage bucket."""
+import hashlib
 import json
 import os
 import re
@@ -56,6 +57,14 @@ def list_page(bucket: str, prefix: str, offset: int):
     return payload
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def download_file(bucket: str, object_name: str):
     target = safe_path(bucket, object_name)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -89,6 +98,7 @@ def walk_prefix(bucket: str, prefix: str, manifest: list):
                     "bucket": bucket,
                     "path": full_name,
                     "bytes": size,
+                    "sha256": sha256_file(safe_path(bucket, full_name)),
                 })
                 print(f"Backed up storage object: {bucket}/{full_name} ({size} bytes)")
         if len(entries) < PAGE_SIZE:
