@@ -48,6 +48,24 @@ jobs:
     timeout-minutes: 90
     env:
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      PGHOST: 127.0.0.1
+      PGPORT: "54322"
+      PGUSER: supabase_admin
+      PGPASSWORD: restore_test_password
+    services:
+      postgres:
+        image: supabase/postgres:17.6.1.136
+        env:
+          POSTGRES_PASSWORD: restore_test_password
+          POSTGRES_USER: supabase_admin
+          POSTGRES_DB: postgres
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Checkout trusted default-branch code
         uses: actions/checkout@v4
@@ -124,31 +142,19 @@ jobs:
           sudo apt-get install -y postgresql-client
           pg_restore --version
 
-      - name: Install Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: latest
-
-      - name: Start only the isolated local PostgreSQL 17 database
-        run: |
-          mkdir -p supabase/.temp
-          printf '%s\n' '17.6.1.136' > supabase/.temp/postgres-version
-          supabase db start
+      - name: Wait for the isolated Supabase PostgreSQL 17 service
+        run: pg_isready --host 127.0.0.1 --port 54322 --username supabase_admin --dbname postgres
 
       - name: Create an isolated restore database
-        env:
-          PGPASSWORD: postgres
-        run: createdb --host 127.0.0.1 --port 54322 --username postgres restore_verification
+        run: createdb --host 127.0.0.1 --port 54322 --username supabase_admin --maintenance-db postgres --template template0 restore_verification
 
       - name: Restore PostgreSQL archive into the isolated database
-        env:
-          PGPASSWORD: postgres
         run: |
           set -euo pipefail
           pg_restore \
             --host 127.0.0.1 \
             --port 54322 \
-            --username postgres \
+            --username supabase_admin \
             --dbname restore_verification \
             --no-owner \
             --no-acl \
@@ -162,7 +168,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          psql "postgresql://postgres:postgres@127.0.0.1:54322/restore_verification" \
+          psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/restore_verification" \
             --no-psqlrc --set=ON_ERROR_STOP=1 \
             --set=expected_storage_objects="$EXPECTED_STORAGE_OBJECTS" <<'SQL'
           DO $$
@@ -185,18 +191,10 @@ jobs:
             (SELECT count(*) FROM public.user_profiles) AS restored_profiles,
             (SELECT count(*) FROM storage.objects) AS restored_storage_metadata;
           SQL
-          actual_storage_objects="$(psql "postgresql://postgres:postgres@127.0.0.1:54322/restore_verification" --no-psqlrc --tuples-only --no-align --command="SELECT count(*) FROM storage.objects;")"
+          actual_storage_objects="$(psql "postgresql://supabase_admin:restore_test_password@127.0.0.1:54322/restore_verification" --no-psqlrc --tuples-only --no-align --command="SELECT count(*) FROM storage.objects;")"
           if [ "$actual_storage_objects" != "$EXPECTED_STORAGE_OBJECTS" ]; then
             echo "::error::Storage metadata count ($actual_storage_objects) does not match backup manifest ($EXPECTED_STORAGE_OBJECTS)."
             exit 1
           fi
           echo "OK: Storage metadata matches the exported object manifest ($actual_storage_objects objects)."
 
-
-      - name: Stop local Supabase stack
-        if: always()
-        shell: bash
-        run: |
-          if command -v supabase >/dev/null 2>&1; then
-            supabase stop --no-backup
-          fi
