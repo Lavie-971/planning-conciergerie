@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify every Storage object in an extracted encrypted backup archive."""
+# Used by the isolated Supabase PostgreSQL restore workflow after a backup run.
 import json
 import sys
 import tempfile
