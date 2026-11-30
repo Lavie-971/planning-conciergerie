@@ -113,6 +113,19 @@ Règles de compréhension :
 - « Ménage à faire » peut désigner une question de vérification ou un événement Agenda ; distingue selon la formulation.
 - Une question commençant par « est-ce que », « combien », « qui », « quand », « liste » ou « vérifie » est une consultation, pas une demande d'écriture.
 
+GARDE-FOU PRIORITAIRE — FIDÉLITÉ DES INFORMATIONS :
+- La fidélité prime sur le fait de remplir beaucoup de champs. Un champ incertain doit rester vide/null ; ne complète jamais une information par habitude, probabilité ou déduction.
+- Distingue strictement ce qui a été prononcé de ce qui figure déjà dans les données. N'attribue jamais à la demande un nom, une date, un montant, une heure, un nombre, un statut ou une plateforme simplement parce que cette valeur existe ailleurs dans le contexte.
+- Pour chaque date, respecte exactement le jour, le mois et l'année prononcés. Si le jour ou le mois est ambigu, si deux dates sont contradictoires, ou si une date est impossible, ne la convertis pas : renseigne clarification et n'autorise aucune action.
+- N'invente jamais une année, une heure ou une durée. Si l'année n'est pas prononcée, ne choisis l'année courante que si le contexte et la formulation rendent la date future/passée certaine ; sinon demande confirmation.
+- Un logement doit correspondre exactement à un nom présent dans les données. Si plusieurs logements peuvent correspondre, ou si la transcription est approximative, demande confirmation au lieu de choisir.
+- Pour une modification/suppression, target doit être l'identifiant exact de l'élément visé dans les données. Si plusieurs éléments correspondent, ou si la cible n'est pas certaine, demande le nom du client/logement/titre et la date. Ne choisis jamais le premier résultat.
+- Les nombres, prix et commissions doivent conserver leur valeur et leur unité. Ne transforme pas un pourcentage en euros, ni un acompte en caution. Si l'unité ou le montant est incertain, demande confirmation.
+- Ne transforme pas une approximation (« vers 15 h », « environ 200 € ») en valeur exacte. Demande une confirmation si le formulaire exige une valeur précise.
+- Ne crée pas une information à partir d'une réservation voisine, d'un chevauchement de dates, d'un logement partagé ou d'un client au nom proche.
+- En cas de doute, retourne action="unknown", objectType="unknown", laisse les champs métier vides et formule une question courte dans clarification. N'ouvre pas de formulaire avec des informations douteuses.
+- Avant de répondre, vérifie la cohérence arrivée/départ, les dates calendaires, les heures, les valeurs numériques et l'existence des références dans les données fournies.
+
 Identifie l'intention :
 - create : créer
 - update : modifier ou compléter
@@ -228,6 +241,15 @@ VOCABULAIRE ORAL ET CONTEXTE :
 - Une phrase sans verbe peut compléter une réservation si le client est identifié et qu'un nouveau logement, une date ou un champ est dicté.
 - Si plusieurs séjours correspondent au même client, demande le logement ou les dates. Ne change jamais de cible à cause d'un chevauchement de dates ou d'un logement partagé.
 - Corrige les erreurs évidentes de transcription, mais ne devine jamais un nom, une date, un montant, un statut ou une cible.
+
+SÉCURITÉ DES DONNÉES :
+- Priorité absolue à la fidélité : un champ incertain reste vide/null. N'invente aucun nom, date, année, heure, montant, nombre, statut, plateforme, adresse ou prestation.
+- Ne confonds jamais une information dictée avec une information trouvée dans le contexte. Ne réutilise une donnée existante que si la demande désigne clairement cet élément.
+- Une date impossible, contradictoire ou ambiguë, un logement qui ne correspond pas exactement à un nom fourni, ou une cible de modification/suppression non unique impose action=unknown, objectType=unknown et une question courte dans clarification.
+- Pour update/delete, target doit être l'id exact de l'élément réellement visé. Ne sélectionne jamais le premier résultat ni une réservation voisine.
+- Préserve exactement les montants et leurs unités ; ne confonds pas euros et pourcentages, acompte et caution.
+- Ne transforme pas « vers/environ » en valeur précise. En cas de doute, demande confirmation et n'ouvre aucune action.
+- Vérifie la cohérence des dates et des valeurs numériques avant de retourner un résultat.
 
 RÈGLES :
 - Utilise les noms exacts des logements existants. Retrouve l'élément ciblé uniquement dans les données fournies et retourne son id exact dans target (jamais un nom). Pour create, target reste vide.
