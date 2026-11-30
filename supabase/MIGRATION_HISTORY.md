@@ -1,8 +1,8 @@
 # Historique des migrations Supabase
 
-Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 novembre 2026 après application de `harden_privileged_functions_and_enable_owner_self_service`.
+Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 novembre 2026 après les migrations de sécurisation des RPC propriétaires.
 
-**Total appliqué : 46 migrations. Sources SQL présentes dans GitHub : 9.** Les entrées marquées « source absente » ne doivent pas être recréées sous forme de migrations vides ni rejouées sur la production. Leur SQL doit être reconstitué à partir d'un dump du schéma ou des sauvegardes avant une restauration complète.
+**Total appliqué : 47 migrations. Sources SQL présentes dans GitHub : 10.** Les entrées marquées « source absente » ne doivent pas être recréées sous forme de migrations vides ni rejouées sur la production. Leur SQL doit être reconstitué à partir d'un dump du schéma ou des sauvegardes avant une restauration complète.
 
 | Version appliquée | Nom enregistré dans Supabase | Source GitHub |
 |---|---|---|
@@ -52,3 +52,4 @@ Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 n
 | `20261128000540` | `prevent_client_profile_deletion` | **source absente** |
 | `20261129224033` | `20261130100000_secure_public_listings_view` | [présente](migrations/20261129224033_20261130100000_secure_public_listings_view.sql) |
 | `20261130005707` | `harden_privileged_functions_and_enable_owner_self_service` | [présente](migrations/20261130005707_harden_privileged_functions_and_enable_owner_self_service.sql) |
+| `20261130010056` | `disable_owner_portal_for_paused_accounts` | [présente](migrations/20261130010056_disable_owner_portal_for_paused_accounts.sql) |
