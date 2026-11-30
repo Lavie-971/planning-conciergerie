@@ -1,0 +1,157 @@
+name: Supabase restore verification
+
+on:
+  workflow_run:
+    workflows: ["Encrypted Supabase backup"]
+    types: [completed]
+  pull_request:
+    paths:
+      - ".github/workflows/supabase-restore-verification.yml"
+      - "scripts/verify-supabase-restore.py"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: supabase-restore-verification
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate restore verifier syntax
+        run: python -m py_compile scripts/verify-supabase-restore.py
+
+  restore:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Checkout trusted default-branch code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Check backup decryption secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${BACKUP_PASSPHRASE:-}" ] || [ "${#BACKUP_PASSPHRASE}" -lt 32 ]; then
+            echo "::error::BACKUP_PASSPHRASE is missing or too short."
+            exit 1
+          fi
+
+      - name: Download encrypted backup from the completed backup run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: supabase-backup-*
+          path: backup-artifact
+          merge-multiple: true
+
+      - name: Verify checksum and decrypt backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd backup-artifact
+          test -s supabase-backup.tar.gz.gpg
+          sha256sum --check supabase-backup.tar.gz.gpg.sha256
+          passphrase_file="$RUNNER_TEMP/backup-passphrase"
+          trap 'rm -f "$passphrase_file"; unset BACKUP_PASSPHRASE' EXIT
+          umask 077
+          printf '%s' "$BACKUP_PASSPHRASE" > "$passphrase_file"
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-file "$passphrase_file" \
+            --decrypt supabase-backup.tar.gz.gpg \
+            | tar -xzf - -C "$GITHUB_WORKSPACE"
+          test -s "$GITHUB_WORKSPACE/backup/database/planning-conciergerie.dump"
+          test -s "$GITHUB_WORKSPACE/backup/storage/manifest.json"
+
+      - name: Verify every backed-up Storage object
+        id: storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          count="$(python scripts/verify-supabase-restore.py backup/storage/manifest.json backup/storage)"
+          echo "object_count=$count" >> "$GITHUB_OUTPUT"
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start isolated local Supabase stack
+        run: supabase start
+
+      - name: Create an isolated restore database
+        env:
+          PGPASSWORD: postgres
+        run: createdb --host 127.0.0.1 --port 54322 --username postgres restore_verification
+
+      - name: Restore PostgreSQL archive into the isolated database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          pg_restore \
+            --host 127.0.0.1 \
+            --port 54322 \
+            --username postgres \
+            --dbname restore_verification \
+            --no-owner \
+            --no-acl \
+            --exit-on-error \
+            backup/database/planning-conciergerie.dump
+
+      - name: Validate restored schema, critical functions and Storage metadata
+        env:
+          PGPASSWORD: postgres
+          EXPECTED_STORAGE_OBJECTS: ${{ steps.storage.outputs.object_count }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/restore_verification" \
+            --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --set=expected_storage_objects="$EXPECTED_STORAGE_OBJECTS" <<'SQL'
+          DO $$
+          BEGIN
+            IF to_regclass('public.apartments') IS NULL
+              OR to_regclass('public.bookings') IS NULL
+              OR to_regclass('public.user_profiles') IS NULL
+              OR to_regclass('public.public_listings') IS NULL
+              OR to_regclass('public.guest_reviews') IS NULL
+              OR to_regclass('storage.objects') IS NULL THEN
+              RAISE EXCEPTION 'A critical table is missing after restore';
+            END IF;
+            IF to_regprocedure('public.get_public_listing_availability(uuid,date,date)') IS NULL THEN
+              RAISE EXCEPTION 'Public availability function is missing after restore';
+            END IF;
+          END $$;
+          SELECT
+            (SELECT count(*) FROM public.apartments) AS restored_apartments,
+            (SELECT count(*) FROM public.bookings) AS restored_bookings,
+            (SELECT count(*) FROM public.user_profiles) AS restored_profiles,
+            (SELECT count(*) FROM storage.objects) AS restored_storage_metadata;
+          SELECT CASE
+            WHEN (SELECT count(*) FROM storage.objects) = :'expected_storage_objects'::bigint
+              THEN 'OK: Storage metadata matches the exported object manifest'
+            ELSE 'ERROR: Storage metadata count differs from the exported object manifest'
+          END;
+          SQL
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: supabase stop --no-backup
