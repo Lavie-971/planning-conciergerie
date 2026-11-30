@@ -1,5 +1,7 @@
 name: Encrypted Supabase backup
 
+# Fresh pre-cutover verification run after the isolated baseline rehearsal (no behavior change).
+
 on:
   schedule:
     - cron: "17 4 * * 0"
