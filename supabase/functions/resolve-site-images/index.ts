@@ -29,6 +29,12 @@ Deno.serve(async (req: Request) => {
       const { data: authData, error: authError } = await admin.auth.getUser(token);
       if (authError || !authData.user) return reply({ error: "Session invalide." }, 401);
       ownerId = authData.user.id;
+      const { data: profile, error: profileError } = await admin
+        .from("user_profiles").select("status").eq("user_id", ownerId).maybeSingle();
+      if (profileError) throw profileError;
+      if (!profile || profile.status !== "approved") {
+        return reply({ error: "Compte non autorisé à modifier ce site." }, 403);
+      }
       // Make the legacy image bucket private without deleting its archived files.
       const { error: legacyBucketError } = await admin.storage.updateBucket("site-images", { public: false });
       if (legacyBucketError) throw legacyBucketError;
