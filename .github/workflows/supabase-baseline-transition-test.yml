@@ -26,6 +26,7 @@ jobs:
       PGPASSWORD: baseline_test_password
       TEST_DATABASE_URL: postgresql://supabase_admin:baseline_test_password@127.0.0.1:54322/postgres
       TEST_DATABASE_URL_POSTGRES: postgresql://postgres:baseline_postgres_password@127.0.0.1:54322/postgres
+      # Every migration repair/list/db-push command below must target this localhost-only test URL.
       BASELINE_VERSION: "20261130150000"
     services:
       postgres:
