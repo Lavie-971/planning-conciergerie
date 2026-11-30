@@ -26,6 +26,8 @@ def verify(manifest_path: Path, storage_root: Path) -> int:
         raise SystemExit("Invalid Storage manifest: objects must be a list")
 
     total = 0
+    checksum_verified = 0
+    legacy_without_checksum = 0
     seen = set()
     for item in objects:
         if not isinstance(item, dict):
@@ -38,7 +40,9 @@ def verify(manifest_path: Path, storage_root: Path) -> int:
             raise SystemExit("Invalid bucket or object path in manifest")
         if not isinstance(expected, int) or expected < 0:
             raise SystemExit(f"Invalid byte count for {bucket}/{name}")
-        if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+        if expected_hash is None:
+            legacy_without_checksum += 1
+        elif not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
             raise SystemExit(f"Invalid SHA-256 checksum for {bucket}/{name}")
         parts = name.split("/")
         if any(part in ("", ".", "..") for part in parts):
@@ -57,8 +61,10 @@ def verify(manifest_path: Path, storage_root: Path) -> int:
             raise SystemExit(
                 f"Size mismatch for {bucket}/{name}: expected {expected}, got {actual}"
             )
-        if sha256_file(path) != expected_hash:
-            raise SystemExit(f"SHA-256 mismatch for {bucket}/{name}")
+        if expected_hash is not None:
+            if sha256_file(path) != expected_hash:
+                raise SystemExit(f"SHA-256 mismatch for {bucket}/{name}")
+            checksum_verified += 1
         total += actual
 
     if payload.get("object_count") != len(objects):
@@ -67,8 +73,9 @@ def verify(manifest_path: Path, storage_root: Path) -> int:
         raise SystemExit("Manifest total_bytes does not match restored files")
     print(len(objects))
     print(
-        f"OK Storage restore archive: {len(objects)} objects, "
-        f"{total} bytes, all paths and sizes verified.",
+        f"OK Storage restore archive: {len(objects)} objects, {total} bytes, "
+        f"{checksum_verified} SHA-256 checksums verified, "
+        f"{legacy_without_checksum} legacy objects without checksums.",
         file=sys.stderr,
     )
     return 0
