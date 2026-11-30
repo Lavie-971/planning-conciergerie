@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { jwtSubject, matcher, buildGroqContext, keepFields, selectContextForVoiceRequest, sanitizeAgendaDescription } from "./index.ts";
+import { jwtSubject, matcher, buildGroqContext, keepFields, selectContextForVoiceRequest, sanitizeAgendaDescription, serviceRoleCredentials, serviceRoleHeaders } from "./index.ts";
 import { GROQ_SYSTEM_PROMPT, SYSTEM_PROMPT } from "./prompts.ts";
 
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -8,6 +8,24 @@ const token = encode({ alg: "ES256" }) + "." + encode({ sub: uid, role: "authent
 
 assert.equal(jwtSubject("Bearer " + token), uid);
 assert.equal(jwtSubject("Bearer invalid"), null);
+
+const secretCredentials = serviceRoleCredentials({
+  SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_test" }),
+  SUPABASE_SERVICE_ROLE_KEY: "legacy-jwt",
+});
+assert.deepEqual(secretCredentials, { key: "sb_secret_test", legacyJwt: false });
+assert.deepEqual(serviceRoleHeaders(secretCredentials), {
+  apikey: "sb_secret_test",
+  "Content-Type": "application/json",
+});
+const legacyCredentials = serviceRoleCredentials({ SUPABASE_SERVICE_ROLE_KEY: "legacy-jwt" });
+assert.deepEqual(legacyCredentials, { key: "legacy-jwt", legacyJwt: true });
+assert.deepEqual(serviceRoleHeaders(legacyCredentials), {
+  apikey: "legacy-jwt",
+  "Content-Type": "application/json",
+  Authorization: "Bearer legacy-jwt",
+});
+assert.equal(serviceRoleCredentials({}), null);
 
 assert.ok(matcher("le client est arrivée hier et a payé")(["arrivée"]));
 assert.ok(matcher("annule la résa de martin")(["annul*"]));
