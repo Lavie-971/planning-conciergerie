@@ -129,6 +129,8 @@ jobs:
             cat "$RUNNER_TEMP/baseline/extensions.sql"
             # Temporarily suppress platform default EXECUTE grants while recreating functions.
             # The captured ALTER DEFAULT PRIVILEGES statements at the end restore production defaults.
+            echo "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;"
+            echo "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;"
             echo "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;"
             echo "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;"
             cat "$RUNNER_TEMP/baseline/app-schema.sql"
