@@ -1,0 +1,54 @@
+name: Supabase backup connection check
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/prepare-supabase-db-url.py"
+      - ".github/workflows/supabase-backup-connection-check.yml"
+      - ".github/workflows/supabase-encrypted-backup.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-backup-connection-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check database secret is present
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error::Missing GitHub Actions secret: SUPABASE_DB_URL"
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Normalize connection URI without exposing credentials
+        run: python scripts/prepare-supabase-db-url.py
+
+      - name: Verify live PostgreSQL authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$SUPABASE_DB_URL" --no-password --no-psqlrc \
+            --set=ON_ERROR_STOP=1 \
+            --command="SELECT current_database() AS database, current_user AS role;"
