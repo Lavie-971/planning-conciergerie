@@ -3,7 +3,7 @@ name: Supabase restore verification
 on:
   push:
     branches:
-      - fix/audit-five-phases-2026-11
+      - fix/audit-corrections-2026-11
     paths:
       - ".github/workflows/supabase-restore-verification.yml"
       - "scripts/verify-supabase-restore.py"
@@ -54,7 +54,7 @@ jobs:
       PGPASSWORD: restore_test_password
     services:
       postgres:
-        image: supabase/postgres:17.6.1.136
+        image: supabase/postgres:17.12.0.000
         env:
           POSTGRES_PASSWORD: restore_test_password
           POSTGRES_USER: supabase_admin
@@ -139,8 +139,9 @@ jobs:
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-client-17
           pg_restore --version
+          pg_restore --version | grep -Eq ' 17\\.'
 
       - name: Wait for the isolated Supabase PostgreSQL 17 service
         run: pg_isready --host 127.0.0.1 --port 54322 --username supabase_admin --dbname postgres
