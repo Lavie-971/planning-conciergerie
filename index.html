@@ -3789,7 +3789,7 @@ function vxPeriod(t, prefer){
   const monday = () => addDaysISO(today, -((vxDow(today) + 6) % 7));
   if(/\b(?:semaine prochaine|semaine suivante|la semaine d apres|semaine qui vient|prochaine semaine)\b/.test(t)){ const s = addDaysISO(monday(),7); return mk(s, addDaysISO(s,7), 'la semaine prochaine', 'range'); }
   if(/\b(?:semaine derniere|semaine precedente|semaine passee|derniere semaine)\b/.test(t)){ const s = addDaysISO(monday(),-7); return mk(s, addDaysISO(s,7), 'la semaine dernière', 'range'); }
-  if(/\b(?:cette semaine|de la semaine|la semaine|sur la semaine)\b/.test(t)){ const mon = monday(), end = addDaysISO(mon,7); return mk(prefer === 'future' && mon < today ? today : mon, end, 'cette semaine', 'range'); }
+  if(/\b(?:cette semaine|de la semaine|la semaine|sur la semaine)\b/.test(t)){ const mon = monday(), end = addDaysISO(mon,7); return mk(mon, end, 'cette semaine', 'range'); }
   m = t.match(/\b(\d{1,3}) (?:prochains? )?jours?\b/);
   if(m && /prochain|a venir|suivant/.test(t) && +m[1] >= 2 && +m[1] <= 366) return mk(today, addDaysISO(today, +m[1]), 'les ' + m[1] + ' prochains jours', 'range', { rolling:true });
   if(/\b(?:quinzaine|quinze jours)\b/.test(t)) return mk(today, addDaysISO(today,15), 'les quinze prochains jours', 'range', { rolling:true });
@@ -4338,10 +4338,23 @@ VXH.unpaid = F => {
 };
 
 /* --- Agenda / ménages --- */
+function vxEventDay(ev){
+  if(!ev || !ev.start_at) return '';
+  try{
+    if(typeof agendaDateValue === 'function') return agendaDateValue(ev.start_at).slice(0,10);
+  }catch(e){}
+  return String(ev.start_at).slice(0,10);
+}
+function vxEventCategory(ev){
+  return vxNorm(String(ev && ev.category || '')).replace(/[ _-]+/g,'');
+}
 function vxAgendaList(F, cat){
   const p = vxPeriodOr(F, 'future', 8, 'les 7 prochains jours');
-  let list = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(ev => ev && ev.start_at && ev.start_at.slice(0,10) >= p.start && ev.start_at.slice(0,10) < p.end);
-  if(cat) list = list.filter(ev => ev.category === cat);
+  let list = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(ev => {
+    const day = vxEventDay(ev);
+    return day && day >= p.start && day < p.end;
+  });
+  if(cat) list = list.filter(ev => vxEventCategory(ev) === vxNorm(cat).replace(/[ _-]+/g,''));
   if(F.apts.length) list = list.filter(ev => F.apts.some(a => String(a.id) === String(ev.apartment_id)));
   // recherche libre (« quand passe le plombier ? »)
   const key = F.words.filter(w => w.length >= 4 && !VX_STOP.has(w) && !VX_RE.agenda.test(w) && !F.apts.some(a => vxNorm(a.name).includes(w)));
@@ -4353,7 +4366,7 @@ function vxAgendaList(F, cat){
   return { list, p };
 }
 function vxNextEvent(F, cat, afterISO){
-  const ev = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(e => e && e.start_at && e.start_at.slice(0,10) >= afterISO && (!cat || e.category === cat) && (!F.apts.length || F.apts.some(a => String(a.id) === String(e.apartment_id)))).sort((a, b) => a.start_at.localeCompare(b.start_at))[0];
+  const ev = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(e => e && e.start_at && vxEventDay(e) >= afterISO && (!cat || vxEventCategory(e) === vxNorm(cat).replace(/[ _-]+/g,'')) && (!F.apts.length || F.apts.some(a => String(a.id) === String(e.apartment_id)))).sort((a, b) => agendaDateValue(a.start_at).localeCompare(agendaDateValue(b.start_at)))[0];
   if(!ev) return '';
   const apt = apartments.find(a => String(a.id) === String(ev.apartment_id));
   return ' Le prochain est « ' + (ev.title || 'événement') + ' »' + (apt ? ' (' + apt.name + ')' : '') + ' ' + vxDayLabel(ev.start_at.slice(0,10)) + '.';
@@ -4361,7 +4374,7 @@ function vxNextEvent(F, cat, afterISO){
 const VX_CAT_LABEL = { menage:'ménage', maintenance:'maintenance', proprietaire:'propriétaire', administratif:'administratif', personnel:'personnel' };
 VXH.clean = F => {
   const { list, p } = vxAgendaList(F, 'menage');
-  const sameDay = ev => { const d = ev.start_at.slice(0,10); return bookings.some(b => vxActive(b) && String(b.apartmentId) === String(ev.apartment_id) && b.checkin === d); };
+  const sameDay = ev => { const d = vxEventDay(ev); return bookings.some(b => vxActive(b) && String(b.apartmentId) === String(ev.apartment_id) && b.checkin === d); };
   if(!list.length){
     const deps = bookings.filter(b => vxActive(b) && b.checkout >= p.start && b.checkout < p.end && (!F.apts.length || F.apts.some(a => String(a.id) === String(b.apartmentId)))).sort((a, b) => a.checkout.localeCompare(b.checkout));
     if(!deps.length) return vxR('Aucun ménage planifié dans l’Agenda ' + p.label + ', et aucun départ à nettoyer.' + vxNextEvent(F, 'menage', p.end), { intent:'clean', chips:VX_CHIPS.agenda });
@@ -4369,10 +4382,10 @@ VXH.clean = F => {
     return vxR('Aucun ménage planifié dans l’Agenda ' + p.label + '. Départs à prévoir :', { intent:'clean', items, more, speech:'Aucun ménage planifié ' + p.label + '. Départs à prévoir : ' + vxSay(deps, b => vxAptName(b.apartmentId) + ' ' + vxDayLabel(b.checkout), 4) + '.', chips:VX_CHIPS.agenda });
   }
   const { items, more } = vxItems(list, ev => {
-    const apt = apartments.find(a => String(a.id) === String(ev.apartment_id)), d = ev.start_at.slice(0,10);
+    const apt = apartments.find(a => String(a.id) === String(ev.apartment_id)), d = vxEventDay(ev);
     return { t:apt ? apt.name : (ev.title || 'Ménage'), s:vxDayLabel(d) + ' à ' + new Date(ev.start_at).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }), b:sameDay(ev) ? 'arrivée le jour même' : '', c:sameDay(ev) ? 'annulation' : 'paye' };
   }, F);
-  return vxR(vxPlural(list.length, 'ménage') + ' planifié' + (list.length > 1 ? 's' : '') + ' ' + p.label + ' :', { intent:'clean', items, more, speech: vxPlural(list.length, 'ménage') + ' ' + p.label + ' : ' + vxSay(list, ev => { const apt = apartments.find(a => String(a.id) === String(ev.apartment_id)); return (apt ? apt.name : 'logement non précisé') + ' ' + vxDayLabel(ev.start_at.slice(0,10)) + (sameDay(ev) ? ', arrivée le jour même' : ''); }, 4) + '.', chips:VX_CHIPS.agenda });
+  return vxR(vxPlural(list.length, 'ménage') + ' planifié' + (list.length > 1 ? 's' : '') + ' ' + p.label + ' :', { intent:'clean', items, more, speech: vxPlural(list.length, 'ménage') + ' ' + p.label + ' : ' + vxSay(list, ev => { const apt = apartments.find(a => String(a.id) === String(ev.apartment_id)); return (apt ? apt.name : 'logement non précisé') + ' ' + vxDayLabel(vxEventDay(ev)) + (sameDay(ev) ? ', arrivée le jour même' : ''); }, 4) + '.', chips:VX_CHIPS.agenda });
 };
 VXH.agenda = F => {
   const { list, p } = vxAgendaList(F, F.category === 'menage' ? null : F.category);
@@ -4380,9 +4393,9 @@ VXH.agenda = F => {
   if(!list.length) return vxR('Rien de prévu dans l’Agenda' + catLabel + ' ' + p.label + '.' + vxNextEvent(F, F.category === 'menage' ? null : F.category, p.end), { intent:'agenda', chips:VX_CHIPS.agenda });
   const { items, more } = vxItems(list, ev => {
     const apt = apartments.find(a => String(a.id) === String(ev.apartment_id));
-    return { t:ev.title || vxCap(VX_CAT_LABEL[ev.category] || 'Événement'), s:vxDayLabel(ev.start_at.slice(0,10)) + ' à ' + new Date(ev.start_at).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }) + (apt ? ' • ' + apt.name : ev.location ? ' • ' + ev.location : ''), b:VX_CAT_LABEL[ev.category] || '' };
+    return { t:ev.title || vxCap(VX_CAT_LABEL[vxEventCategory(ev)] || 'Événement'), s:vxDayLabel(vxEventDay(ev)) + ' à ' + new Date(ev.start_at).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }) + (apt ? ' • ' + apt.name : ev.location ? ' • ' + ev.location : ''), b:VX_CAT_LABEL[vxEventCategory(ev)] || '' };
   }, F);
-  return vxR(vxPlural(list.length, 'événement') + ' dans l’Agenda' + catLabel + ' ' + p.label + ' :', { intent:'agenda', items, more, speech: vxPlural(list.length, 'événement') + ' ' + p.label + ' : ' + vxSay(list, ev => (ev.title || 'événement') + ' ' + vxDayLabel(ev.start_at.slice(0,10)) + ' à ' + new Date(ev.start_at).getHours() + ' h' + (new Date(ev.start_at).getMinutes() ? String(new Date(ev.start_at).getMinutes()).padStart(2,'0') : ''), F.verbose ? 8 : 4) + '.', chips:VX_CHIPS.agenda });
+  return vxR(vxPlural(list.length, 'événement') + ' dans l’Agenda' + catLabel + ' ' + p.label + ' :', { intent:'agenda', items, more, speech: vxPlural(list.length, 'événement') + ' ' + p.label + ' : ' + vxSay(list, ev => (ev.title || 'événement') + ' ' + vxDayLabel(vxEventDay(ev)) + ' à ' + new Date(ev.start_at).getHours() + ' h' + (new Date(ev.start_at).getMinutes() ? String(new Date(ev.start_at).getMinutes()).padStart(2,'0') : ''), F.verbose ? 8 : 4) + '.', chips:VX_CHIPS.agenda });
 };
 
 /* --- Résumé de la journée --- */
