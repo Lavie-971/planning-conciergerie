@@ -392,6 +392,27 @@ export type Database = {
           },
         ]
       }
+      public_listing_availability_rate_limits: {
+        Row: {
+          created_at: string
+          id: number
+          ip_hash: string
+          listing_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          ip_hash: string
+          listing_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          ip_hash?: string
+          listing_id?: string
+        }
+        Relationships: []
+      }
       public_listings: {
         Row: {
           amenities: string[]
@@ -923,6 +944,14 @@ export type Database = {
       }
       consume_public_booking_rate_limit: {
         Args: { p_ip_hash: string; p_listing_id: string }
+        Returns: Json
+      }
+      consume_public_listing_availability_rate_limit: {
+        Args: { p_ip_hash: string; p_listing_id: string }
+        Returns: Json
+      }
+      consume_voice_assistant_rate_limit_for_user: {
+        Args: { p_user_id: string }
         Returns: Json
       }
       create_public_booking_request: {
