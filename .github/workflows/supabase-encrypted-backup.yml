@@ -103,7 +103,7 @@ jobs:
           test -s supabase-backup.tar.gz.gpg
           echo "Encrypted backup verified; plaintext files removed from the runner."
 
-      - name: Store encrypted backup for 30 days
+      - name: Store encrypted backup for 14 days
         uses: actions/upload-artifact@v7
         with:
           name: supabase-backup-${{ github.run_id }}
@@ -111,4 +111,4 @@ jobs:
             supabase-backup.tar.gz.gpg
             supabase-backup.tar.gz.gpg.sha256
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
