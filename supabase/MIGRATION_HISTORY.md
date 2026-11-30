@@ -2,9 +2,7 @@
 
 Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 novembre 2026.
 
-<badge>47 migrations appliquées et 47 sources SQL restaurées depuis `supabase_migrations.schema_migrations`.</badge>
-
-Les fichiers ont été reconstruits à partir des tableaux `statements` conservés par PostgreSQL, et non réécrits de mémoire. Ils n'ont pas été rejoués sur la base de production.
+**49 migrations appliquées et 49 sources SQL présentes dans GitHub.** Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
 
 | Version | Nom enregistré dans Supabase | Source SQL |
 |---|---|---|
@@ -55,3 +53,5 @@ Les fichiers ont été reconstruits à partir des tableaux `statements` conserv�
 | `20261129224033` | `20261130100000_secure_public_listings_view` | [20261129224033_20261130100000_secure_public_listings_view.sql](migrations/20261129224033_20261130100000_secure_public_listings_view.sql) |
 | `20261130005707` | `harden_privileged_functions_and_enable_owner_self_service` | [20261130005707_harden_privileged_functions_and_enable_owner_self_service.sql](migrations/20261130005707_harden_privileged_functions_and_enable_owner_self_service.sql) |
 | `20261130010056` | `disable_owner_portal_for_paused_accounts` | [20261130010056_disable_owner_portal_for_paused_accounts.sql](migrations/20261130010056_disable_owner_portal_for_paused_accounts.sql) |
+| `20261130010458` | `hide_public_sites_for_paused_accounts` | [20261130010458_hide_public_sites_for_paused_accounts.sql](migrations/20261130010458_hide_public_sites_for_paused_accounts.sql) |
+| `20261130010537` | `hide_public_availability_for_paused_accounts` | [20261130010537_hide_public_availability_for_paused_accounts.sql](migrations/20261130010537_hide_public_availability_for_paused_accounts.sql) |
