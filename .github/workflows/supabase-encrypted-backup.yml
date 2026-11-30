@@ -84,16 +84,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
+          passphrase_file="$RUNNER_TEMP/backup-passphrase"
+          trap 'rm -f "$passphrase_file"' EXIT
+          printf '%s' "$BACKUP_PASSPHRASE" > "$passphrase_file"
           tar -czf supabase-backup.tar.gz backup
           gpg --batch --yes --pinentry-mode loopback \
-            --passphrase "$BACKUP_PASSPHRASE" \
+            --passphrase-file "$passphrase_file" \
             --symmetric --cipher-algo AES256 \
             --output supabase-backup.tar.gz.gpg \
             supabase-backup.tar.gz
+          gpg --batch --pinentry-mode loopback \
+            --passphrase-file "$passphrase_file" \
+            --decrypt supabase-backup.tar.gz.gpg | tar -tzf - >/dev/null
           sha256sum supabase-backup.tar.gz.gpg > supabase-backup.tar.gz.gpg.sha256
           rm -rf backup supabase-backup.tar.gz
+          unset BACKUP_PASSPHRASE
           test -s supabase-backup.tar.gz.gpg
-          echo "Encrypted backup ready; plaintext files removed from the runner."
+          echo "Encrypted backup verified; plaintext files removed from the runner."
 
       - name: Store encrypted backup for 30 days
         uses: actions/upload-artifact@v4
