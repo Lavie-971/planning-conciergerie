@@ -94,7 +94,9 @@ jobs:
             --passphrase-file "$passphrase_file" \
             --decrypt --output supabase-backup.tar.gz \
             supabase-backup.tar.gz.gpg
-          tar -tzf supabase-backup.tar.gz | grep -q '^backup/database/planning-conciergerie.dump$'
+          archive_list="$RUNNER_TEMP/backup-archive-list.txt"
+          tar -tzf supabase-backup.tar.gz > "$archive_list"
+          grep -qx 'backup/database/planning-conciergerie.dump' "$archive_list"
           tar -xzf supabase-backup.tar.gz
           test -s backup/database/planning-conciergerie.dump
           rm -f supabase-backup.tar.gz supabase-backup.tar.gz.gpg supabase-backup.tar.gz.gpg.sha256
@@ -105,6 +107,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
+          pg_restore --version | grep -q ' 17\\.'
 
       - name: Restore the database into an isolated PostgreSQL 17 instance
         shell: bash
