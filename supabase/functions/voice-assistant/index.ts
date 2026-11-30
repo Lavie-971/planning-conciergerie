@@ -147,6 +147,89 @@ function parseJsonObject(text: string): Json | null {
   }
 }
 
+/** Contrôle déterministe avant d'autoriser une action issue de l'IA. */
+export function validateVoiceResult(result: Json, context: Json): string | null {
+  const fail = (message: string) => message;
+  const action = String(result.action || "unknown");
+  const type = String(result.objectType || "unknown");
+  if (!["create", "update", "delete", "unknown"].includes(action)) return fail("Je n'ai pas compris l'action demandée. Peux-tu la reformuler ?");
+  if (!["reservation", "agenda", "apartment", "unknown"].includes(type)) return fail("Je n'ai pas identifié l'élément concerné. Peux-tu préciser ?");
+  if (action === "unknown" || type === "unknown") return null;
+
+  const validDate = (value: unknown) => {
+    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const [y, m, d] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  };
+  for (const key of ["startDate", "endDate"]) {
+    if (result[key] && !validDate(result[key])) return fail("La date reconnue n'est pas certaine. Peux-tu la redire avec le jour, le mois et l'année ?");
+  }
+  if (result.startDate && result.endDate && String(result.endDate) < String(result.startDate)) {
+    return fail("La date de départ semble antérieure à la date d'arrivée. Peux-tu confirmer les deux dates ?");
+  }
+  for (const key of ["startTime", "endTime", "checkinTime", "checkoutTime", "flightTime"]) {
+    if (result[key] && (typeof result[key] !== "string" || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(String(result[key])))) {
+      return fail("Une heure n'a pas été reconnue avec assez de précision. Peux-tu la confirmer ?");
+    }
+  }
+  const ranges: Record<string, [number, number]> = {
+    adults: [0, 50], children: [0, 50], babies: [0, 50],
+    pricePerNight: [0, 10000000], total: [0, 10000000],
+    commissionPercent: [0, 100], commissionAmount: [0, 10000000],
+    depositAmount: [0, 10000000], bedroomCount: [0, 100],
+    maxGuests: [0, 500], cleaningDurationMinutes: [0, 1440],
+  };
+  for (const [key, [min, max]] of Object.entries(ranges)) {
+    const value = result[key];
+    if (value === null || value === undefined || value === "") continue;
+    if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+      return fail("Une valeur reconnue paraît incohérente. Peux-tu la confirmer avant de continuer ?");
+    }
+  }
+  const rows = (key: string) => Array.isArray(context[key]) ? context[key] as Json[] : [];
+  const norm = (value: unknown) => String(value ?? "").trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("fr");
+  const apartments = rows("logements");
+  if (result.apartmentName && !apartments.some((a) => norm(a.name || a.apartmentName) === norm(result.apartmentName))) {
+    return fail("Je ne retrouve pas exactement ce logement dans tes logements. Peux-tu confirmer son nom ?");
+  }
+  if (type === "reservation" && (action === "update" || action === "delete")) {
+    const target = rows("reservations").find((b) => String(b.id) === String(result.target || ""));
+    if (!target) return fail("Je ne peux pas identifier avec certitude la réservation. Précise le nom du client et le logement.");
+    if (result.client && norm(result.client) !== norm(target.client)) {
+      return fail("Le nom reconnu ne correspond pas au client de la réservation ciblée. Confirme le bon client.");
+    }
+  }
+  if (type === "agenda" && (action === "update" || action === "delete")) {
+    if (!rows("agenda").some((e) => String(e.id) === String(result.target || ""))) {
+      return fail("Je ne retrouve pas avec certitude l'événement Agenda. Précise son titre et sa date.");
+    }
+  }
+  if (type === "apartment" && (action === "update" || action === "delete")) {
+    if (!apartments.some((a) => String(a.id) === String(result.target || ""))) {
+      return fail("Je ne retrouve pas avec certitude le logement à modifier. Précise son nom exact.");
+    }
+  }
+  const allowed = (values: unknown, value: unknown) => {
+    if (!value) return true;
+    const keys = (Array.isArray(values) ? values : []).map((v) =>
+      typeof v === "string" ? v : v && typeof v === "object" ? String((v as Json).key || "") : ""
+    ).filter(Boolean);
+    return keys.includes(String(value));
+  };
+  if (!allowed(context.statuts, result.status)) return fail("Ce statut ne correspond à aucun statut disponible. Peux-tu préciser lequel ?");
+  if (!allowed(context.origines, result.source)) return fail("Cette origine ne correspond à aucune plateforme disponible. Peux-tu préciser ?");
+  if (result.services !== undefined && result.services !== null) {
+    if (!Array.isArray(result.services)) return fail("Je n'ai pas compris les prestations demandées. Peux-tu les redire ?");
+    for (const service of result.services) {
+      if (!service || typeof service !== "object" || !String((service as Json).label || "").trim()) return fail("Le nom d'une prestation n'est pas clair. Peux-tu le préciser ?");
+      const price = (service as Json).price;
+      if (price !== null && price !== undefined && (typeof price !== "number" || !Number.isFinite(price) || price < 0 || price > 10000000)) return fail("Le prix d'une prestation semble incorrect. Peux-tu le confirmer ?");
+    }
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Gemini : course entre modèles
 // ---------------------------------------------------------------------------
@@ -490,6 +573,12 @@ export async function handler(req: Request): Promise<Response> {
         error: "Les services d'interprétation sont momentanément indisponibles. Réessaie dans quelques instants.",
         code: "AI_SERVICE_UNAVAILABLE",
       }, 503);
+    }
+
+    const validationIssue = validateVoiceResult(interpretedResult, contexte);
+    if (validationIssue) {
+      console.warn("Interprétation vocale mise en attente par validation :", validationIssue);
+      interpretedResult = { action: "unknown", objectType: "unknown", answer: "", clarification: validationIssue };
     }
 
     if (readOnly) {
