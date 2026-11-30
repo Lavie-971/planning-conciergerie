@@ -3841,7 +3841,8 @@ function vxPeriod(t, prefer){
 }
 
 /* ---------- Accès aux données ---------- */
-const vxActive = b => !!b && b.status !== 'annulation' && b.status !== 'nemeconcerne';
+// Une indisponibilité bloque le calendrier, mais ne représente pas un voyageur ni un séjour.
+const vxActive = b => !!b && !['annulation','nemeconcerne','indisponible'].includes(b.status);
 const vxBlocking = b => !!b && BLOCKING_STATUSES.includes(b.status);
 const vxAptName = id => { const a = apartments.find(x => String(x.id) === String(id)); return a ? a.name : 'logement inconnu'; };
 const vxStatusLabel = k => (STATUSES.find(s => s.key === k) || {}).label || k || 'statut non précisé';
@@ -4003,11 +4004,27 @@ function vxFeatures(phrase){
 /* ---------- Calculs réutilisables ---------- */
 function vxOccupiedNights(aptId, start, end){
   const n = Math.max(0, Math.round((utcVal(end) - utcVal(start)) / 86400000));
-  const used = bookings.filter(b => String(b.apartmentId) === String(aptId) && vxBlocking(b) && vxOverlap(b, start, end))
-    .reduce((sum, b) => {
-      const s = b.checkin < start ? start : b.checkin, e = b.checkout > end ? end : b.checkout;
-      return sum + Math.max(0, Math.round((utcVal(e) - utcVal(s)) / 86400000));
-    }, 0);
+  const intervals = bookings
+    .filter(b => String(b.apartmentId) === String(aptId) && vxBlocking(b) && vxOverlap(b, start, end))
+    .map(b => ({
+      start: b.checkin < start ? start : b.checkin,
+      end: b.checkout > end ? end : b.checkout
+    }))
+    .filter(x => x.start < x.end)
+    .sort((a,b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+  // Fusionner les périodes qui se chevauchent pour ne jamais compter deux fois
+  // une même nuit lorsqu'il existe un conflit de réservations.
+  let used = 0, cursor = null;
+  intervals.forEach(x => {
+    if(cursor === null){ cursor = { start:x.start, end:x.end }; return; }
+    if(x.start <= cursor.end){
+      if(x.end > cursor.end) cursor.end = x.end;
+    }else{
+      used += Math.max(0, Math.round((utcVal(cursor.end)-utcVal(cursor.start))/86400000));
+      cursor = { start:x.start, end:x.end };
+    }
+  });
+  if(cursor) used += Math.max(0, Math.round((utcVal(cursor.end)-utcVal(cursor.start))/86400000));
   return { used: Math.min(n, used), n };
 }
 function vxRevenue(start, end, aptSet, source){
@@ -4369,7 +4386,7 @@ function vxNextEvent(F, cat, afterISO){
   const ev = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(e => e && e.start_at && vxEventDay(e) >= afterISO && (!cat || vxEventCategory(e) === vxNorm(cat).replace(/[ _-]+/g,'')) && (!F.apts.length || F.apts.some(a => String(a.id) === String(e.apartment_id)))).sort((a, b) => agendaDateValue(a.start_at).localeCompare(agendaDateValue(b.start_at)))[0];
   if(!ev) return '';
   const apt = apartments.find(a => String(a.id) === String(ev.apartment_id));
-  return ' Le prochain est « ' + (ev.title || 'événement') + ' »' + (apt ? ' (' + apt.name + ')' : '') + ' ' + vxDayLabel(ev.start_at.slice(0,10)) + '.';
+  return ' Le prochain est « ' + (ev.title || 'événement') + ' »' + (apt ? ' (' + apt.name + ')' : '') + ' ' + vxDayLabel(vxEventDay(ev)) + '.';
 }
 const VX_CAT_LABEL = { menage:'ménage', maintenance:'maintenance', proprietaire:'propriétaire', administratif:'administratif', personnel:'personnel' };
 VXH.clean = F => {
@@ -4404,7 +4421,7 @@ VXH.brief = F => {
   const act = bookings.filter(b => vxActive(b));
   const arr = act.filter(b => b.checkin >= p.start && b.checkin < p.end), dep = act.filter(b => b.checkout >= p.start && b.checkout < p.end);
   const here = apartments.filter(a => bookings.some(b => String(b.apartmentId) === String(a.id) && vxBlocking(b) && b.status !== 'indisponible' && b.checkin <= p.start && b.checkout > p.start));
-  const events = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(ev => ev && ev.start_at && ev.start_at.slice(0,10) >= p.start && ev.start_at.slice(0,10) < p.end);
+  const events = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(ev => ev && ev.start_at && vxEventDay(ev) >= p.start && vxEventDay(ev) < p.end);
   const opts = bookings.filter(b => b.status === 'option' && b.checkout >= todayISO()).length;
   const items = [
     { t:'Arrivées', s: arr.length ? vxSay(arr, b => (b.client || 'client sans nom') + ' (' + vxAptName(b.apartmentId) + ')', 4) : 'Aucune', b:String(arr.length), c: arr.length ? 'paye' : '' },
@@ -4580,7 +4597,8 @@ VXH.list = F => {
   if(p) list = list.filter(b => vxOverlap(b, p.start, p.end)); else list = list.filter(b => b.checkout >= today);
   if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
   if(F.source) list = list.filter(b => b.source === F.source);
-  if(F.status) list = list.filter(b => b.status === F.status); else list = list.filter(b => b.status !== 'nemeconcerne');
+  if(F.status) list = list.filter(b => b.status === F.status);
+  else list = list.filter(b => !['nemeconcerne','indisponible'].includes(b.status));
   list.sort((a, b) => a.checkin.localeCompare(b.checkin));
   const what = (F.status ? vxStatusAdj(F.status, list.length) + ' ' : '');
   const lab = p ? p.label : 'à venir', who = (F.apts.length ? ' (' + vxList(F.apts.map(a => a.name)) + ')' : '') + (F.source ? ' via ' + (SOURCES.find(s => s.key === F.source) || {}).label : '');
@@ -4628,7 +4646,18 @@ VXH.client = (F, rec, viaPronoun) => {
   const today = todayISO();
   let bk = rec ? rec.bookings.slice() : [bookings.find(b => String(b.id) === String(vxCtx.bookingId || voiceLastBookingId))].filter(Boolean);
   if(!bk.length) return null;
+  const requestedPeriod = F.period('auto');
+  if(requestedPeriod && rec){
+    bk = bk.filter(b => b.checkin && b.checkout && vxOverlap(b, requestedPeriod.start, requestedPeriod.end));
+    if(!bk.length) return vxR('Je ne trouve aucun séjour de ' + (rec.name || 'ce client') + ' ' + requestedPeriod.label + '. Je préfère ne pas choisir une autre réservation.', { intent:'client' });
+  }
+  if(F.apts.length) bk = bk.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
+  if(!bk.length) return vxR('Je ne trouve pas de séjour correspondant à ce logement pour ce client.', { intent:'client' });
   bk.sort((a, b) => { const fa = a.checkout >= today ? 0 : 1, fb = b.checkout >= today ? 0 : 1; return fa - fb || (fa === 0 ? a.checkin.localeCompare(b.checkin) : b.checkin.localeCompare(a.checkin)); });
+  if(bk.length > 1 && rec){
+    const choices = bk.slice(0,6).map(b => ({ t:vxAptName(b.apartmentId), s:(b.checkin ? vxDateDay(b.checkin) : 'arrivée inconnue') + ' → ' + (b.checkout ? vxDateDay(b.checkout) : 'départ inconnu'), b:vxStatusLabel(b.status) }));
+    return vxR('Plusieurs séjours correspondent à ' + (rec.name || 'ce client') + '. Précise le logement ou les dates pour que je ne mélange pas ses réservations.', { intent:'client', items:choices, more:Math.max(0,bk.length-choices.length) });
+  }
   const b = bk[0], name = b.client || 'Ce client';
   vxCtx.bookingId = b.id; vxCtx.focusType = 'booking'; voiceLastBookingId = b.id;
   const field = (VX_FIELDS.find(([, re]) => re.test(F.t)) || [])[0];
