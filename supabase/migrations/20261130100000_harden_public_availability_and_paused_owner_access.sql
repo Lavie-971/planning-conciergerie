@@ -209,7 +209,17 @@ AS $function$
       AND a.deleted = false
       AND CASE
         WHEN NULLIF(pg_catalog.btrim(a.public_contract_end_date), '') IS NULL THEN true
-        WHEN a.public_contract_end_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+        WHEN pg_catalog.char_length(a.public_contract_end_date) = 10
+          AND a.public_contract_end_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+          THEN a.public_contract_end_date::date >= (pg_catalog.now() AT TIME ZONE 'America/Guadeloupe')::date
+        ELSE false
+      END
+  );
+$function$;
+
+REVOKE ALL ON FUNCTION private.is_public_listing_active(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.is_public_listing_active(uuid, text) TO anon, authenticated, service_role;
+
 CREATE POLICY "Anon can read published listings for enabled sites"
 ON public.public_listings
 FOR SELECT
