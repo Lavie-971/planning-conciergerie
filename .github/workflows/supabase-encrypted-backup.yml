@@ -49,7 +49,7 @@ jobs:
       - name: Install PostgreSQL client and Python dependency
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-client-17
           python -m pip install --disable-pip-version-check requests
 
       - name: Prepare database connection for Supabase pooler
@@ -73,6 +73,8 @@ jobs:
             --no-owner \
             --no-acl \
             --file=backup/database/planning-conciergerie.dump
+          pg_dump --version | grep -Eq ' 17\\.'
+          pg_restore --version | grep -Eq ' 17\\.'
           pg_restore --list backup/database/planning-conciergerie.dump >/dev/null
           echo "Database archive created and archive index verified."
 
@@ -114,7 +116,7 @@ jobs:
           test -s supabase-backup.tar.gz.gpg
           echo "Encrypted backup verified; plaintext files removed from the runner."
 
-      - name: Store encrypted backup for 14 days
+      - name: Store encrypted backup for 30 days
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: supabase-backup-${{ github.run_id }}
@@ -122,4 +124,4 @@ jobs:
             supabase-backup.tar.gz.gpg
             supabase-backup.tar.gz.gpg.sha256
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
