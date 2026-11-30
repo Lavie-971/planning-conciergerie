@@ -15,10 +15,10 @@ Ne redéployer une fonction que si sa source, ses secrets et son option `verify_
 
 ## Migrations
 
-- Les migrations SQL présentes ici sont les migrations versionnées dans GitHub.
-- Le projet Supabase contient 47 migrations appliquées au 30 novembre 2026 ; 10 sources SQL sont présentes dans ce dépôt. Les 37 migrations historiques manquantes sont listées dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
-- Les noms et numéros des 10 fichiers présents ont été alignés sur les versions réellement enregistrées dans Supabase afin d'éviter de rejouer des migrations déjà appliquées.
-- Ne jamais rejouer les migrations historiques sur la base de production. Une restauration complète doit être construite à partir d'un instantané de schéma vérifié, puis testée sur un projet séparé avant toute utilisation.
+- Les **47 migrations SQL appliquées** sont maintenant présentes dans ce dépôt.
+- Elles ont été récupérées depuis les tableaux `statements` de `supabase_migrations.schema_migrations`, puis enregistrées sous leurs versions et noms exacts.
+- Les migrations historiques ont été versionnées dans GitHub sans être rejouées sur la base de production.
+- Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
 
 ## Types de base
 
