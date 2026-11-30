@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const checks = [
   ["index.html", ["voiceCommandBtn", "agendaBtn", "addBookingBtn", "owner_portal_create_link", "owner_portal_revoke_link", "ownerSiteShareBackdrop"]],
@@ -13,36 +13,59 @@ for (const [file, markers] of checks) {
   console.log("OK " + file + ": " + markers.length + " contrats d’intégration vérifiés");
 }
 
-const migrationFiles = readdirSync("supabase/migrations").filter(file => {
+const listSqlFiles = directory => readdirSync(directory).filter(file => {
   const version = file.slice(0, 14);
   return version.length === 14 && [...version].every(char => char >= "0" && char <= "9") && file.endsWith(".sql");
 });
+const migrationFiles = listSqlFiles("supabase/migrations");
+const archiveDirectory = "supabase/migrations-archive/legacy";
+const archivedFiles = existsSync(archiveDirectory) ? listSqlFiles(archiveDirectory) : [];
+const isBaselineCandidate = archivedFiles.length > 0;
+const historicalFiles = isBaselineCandidate ? archivedFiles : migrationFiles;
 const ledger = readFileSync("supabase/MIGRATION_HISTORY.md", "utf8");
 const ledgerRows = ledger.split("\n").filter(line => line.startsWith("| `"));
 const ledgerVersions = ledgerRows.map(line => line.split("`")[1]);
-const migrationVersions = migrationFiles.map(file => file.slice(0, 14));
+const historicalVersions = historicalFiles.map(file => file.slice(0, 14));
+const allVersions = [...historicalVersions, ...migrationFiles.map(file => file.slice(0, 14))];
+
 if (new Set(ledgerVersions).size !== ledgerVersions.length) {
   throw new Error("Le registre contient des versions de migration en doublon.");
 }
-if (new Set(migrationVersions).size !== migrationVersions.length) {
-  throw new Error("Le dossier des migrations contient des versions en doublon.");
+if (new Set(allVersions).size !== allVersions.length) {
+  throw new Error("Les dossiers actif et archive contiennent des versions de migration en doublon.");
 }
-if (migrationFiles.length !== ledgerRows.length) {
-  throw new Error("Le nombre de migrations SQL ne correspond pas au registre Supabase.");
+if (historicalFiles.length !== ledgerRows.length) {
+  throw new Error("Le nombre de migrations historiques ne correspond pas au registre Supabase.");
 }
-for (const file of migrationFiles) {
-  if (!ledgerVersions.includes(file.slice(0, 14))) throw new Error("Migration absente du registre : " + file);
+if (isBaselineCandidate) {
+  if (migrationFiles.length !== 1 || !/^20261130150000_baseline_current_application_schema\.sql$/.test(migrationFiles[0])) {
+    throw new Error("La branche candidate doit contenir exactement une baseline active 20261130150000.");
+  }
+  if (Number(migrationFiles[0].slice(0, 14)) <= Math.max(...historicalVersions.map(Number))) {
+    throw new Error("La version de baseline doit être postérieure à toutes les versions historiques.");
+  }
+} else if (migrationFiles.length !== ledgerRows.length) {
+  throw new Error("Le nombre de migrations SQL actives ne correspond pas au registre Supabase.");
+}
+
+for (const file of historicalFiles) {
+  if (!ledgerVersions.includes(file.slice(0, 14))) throw new Error("Migration historique absente du registre : " + file);
 }
 for (const line of ledgerRows) {
   const version = line.split("`")[1];
-  const source = line.match(/\]\((?:migrations\/)?([^)]*\.sql)\)/)?.[1];
+  const source = line.match(/\]\(([^)]*\.sql)\)/)?.[1];
   if (!source) throw new Error("Source SQL absente du registre pour la migration " + version);
   const filename = source.split("/").pop();
-  if (filename.slice(0, 14) !== version || !migrationFiles.includes(filename)) {
+  const expectedPrefix = isBaselineCandidate ? "migrations-archive/legacy/" : "migrations/";
+  if (!source.startsWith(expectedPrefix) || filename.slice(0, 14) !== version || !historicalFiles.includes(filename)) {
     throw new Error("Source SQL du registre absente ou mal nommée : " + filename);
   }
 }
-console.log("OK migrations: " + migrationFiles.length + " fichiers, versions et liens alignés sur le registre");
+if (isBaselineCandidate) {
+  console.log("OK migrations: 1 baseline active, " + archivedFiles.length + " fichiers historiques archivés, versions et liens alignés");
+} else {
+  console.log("OK migrations: " + migrationFiles.length + " fichiers actifs, versions et liens alignés sur le registre");
+}
 
 const config = readFileSync("supabase/config.toml", "utf8");
 const expectedFunctions = [
