@@ -1,0 +1,82 @@
+# Sauvegarde et récupération de Planning Conciergerie
+
+## Ce que fait la sauvegarde automatique
+
+Le workflow GitHub Actions `Encrypted Supabase backup` est prévu pour s'exécuter chaque dimanche à 04:17 UTC et peut aussi être lancé manuellement.
+
+Il exporte :
+- la base PostgreSQL complète au format `pg_dump` custom ;
+- les objets de tous les buckets Supabase Storage accessibles avec la clé de service ;
+- les paramètres des buckets dans le manifeste Storage.
+
+Le dossier de sauvegarde est chiffré avec GPG AES-256 avant son envoi dans les artefacts GitHub Actions. Aucun dump ni fichier Storage en clair n'est commité dans le dépôt. Les artefacts sont conservés 30 jours puis supprimés automatiquement.
+
+**Important pour ce dépôt public :** les artefacts GitHub peuvent être accessibles aux personnes ayant accès au dépôt. Le contenu téléchargeable est donc chiffré. La phrase secrète de chiffrement ne doit jamais être publiée, committée ou envoyée dans une conversation.
+
+## Configuration indispensable une seule fois
+
+Dans GitHub, ouvrir le dépôt, puis :
+**Settings → Secrets and variables → Actions → New repository secret**
+
+Créer exactement ces quatre secrets :
+
+| Nom | Valeur à enregistrer |
+|---|---|
+| `SUPABASE_URL` | URL du projet Supabase : `https://pezxvjollptmwmadykfk.supabase.co` |
+| `SUPABASE_DB_URL` | URI de connexion PostgreSQL du projet, avec son mot de passe DB |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clé serveur/service-role actuelle du projet Supabase |
+| `BACKUP_PASSPHRASE` | Phrase secrète aléatoire d'au moins 32 caractères, conservée séparément hors de GitHub |
+
+Pour obtenir l'URI PostgreSQL : Supabase Dashboard → projet → Connect → Connection string → URI. Utiliser une chaîne compatible avec le client PostgreSQL du runner. Ne jamais coller le mot de passe dans le dépôt ou dans un fichier de configuration.
+
+Pour la phrase secrète, utiliser un gestionnaire de mots de passe et en conserver une copie hors ligne. **Sans cette phrase, une sauvegarde chiffrée est irrécupérable.** Ne pas réutiliser le mot de passe Supabase.
+
+La clé service-role donne des droits étendus sur le projet : elle doit rester uniquement dans GitHub Actions Secrets. Ne jamais la placer dans un fichier du dépôt, un workflow en clair, un ticket ou une conversation.
+
+## Lancer et vérifier la première sauvegarde
+
+1. Ouvrir l'onglet **Actions** du dépôt.
+2. Sélectionner **Encrypted Supabase backup**.
+3. Cliquer sur **Run workflow**.
+4. Attendre la fin du travail et vérifier que le statut est vert.
+5. Ouvrir le run et vérifier la présence de l'artefact `supabase-backup-<run_id>`.
+
+Le workflow échoue volontairement si un secret manque, si le dump PostgreSQL est invalide, si un bucket ou un objet Storage ne peut pas être exporté, ou si le chiffrement ne peut pas être effectué. Il ne publie pas de sauvegarde partielle comme si elle était complète.
+
+## Récupérer une archive chiffrée
+
+Télécharger l'artefact depuis le run GitHub Actions, puis vérifier son intégrité et déchiffrer avec la phrase secrète conservée hors de GitHub :
+
+```bash
+sha256sum -c supabase-backup.tar.gz.gpg.sha256
+gpg --output supabase-backup.tar.gz --decrypt supabase-backup.tar.gz.gpg
+tar -xzf supabase-backup.tar.gz
+```
+
+La commande GPG demandera la phrase secrète. Ne pas la mettre directement dans l'historique du terminal.
+
+Le dump PostgreSQL se trouve ensuite dans :
+`backup/database/planning-conciergerie.dump`
+
+Les fichiers Storage se trouvent dans :
+`backup/storage/<nom-du-bucket>/...`
+
+## Restauration : précautions obligatoires
+
+Ne jamais restaurer directement sur le projet de production pour faire un essai.
+
+1. Créer ou choisir un projet Supabase de restauration compatible.
+2. Examiner l'archive et le manifeste.
+3. Vérifier la version PostgreSQL et les extensions nécessaires.
+4. Restaurer d'abord dans cet environnement isolé, en suivant la procédure Supabase adaptée à la version et aux schémas gérés.
+5. Vérifier les utilisateurs, les logements, les réservations, les agendas, les politiques RLS, les fonctions et les fichiers Storage avant toute bascule.
+
+Le fichier `pg_dump` est une archive complète PostgreSQL ; une restauration vers un autre projet Supabase peut nécessiter des adaptations pour les schémas et objets gérés par Supabase. Le workflow vérifie que l'archive est lisible, mais **cela ne constitue pas un test de restauration réel**.
+
+Les objets Storage sont exportés séparément de la base. Ils doivent être réimportés dans les buckets correspondants et les paramètres des buckets doivent être recréés ou vérifiés. Les URL signées et caches existants ne sont pas des sauvegardes des fichiers.
+
+## Limites
+
+- Les artefacts GitHub sont conservés 30 jours : télécharger périodiquement une copie chiffrée vers un emplacement privé indépendant pour une conservation plus longue.
+- Une sauvegarde planifiée ne peut pas être garantie tant que les quatre secrets ne sont pas configurés et qu'un premier run n'a pas réussi.
+- Les sauvegardes ne sont pas stockées dans le dépôt Git, les commits ou les pages publiques.
