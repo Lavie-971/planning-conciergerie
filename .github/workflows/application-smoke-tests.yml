@@ -19,6 +19,7 @@ on:
       - "avis/**"
       - "supabase/**"
       - "scripts/**"
+      - "sw.js"
       - ".github/workflows/application-smoke-tests.yml"
   workflow_dispatch:
 
