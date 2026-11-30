@@ -1,0 +1,28 @@
+name: Voice assistant regression tests
+
+on:
+  push:
+    paths:
+      - "supabase/functions/voice-assistant/**"
+      - ".github/workflows/voice-assistant-tests.yml"
+  pull_request:
+    paths:
+      - "supabase/functions/voice-assistant/**"
+      - ".github/workflows/voice-assistant-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test voice assistant
+        run: node --experimental-strip-types supabase/functions/voice-assistant/index.test.mjs
