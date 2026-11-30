@@ -32,13 +32,17 @@ Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les numéro
 - Une migration porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Ne pas renommer ce fichier après application ; conserver cette note pour éviter toute confusion.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
 
+## Fréquence de synchronisation côté application
+
+Dans `index.html`, le statut du profil est contrôlé à la connexion puis toutes les 5 minutes pendant une session active. La vérification des demandes de réservation provenant du site public est également espacée à 5 minutes, onglet visible uniquement. Les contrôles d'autorisation côté serveur restent obligatoires ; le cache de session n'est jamais utilisé comme contrôle de sécurité.
+
 ## Abonnements SaaS
 
 Les tables de plans, abonnements, événements d’usage, alertes et contrôles de santé sont en place avec RLS. Les administrateurs peuvent consulter les abonnements et usages ; chaque client ne lit que ses propres données. Elles sont encore vides et aucun paiement automatique n’est activé : les tarifs, limites de logements/sites et le mode de paiement doivent être validés avant d’activer la souscription commerciale.
 
 ## Types de base
 
-`database.types.ts` est généré depuis le schéma Supabase et doit être régénéré après toute modification de table ou de vue. Le workflow [Supabase database types check](../.github/workflows/supabase-types-check.yml) régénère les types depuis la base de production et échoue si le fichier versionné diffère. Il utilise le secret GitHub `SUPABASE_DB_URL` et une version de CLI explicitement épinglée.
+`database.types.ts` est généré depuis le schéma Supabase et doit être régénéré après toute modification de table ou de vue. Le workflow [Supabase database types check](../.github/workflows/supabase-types-check.yml) régénère les types depuis la base de production et échoue si le fichier versionné diffère. Il utilise le secret GitHub `SUPABASE_DB_URL` et la CLI Supabase 3.4.0 explicitement épinglée. Le fichier a été régénéré le 30 novembre 2026 ; il contenait auparavant une table publique manquante (`public_listing_availability_rate_limits`).
 
 ## Sécurité des fonctions privilégiées
 
