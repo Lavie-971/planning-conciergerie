@@ -2,7 +2,7 @@
 
 Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 novembre 2026.
 
-**53 migrations appliquées et 53 sources SQL présentes dans GitHub.** Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
+**58 migrations appliquées et 58 sources SQL présentes dans GitHub.** Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
 
 | Version | Nom enregistré dans Supabase | Source SQL |
 |---|---|---|
