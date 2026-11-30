@@ -89,3 +89,18 @@ Les objets Storage sont exportés séparément de la base. Ils doivent être ré
 La sauvegarde complète protège les données, mais elle ne remplace pas une migration de départ. Les 58 migrations historiques du dépôt supposent que plusieurs tables et fonctions métier existaient déjà avant leur première version.
 
 Un workflow séparé, **Supabase baseline candidate capture**, capture uniquement le schéma (sans lignes métier), le restaure dans un PostgreSQL Supabase 17.12 isolé et publie le candidat testé sur une branche dédiée. Ce candidat n'est pas une migration active. Ne pas lancer db push et ne pas modifier l'historique de production tant que la stratégie de bascule des 58 migrations historiques n'a pas été revue.
+
+
+## Première validation réelle réussie — 30 novembre 2026
+
+Les premiers contrôles automatisés complets ont été exécutés avec succès :
+
+- Sauvegarde chiffrée GitHub Actions : run [46517177141](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46517177141), artefact `supabase-backup-46517177141`, 68 063 238 octets, empreinte SHA-256 `291e0bf416f5985d9599b1b99a3cbddbed8d55071e0535d5aec0c3acd0d8b049be`, rétention jusqu'au 30 décembre 2026.
+- Restauration réelle de cette archive : run [46517797358](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46517797358), succès. Le checksum de l'archive a été contrôlé, le déchiffrement GPG a fonctionné, puis l'archive PostgreSQL a été restaurée sans erreur dans un PostgreSQL Supabase 17.12 isolé.
+- Données retrouvées dans cette restauration : 21 logements, 172 réservations et 3 profils. Les 168 entrées de métadonnées Storage correspondent aux 168 fichiers de l'archive.
+- Les 168 fichiers Storage ont été vérifiés individuellement : 68 585 831 octets au total, 168 empreintes SHA-256 vérifiées, aucune entrée sans checksum.
+- Candidat de baseline : run [46517472579](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46517472579), succès. Le schéma a été restauré dans un conteneur Supabase PostgreSQL 17.12 vierge. Le manifeste relève 19 tables publiques, 19 tables avec RLS, 32 politiques publiques et 29 fonctions applicatives. Le candidat est conservé sur la branche [phase1/baseline-candidate-46517472579](https://github.com/Lavie-971/planning-conciergerie/tree/phase1/baseline-candidate-46517472579).
+
+**Portée du test Storage :** il vérifie l'intégrité de tous les fichiers sauvegardés et la cohérence du nombre de lignes `storage.objects` après restauration PostgreSQL. Il ne simule pas encore leur réimport dans un service Storage Supabase complet ; lors d'une reprise réelle, les fichiers et les paramètres des buckets doivent être réimportés/vérifiés séparément comme décrit ci-dessus.
+
+**Portée du candidat SQL :** la reconstruction du schéma courant est validée dans PostgreSQL Supabase 17.12. La conversion de ce candidat en baseline active et la transition de l'historique des 58 migrations restent une opération distincte, qui nécessite un test de migration dédié avant toute modification de l'historique de production.
