@@ -2,7 +2,7 @@
 
 Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 novembre 2026.
 
-**50 migrations appliquées et 50 sources SQL présentes dans GitHub.** Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
+**51 migrations appliquées et 51 sources SQL présentes dans GitHub.** Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
 
 | Version | Nom enregistré dans Supabase | Source SQL |
 |---|---|---|
@@ -56,3 +56,4 @@ Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 n
 | `20261130010458` | `hide_public_sites_for_paused_accounts` | [20261130010458_hide_public_sites_for_paused_accounts.sql](migrations/20261130010458_hide_public_sites_for_paused_accounts.sql) |
 | `20261130010537` | `hide_public_availability_for_paused_accounts` | [20261130010537_hide_public_availability_for_paused_accounts.sql](migrations/20261130010537_hide_public_availability_for_paused_accounts.sql) |
 | `20261130010614` | `grant_private_schema_access_to_service_role` | [20261130010614_grant_private_schema_access_to_service_role.sql](migrations/20261130010614_grant_private_schema_access_to_service_role.sql) |
+| `20261130010824` | `allow_admin_read_saas_subscriptions_and_usage` | [20261130010824_allow_admin_read_saas_subscriptions_and_usage.sql](migrations/20261130010824_allow_admin_read_saas_subscriptions_and_usage.sql) |
