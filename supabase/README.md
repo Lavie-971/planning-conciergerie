@@ -4,18 +4,18 @@
 
 Les six fonctions actuellement déployées sont sauvegardées dans ce dépôt et synchronisées avec Supabase :
 
-- `functions/voice-assistant/` : version 38. Les consultations de ménage croisent les événements Agenda et les départs de réservation. Tests locaux : `node --experimental-strip-types supabase/functions/voice-assistant/index.test.mjs` (Node ≥ 22).
-- `functions/sync-calendars/` : version 8, import horaire en lecture seule des calendriers iCal Airbnb / Booking.com. Crée uniquement les réservations absentes ; ne modifie et ne supprime jamais une réservation existante, même si elle disparaît du flux. Les modifications manuelles dans Planning restent prioritaires.
-- `functions/resolve-site-images/` : version 12. Les migrations de photos en aperçu et la résolution publique sont réservées aux comptes approuvés.
-- `functions/public-booking-requests/` : version 5.
-- `functions/issue-guest-review/` : version 4. La création de liens d'avis exige un compte approuvé.
-- `functions/submit-guest-review/` : version 2.
+- `functions/voice-assistant/` : version 41. Les consultations de ménage croisent les événements Agenda et les départs de réservation. Tests locaux : `node --experimental-strip-types supabase/functions/voice-assistant/index.test.mjs` (Node ≥ 22).
+- `functions/sync-calendars/` : version 11, import horaire en lecture seule des calendriers iCal Airbnb / Booking.com. Crée uniquement les réservations absentes ; ne modifie et ne supprime jamais une réservation existante, même si elle disparaît du flux. Les modifications manuelles dans Planning restent prioritaires.
+- `functions/resolve-site-images/` : version 15. Les migrations de photos en aperçu et la résolution publique sont réservées aux comptes approuvés.
+- `functions/public-booking-requests/` : version 8.
+- `functions/issue-guest-review/` : version 7. La création de liens d'avis exige un compte approuvé.
+- `functions/submit-guest-review/` : version 5.
 
 Les réglages JWT des six fonctions sont enregistrés dans [config.toml](config.toml). Ne redéployer une fonction que si sa source, ses secrets et son option `verify_jwt` ont été contrôlés.
 
 ## Migrations
 
-- Les **51 migrations SQL appliquées** sont maintenant présentes dans ce dépôt.
+- Les **52 migrations SQL appliquées** sont maintenant présentes dans ce dépôt.
 - Elles ont été récupérées depuis les tableaux `statements` de `supabase_migrations.schema_migrations`, puis enregistrées sous leurs versions et noms exacts.
 - Les migrations historiques ont été versionnées dans GitHub sans être rejouées sur la base de production.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
