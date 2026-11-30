@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "17 4 * * 0"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/supabase-encrypted-backup.yml"
 
 permissions:
   contents: read
@@ -52,7 +56,7 @@ jobs:
           sudo apt-get install -y ca-certificates curl gnupg
           sudo install -d /usr/share/postgresql-common/pgdg
           curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
-          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          echo "deb [signed-by=/usr/share/postgresql-common/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y postgresql-client-17
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
@@ -72,7 +76,7 @@ jobs:
           psql "$SUPABASE_DB_URL" --no-password --no-psqlrc \
             --set=ON_ERROR_STOP=1 \
             --command="SELECT current_database() AS database, current_user AS role;"
-      
+
       - name: Export database
         shell: bash
         run: |
