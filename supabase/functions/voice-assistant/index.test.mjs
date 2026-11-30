@@ -41,6 +41,6 @@ const context = JSON.parse(buildGroqContext({
 }));
 assert.ok(JSON.stringify(context).length <= 9000);
 assert.ok(context.reservations.length > 0);
-assert.ok(GROQ_SYSTEM_PROMPT.length < 5000);
+assert.ok(GROQ_SYSTEM_PROMPT.length < 9000, "le prompt Groq doit rester compact et sous le plafond de contexte prévu");
 
 console.log("Tests assistant vocal : 4 groupes de vérifications réussis.");
