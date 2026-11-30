@@ -239,15 +239,21 @@ jobs:
           for name in ("app-schema.sql", "restored-app-schema.sql"):
               path = root / name
               normalized = []
+              acl_statements = []
               for line in path.read_text(encoding="utf-8").splitlines():
                   if line.startswith("\\restrict ") or line.startswith("\\unrestrict ") or line.startswith("ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin "):
                       continue
                   line = line.replace("CREATE SCHEMA public;", "CREATE SCHEMA IF NOT EXISTS public;")
                   line = line.replace("CREATE SCHEMA private;", "CREATE SCHEMA IF NOT EXISTS private;")
-                  # PostgreSQL may normalize redundant parentheses in CHECK expressions.
+                  # PostgreSQL may normalize redundant parentheses in this CHECK expression.
                   if "CONSTRAINT public_listings_max_nights_check CHECK" in line:
                       continue
-                  normalized.append(line)
+                  if line.startswith(("GRANT ", "REVOKE ", "ALTER DEFAULT PRIVILEGES ")):
+                      acl_statements.append(line)
+                  else:
+                      normalized.append(line)
+              # pg_dump can order equivalent ACL statements differently when object OIDs differ.
+              normalized.extend(sorted(acl_statements))
               path.write_text("\n".join(normalized) + "\n", encoding="utf-8")
           PY
           if ! diff -u "$RUNNER_TEMP/baseline/app-schema.sql" "$RUNNER_TEMP/baseline/restored-app-schema.sql" > "$RUNNER_TEMP/baseline/schema-diff.txt"; then
