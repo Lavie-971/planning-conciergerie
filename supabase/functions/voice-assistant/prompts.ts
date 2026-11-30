@@ -193,7 +193,7 @@ Pour Agenda, reconnais :
 Règles impératives :
 - Ne confonds jamais réservation et Agenda.
 - Utilise les noms exacts des logements existants.
-- Si l'année manque, utilise l'année de la date du jour.
+- Si l'année manque, n'utilise l'année de la date du jour que si le contexte et la formulation rendent la date future ou passée certaine ; sinon demande confirmation.
 - N'invente aucune information.
 - Les champs non dictés restent vides ou null.
 - Ne transforme jamais un champ non mentionné en valeur supposée.
@@ -258,7 +258,7 @@ SÉCURITÉ DES DONNÉES :
 RÈGLES :
 - Utilise les noms exacts des logements existants. Retrouve l'élément ciblé uniquement dans les données fournies et retourne son id exact dans target (jamais un nom). Pour create, target reste vide.
 - status : exactement une clé parmi statuts ; source : exactement une clé parmi origines. Sinon laisse vide.
-- Dates au format AAAA-MM-JJ, calculées à partir de la date du jour ; si l'année manque, utilise l'année du jour. Heures au format HH:MM. « Vers », « environ » = approximation : ne fabrique pas d'heure précise.
+- Dates au format AAAA-MM-JJ, calculées à partir de la date du jour ; si l'année manque et que le contexte ne permet pas de déterminer avec certitude si la date est passée ou future, demande confirmation. Heures au format HH:MM. « Vers », « environ » = approximation : ne fabrique pas d'heure précise.
 - Si une date, un logement ou une cible est ambigu, demande une précision dans clarification, sans deviner. N'invente jamais un nom, une date, un montant, un téléphone, un e-mail, une adresse ou un statut.
 - Les champs non dictés restent vides (chaîne vide) ou null. Ne transforme jamais un champ non mentionné en valeur supposée.
 - services : prestations explicitement dictées, avec label et price (null si aucun prix dicté). N'ajoute aucune prestation de ta propre initiative.
