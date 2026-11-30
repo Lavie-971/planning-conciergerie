@@ -25,6 +25,7 @@ jobs:
       PGUSER: supabase_admin
       PGPASSWORD: baseline_test_password
       TEST_DATABASE_URL: postgresql://supabase_admin:baseline_test_password@127.0.0.1:54322/postgres
+      TEST_DATABASE_URL_POSTGRES: postgresql://postgres:baseline_postgres_password@127.0.0.1:54322/postgres
       BASELINE_VERSION: "20261130150000"
     services:
       postgres:
@@ -126,12 +127,13 @@ jobs:
             echo "::error::No custom storage.objects policies found."
             exit 1
           fi
+          # Storage policies are kept separate because storage.objects is owned by supabase_storage_admin.
+          # The baseline migration role postgres is not the owner of this Supabase-managed table.
           {
-            echo ""
             echo "-- Custom Storage RLS policies."
             echo "ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;"
             cat "$RUNNER_TEMP/baseline/storage-policies.sql"
-          } >> "$RUNNER_TEMP/baseline/baseline.sql"
+          } > "$RUNNER_TEMP/baseline/storage-policies-admin.sql"
 
           # Record non-sensitive operational inventory only. Never export cron command text or Vault values.
           psql "$SUPABASE_DB_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
@@ -144,13 +146,17 @@ jobs:
             exit 1
           fi
 
-      - name: Replay baseline in the isolated Supabase database
+      - name: Replay the CLI baseline and privileged Storage policies separately
         shell: bash
         run: |
           set -euo pipefail
+          # Supabase's postgres role is non-superuser but is the owner of the app schema.
+          # Set a test-only password via supabase_admin, then replay as postgres like the CLI.
           psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --command="ALTER ROLE postgres WITH PASSWORD 'baseline_postgres_password';"
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 \
             --file="$RUNNER_TEMP/baseline/baseline.sql"
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF to_regclass('public.apartments') IS NULL
@@ -165,9 +171,6 @@ jobs:
               OR to_regnamespace('private') IS NULL THEN
               RAISE EXCEPTION 'A required application object is missing';
             END IF;
-            IF (SELECT count(*) FROM pg_policies WHERE schemaname='storage' AND tablename='objects') < 4 THEN
-              RAISE EXCEPTION 'Custom Storage RLS policies are missing';
-            END IF;
             IF (SELECT count(*) FROM storage.buckets WHERE id IN ('site-images','site-images-private')) <> 2 THEN
               RAISE EXCEPTION 'Expected private Storage buckets were not restored';
             END IF;
@@ -177,11 +180,23 @@ jobs:
           END $$;
           SQL
 
+          # Storage policies must be applied by the Supabase Storage owner/admin context.
+          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --file="$RUNNER_TEMP/baseline/storage-policies-admin.sql"
+          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM pg_policies WHERE schemaname='storage' AND tablename='objects') < 4 THEN
+              RAISE EXCEPTION 'Custom Storage RLS policies are missing';
+            END IF;
+          END $$;
+          SQL
+
       - name: Compare public/private schema and ACLs after replay
         shell: bash
         run: |
           set -euo pipefail
-          pg_dump "$TEST_DATABASE_URL" --schema-only --schema=public --schema=private --no-owner --format=custom \
+          pg_dump "$TEST_DATABASE_URL_POSTGRES" --schema-only --schema=public --schema=private --no-owner --format=custom \
             --file="$RUNNER_TEMP/baseline/restored-app-schema.dump"
           pg_restore --schema-only --no-owner --file="$RUNNER_TEMP/baseline/restored-app-schema.sql" \
             "$RUNNER_TEMP/baseline/restored-app-schema.dump"
@@ -252,7 +267,7 @@ jobs:
           done
           cp "$RUNNER_TEMP/baseline/baseline.sql" "supabase/migrations/$BASELINE_VERSION"_baseline_current_application_schema.sql
 
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           CREATE SCHEMA IF NOT EXISTS supabase_migrations;
           CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (
             version text NOT NULL,
@@ -275,15 +290,15 @@ jobs:
           sql = "INSERT INTO supabase_migrations.schema_migrations(version,name) VALUES " + ",".join(rows) + ";"
           pathlib.Path(os.environ["SEED_FILE"]).write_text(sql, encoding="utf-8")
           PY
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --file="$RUNNER_TEMP/baseline/seed-legacy-history.sql"
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 --file="$RUNNER_TEMP/baseline/seed-legacy-history.sql"
 
-          npx --yes supabase@3.4.0 migration repair "${versions[@]}" --status reverted --yes --remote="$TEST_DATABASE_URL"
-          npx --yes supabase@3.4.0 migration repair "$BASELINE_VERSION" --status applied --yes --remote="$TEST_DATABASE_URL"
+          npx --yes supabase@3.4.0 migration repair "${versions[@]}" --status reverted --yes --remote="$TEST_DATABASE_URL_POSTGRES"
+          npx --yes supabase@3.4.0 migration repair "$BASELINE_VERSION" --status applied --yes --remote="$TEST_DATABASE_URL_POSTGRES"
 
-          npx --yes supabase@3.4.0 migration list --remote="$TEST_DATABASE_URL" | tee "$RUNNER_TEMP/baseline/migration-list.txt"
-          npx --yes supabase@3.4.0 db push --dry-run --yes --remote="$TEST_DATABASE_URL" | tee "$RUNNER_TEMP/baseline/db-push-dry-run.txt"
+          npx --yes supabase@3.4.0 migration list --remote="$TEST_DATABASE_URL_POSTGRES" | tee "$RUNNER_TEMP/baseline/migration-list.txt"
+          npx --yes supabase@3.4.0 db push --dry-run --yes --remote="$TEST_DATABASE_URL_POSTGRES" | tee "$RUNNER_TEMP/baseline/db-push-dry-run.txt"
 
-          psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          psql "$TEST_DATABASE_URL_POSTGRES" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF (SELECT count(*) FROM supabase_migrations.schema_migrations) <> 1
@@ -302,6 +317,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cp "$RUNNER_TEMP/baseline/app-schema.sql.sha256" supabase/baseline-candidates/phase2-application-schema.sql.sha256
           cp "$RUNNER_TEMP/baseline/operational-inventory.json" supabase/baseline-candidates/phase2-operational-inventory.json
+          mkdir -p supabase/operations
+          cp "$RUNNER_TEMP/baseline/storage-policies-admin.sql" supabase/operations/storage-policies.sql
           cp "$RUNNER_TEMP/baseline/phase2-migration-audit.json" supabase/baseline-candidates/phase2-migration-audit.json
 
           cat > supabase/BASELINE_TRANSITION.md <<'EOF'
@@ -314,7 +331,7 @@ jobs:
           - Schéma applicatif public et private, y compris ACL, vues, fonctions, déclencheurs, contraintes, index et politiques RLS.
           - Extensions actuellement activées et leurs schémas ; leurs versions exactes figurent dans l'inventaire de cette branche.
           - Définitions des buckets Storage site-images et site-images-private.
-          - Quatre politiques RLS personnalisées de storage.objects.
+          - Les politiques RLS personnalisées de storage.objects sont livrées séparément dans supabase/operations/storage-policies.sql : cette table appartient à supabase_storage_admin et le rôle de migration postgres n'en est pas propriétaire.
           - Aucune réservation, aucun logement, aucun profil, aucun objet Storage, aucun secret Vault ni valeur de clé.
 
           ## Historique des migrations
@@ -368,6 +385,7 @@ jobs:
             ${{ runner.temp }}/baseline/baseline.sql
             ${{ runner.temp }}/baseline/app-schema.sql.sha256
             ${{ runner.temp }}/baseline/operational-inventory.json
+            ${{ runner.temp }}/baseline/storage-policies-admin.sql
             ${{ runner.temp }}/baseline/migration-list.txt
             ${{ runner.temp }}/baseline/db-push-dry-run.txt
             ${{ runner.temp }}/baseline/phase2-migration-audit.json
