@@ -30,6 +30,10 @@ Deno.serve(async (req: Request) => {
     if (!bookingId || bookingId.length > 200) return json({ error: "Réservation invalide." }, 400);
 
     const admin = createClient(url, service, { auth: { persistSession: false } });
+    const { data: profile, error: profileError } = await admin.from("user_profiles")
+      .select("status").eq("user_id", authData.user.id).maybeSingle();
+    if (profileError) throw profileError;
+    if (!profile || profile.status !== "approved") return json({ error: "Compte non autorisé." }, 403);
     const { data: booking, error: bookingError } = await admin.from("bookings")
       .select("id,data").eq("id", bookingId).eq("user_id", authData.user.id).eq("deleted", false).maybeSingle();
     if (bookingError || !booking?.data) return json({ error: "Réservation introuvable pour ce compte." }, 404);
