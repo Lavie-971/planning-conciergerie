@@ -87,6 +87,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/baseline"
           pg_dump "$SUPABASE_DB_URL" --schema-only --schema=public --schema=private --no-owner --format=custom --file="$RUNNER_TEMP/baseline/app-schema.dump"
           pg_restore --schema-only --no-owner --file="$RUNNER_TEMP/baseline/app-schema.sql" "$RUNNER_TEMP/baseline/app-schema.dump"
+          # Supabase already creates the public schema before migrations run.
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("$RUNNER_TEMP/baseline/app-schema.sql")
+          sql = path.read_text(encoding="utf-8")
+          sql = sql.replace("CREATE SCHEMA public;", "CREATE SCHEMA IF NOT EXISTS public;")
+          sql = sql.replace("CREATE SCHEMA private;", "CREATE SCHEMA IF NOT EXISTS private;")
+          path.write_text(sql, encoding="utf-8")
+          PY
           test -s "$RUNNER_TEMP/baseline/app-schema.sql"
           sha256sum "$RUNNER_TEMP/baseline/app-schema.sql" > "$RUNNER_TEMP/baseline/app-schema.sql.sha256"
 
@@ -137,7 +146,6 @@ jobs:
         run: |
           set -euo pipefail
           psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
-            --command="SET ROLE postgres;" \
             --file="$RUNNER_TEMP/baseline/baseline.sql"
           psql "$TEST_DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
           DO $$
