@@ -11,6 +11,7 @@ ALTER FUNCTION public.owner_portal_revoke_link(text) SET SCHEMA private;
 ALTER FUNCTION public.owner_portal_get(text, integer) SET SCHEMA private;
 
 -- Approved, signed-in users may manage owner links for their own apartments.
+-- The SECURITY DEFINER implementation remains private and always scopes rows by auth.uid().
 CREATE OR REPLACE FUNCTION private.owner_portal_create_link(target_apartment_id text)
 RETURNS text
 LANGUAGE plpgsql
@@ -88,6 +89,8 @@ BEGIN
 END;
 $function$;
 
+-- Internal implementations are callable only by the public invoker wrappers
+-- and by RLS expressions running for anon/authenticated users where relevant.
 REVOKE ALL ON FUNCTION private.is_admin() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.admin_set_user_status(uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.owner_portal_create_link(text) FROM PUBLIC, anon, authenticated;
@@ -100,25 +103,52 @@ GRANT EXECUTE ON FUNCTION private.owner_portal_create_link(text) TO authenticate
 GRANT EXECUTE ON FUNCTION private.owner_portal_revoke_link(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.owner_portal_get(text, integer) TO anon, authenticated;
 
+-- Public API wrappers keep the existing RPC names but no longer run as definer.
 CREATE OR REPLACE FUNCTION public.is_admin()
-RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO ''
-AS $function$ SELECT private.is_admin(); $function$;
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path TO ''
+AS $function$
+  SELECT private.is_admin();
+$function$;
 
 CREATE OR REPLACE FUNCTION public.admin_set_user_status(target_user_id uuid, new_status text)
-RETURNS void LANGUAGE sql SECURITY INVOKER SET search_path TO ''
-AS $function$ SELECT private.admin_set_user_status(target_user_id, new_status); $function$;
+RETURNS void
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path TO ''
+AS $function$
+  SELECT private.admin_set_user_status(target_user_id, new_status);
+$function$;
 
 CREATE OR REPLACE FUNCTION public.owner_portal_create_link(target_apartment_id text)
-RETURNS text LANGUAGE sql SECURITY INVOKER SET search_path TO ''
-AS $function$ SELECT private.owner_portal_create_link(target_apartment_id); $function$;
+RETURNS text
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path TO ''
+AS $function$
+  SELECT private.owner_portal_create_link(target_apartment_id);
+$function$;
 
 CREATE OR REPLACE FUNCTION public.owner_portal_revoke_link(target_apartment_id text)
-RETURNS void LANGUAGE sql SECURITY INVOKER SET search_path TO ''
-AS $function$ SELECT private.owner_portal_revoke_link(target_apartment_id); $function$;
+RETURNS void
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path TO ''
+AS $function$
+  SELECT private.owner_portal_revoke_link(target_apartment_id);
+$function$;
 
 CREATE OR REPLACE FUNCTION public.owner_portal_get(target_token text, target_year integer DEFAULT NULL)
-RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path TO ''
-AS $function$ SELECT private.owner_portal_get(target_token, target_year); $function$;
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path TO ''
+AS $function$
+  SELECT private.owner_portal_get(target_token, target_year);
+$function$;
 
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.admin_set_user_status(uuid, text) FROM PUBLIC, anon, authenticated;

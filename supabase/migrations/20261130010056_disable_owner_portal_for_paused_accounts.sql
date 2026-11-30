@@ -1,4 +1,3 @@
--- Suspend access to owner portals when the manager account is not approved.
 CREATE OR REPLACE FUNCTION private.owner_portal_get(target_token text, target_year integer DEFAULT NULL::integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -95,4 +94,3 @@ BEGIN
   RETURN v_result;
 END;
 $function$
-

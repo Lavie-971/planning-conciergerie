@@ -1,5 +1,3 @@
--- Autorise plusieurs demandes en attente pour un même logement et des dates qui se chevauchent.
--- Les réservations déjà inscrites dans l'agenda continuent de bloquer les dates.
 create or replace function public.create_public_booking_request(
   p_listing_id uuid,
   p_guest_name text,

@@ -1,6 +1,6 @@
 -- Empreinte légère des données synchronisées (réservations + logements) du compte connecté.
 -- Permet à l'application de savoir en une seule requête minuscule si quelque chose a changé,
--- au lieu de retélécharger toutes les tables à chaque actualisation automatique.
+-- au lieu de retélécharger toutes les tables toutes les 30 secondes.
 -- SECURITY INVOKER : la RLS s'applique, chaque utilisateur ne voit que l'empreinte de ses propres lignes.
 create or replace function public.sync_signature()
 returns text
