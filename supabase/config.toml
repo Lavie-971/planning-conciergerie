@@ -1,5 +1,8 @@
 project_id = "pezxvjollptmwmadykfk"
 
+[db]
+major_version = 17
+
 [functions.voice-assistant]
 verify_jwt = true
 
