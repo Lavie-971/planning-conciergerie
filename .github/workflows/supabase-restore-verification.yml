@@ -1,9 +1,18 @@
 name: Supabase restore verification
 
 on:
+  push:
+    branches:
+      - fix/audit-five-phases-2026-11
+    paths:
+      - ".github/workflows/supabase-restore-verification.yml"
+      - "scripts/verify-supabase-restore.py"
+      - "supabase/config.toml"
   workflow_run:
     workflows: ["Encrypted Supabase backup"]
     types: [completed]
+    branches: [main]
+  workflow_dispatch:
   pull_request:
     paths:
       - ".github/workflows/supabase-restore-verification.yml"
@@ -34,16 +43,16 @@ jobs:
           python scripts/verify-supabase-restore.py --self-test
 
   restore:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    if: (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
       - name: Checkout trusted default-branch code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') && github.event.repository.default_branch || github.sha }}
 
       - name: Check backup decryption secret
         shell: bash
@@ -54,12 +63,31 @@ jobs:
             exit 1
           fi
 
+      - name: Identify the successful backup run
+        id: backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id="$(jq -r '.workflow_run.id // empty' "$GITHUB_EVENT_PATH")"
+          if [ -z "$run_id" ]; then
+            run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/supabase-encrypted-backup.yml/runs?branch=main&per_page=20" \
+              --jq '.workflow_runs | map(select(.conclusion == "success")) | .[0].id // empty')"
+          fi
+          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
+            echo "::error::No successful Supabase backup run is available."
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "Backup run selected: $run_id"
+
       - name: Download encrypted backup from the completed backup run
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.backup.outputs.run_id }}
           pattern: supabase-backup-*
           path: backup-artifact
           merge-multiple: true
@@ -90,13 +118,22 @@ jobs:
           count="$(python scripts/verify-supabase-restore.py backup/storage/manifest.json backup/storage)"
           echo "object_count=$count" >> "$GITHUB_OUTPUT"
 
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          pg_restore --version | grep -q ' 17[.]'
+
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
         with:
           version: latest
 
-      - name: Start isolated local Supabase stack
-        run: supabase start
+      - name: Start isolated local Supabase stack with PostgreSQL 17
+        run: |
+          mkdir -p supabase/.temp
+          printf '%s\\n' '17.6.1.136' > supabase/.temp/postgres-version
+          supabase start
 
       - name: Create an isolated restore database
         env:
