@@ -4420,13 +4420,13 @@ VXH.brief = F => {
   const p = vxPeriodOr(F, 'future', 1, 'aujourd’hui');
   const act = bookings.filter(b => vxActive(b));
   const arr = act.filter(b => b.checkin >= p.start && b.checkin < p.end), dep = act.filter(b => b.checkout >= p.start && b.checkout < p.end);
-  const here = apartments.filter(a => bookings.some(b => String(b.apartmentId) === String(a.id) && vxBlocking(b) && b.status !== 'indisponible' && b.checkin <= p.start && b.checkout > p.start));
+  const here = apartments.filter(a => bookings.some(b => String(b.apartmentId) === String(a.id) && vxBlocking(b) && b.status !== 'indisponible' && vxOverlap(b, p.start, p.end)));
   const events = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(ev => ev && ev.start_at && vxEventDay(ev) >= p.start && vxEventDay(ev) < p.end);
-  const opts = bookings.filter(b => b.status === 'option' && b.checkout >= todayISO()).length;
+  const opts = bookings.filter(b => b.status === 'option' && b.checkout >= todayISO() && vxOverlap(b, p.start, p.end)).length;
   const items = [
     { t:'Arrivées', s: arr.length ? vxSay(arr, b => (b.client || 'client sans nom') + ' (' + vxAptName(b.apartmentId) + ')', 4) : 'Aucune', b:String(arr.length), c: arr.length ? 'paye' : '' },
     { t:'Départs', s: dep.length ? vxSay(dep, b => (b.client || 'client sans nom') + ' (' + vxAptName(b.apartmentId) + ')', 4) : 'Aucun', b:String(dep.length), c: dep.length ? 'option' : '' },
-    { t:'Logements occupés', s: here.length ? vxSay(here, a => a.name, 5) : 'Aucun', b: here.length + '/' + apartments.length },
+    { t:'Logements occupés pendant la période', s: here.length ? vxSay(here, a => a.name, 5) : 'Aucun', b: here.length + '/' + apartments.length },
     { t:'Agenda', s: events.length ? vxSay(events, ev => ev.title || 'événement', 4) : 'Rien de prévu', b:String(events.length) },
   ];
   if(opts) items.push({ t:'À confirmer', s:vxPlural(opts, 'réservation') + ' en option', b:String(opts), c:'option' });
@@ -4598,7 +4598,7 @@ VXH.list = F => {
   if(F.apts.length) list = list.filter(b => F.apts.some(a => String(a.id) === String(b.apartmentId)));
   if(F.source) list = list.filter(b => b.source === F.source);
   if(F.status) list = list.filter(b => b.status === F.status);
-  else list = list.filter(b => !['nemeconcerne','indisponible'].includes(b.status));
+  else list = list.filter(b => !['nemeconcerne','indisponible','annulation'].includes(b.status));
   list.sort((a, b) => a.checkin.localeCompare(b.checkin));
   const what = (F.status ? vxStatusAdj(F.status, list.length) + ' ' : '');
   const lab = p ? p.label : 'à venir', who = (F.apts.length ? ' (' + vxList(F.apts.map(a => a.name)) + ')' : '') + (F.source ? ' via ' + (SOURCES.find(s => s.key === F.source) || {}).label : '');
