@@ -42,7 +42,7 @@ Les tables de plans, abonnements, événements d’usage, alertes et contrôles 
 
 ## Types de base
 
-`database.types.ts` est généré depuis le schéma Supabase et doit être régénéré après toute modification de table ou de vue. Le workflow [Supabase database types check](../.github/workflows/supabase-types-check.yml) régénère les types depuis la base de production et échoue si le fichier versionné diffère. Il utilise le secret GitHub `SUPABASE_DB_URL` et la CLI Supabase 3.4.0 explicitement épinglée. Le fichier a été régénéré le 30 novembre 2026 ; il contenait auparavant une table publique manquante (`public_listing_availability_rate_limits`).
+`database.types.ts` est généré depuis le schéma Supabase et doit être régénéré après toute modification de table ou de vue. Le workflow [Supabase database types check](../.github/workflows/supabase-types-check.yml) régénère les types depuis la base de production et échoue si le fichier versionné diffère. Il utilise le secret GitHub `SUPABASE_DB_URL` et la CLI Supabase 2.122.1 (branche stable v2) explicitement épinglée. Le fichier a été régénéré le 30 novembre 2026 ; il contenait auparavant une table publique manquante (`public_listing_availability_rate_limits`).
 
 ## Sécurité des fonctions privilégiées
 
