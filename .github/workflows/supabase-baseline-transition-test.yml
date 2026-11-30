@@ -88,9 +88,10 @@ jobs:
           pg_dump "$SUPABASE_DB_URL" --schema-only --schema=public --schema=private --no-owner --format=custom --file="$RUNNER_TEMP/baseline/app-schema.dump"
           pg_restore --schema-only --no-owner --file="$RUNNER_TEMP/baseline/app-schema.sql" "$RUNNER_TEMP/baseline/app-schema.dump"
           # Supabase already creates the public schema before migrations run.
-          python - <<'PY'
+          APP_SCHEMA_FILE="$RUNNER_TEMP/baseline/app-schema.sql" python - <<'PY'
+          import os
           from pathlib import Path
-          path = Path("$RUNNER_TEMP/baseline/app-schema.sql")
+          path = Path(os.environ["APP_SCHEMA_FILE"])
           sql = path.read_text(encoding="utf-8")
           sql = sql.replace("CREATE SCHEMA public;", "CREATE SCHEMA IF NOT EXISTS public;")
           sql = sql.replace("CREATE SCHEMA private;", "CREATE SCHEMA IF NOT EXISTS private;")
