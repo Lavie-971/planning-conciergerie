@@ -67,7 +67,7 @@ BEGIN
     END IF;
   END IF;
 
-  SELECT pg_catalog.coalesce(
+  SELECT COALESCE(
     pg_catalog.jsonb_agg(x.item),
     '[]'::jsonb
   )
