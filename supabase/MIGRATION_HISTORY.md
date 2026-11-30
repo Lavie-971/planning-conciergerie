@@ -57,4 +57,4 @@ Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 n
 | `20261130010537` | `hide_public_availability_for_paused_accounts` | [20261130010537_hide_public_availability_for_paused_accounts.sql](migrations/20261130010537_hide_public_availability_for_paused_accounts.sql) |
 | `20261130010614` | `grant_private_schema_access_to_service_role` | [20261130010614_grant_private_schema_access_to_service_role.sql](migrations/20261130010614_grant_private_schema_access_to_service_role.sql) |
 | `20261130010824` | `allow_admin_read_saas_subscriptions_and_usage` | [20261130010824_allow_admin_read_saas_subscriptions_and_usage.sql](migrations/20261130010824_allow_admin_read_saas_subscriptions_and_usage.sql) |
-| `20261130020838` | `consolidate_saas_read_policies` | [20261130020838_consolidate_saas_read_policies.sql](migrations/20261130030000_consolidate_saas_read_policies.sql) |
+| `20261130020838` | `consolidate_saas_read_policies` | [20261130020838_consolidate_saas_read_policies.sql](migrations/20261130020838_consolidate_saas_read_policies.sql) |
