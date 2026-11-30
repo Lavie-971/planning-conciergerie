@@ -5,7 +5,7 @@
 Les six fonctions actuellement déployées sont sauvegardées dans ce dépôt et synchronisées avec Supabase :
 
 - `functions/voice-assistant/` : version 38. Les consultations de ménage croisent les événements Agenda et les départs de réservation. Tests locaux : `node --experimental-strip-types supabase/functions/voice-assistant/index.test.mjs` (Node ≥ 22).
-- `functions/sync-calendars/` : version 7, import horaire des calendriers iCal Airbnb / Booking.com.
+- `functions/sync-calendars/` : version 8, import horaire en lecture seule des calendriers iCal Airbnb / Booking.com. Crée uniquement les réservations absentes ; ne modifie et ne supprime jamais une réservation existante, même si elle disparaît du flux. Les modifications manuelles dans Planning restent prioritaires.
 - `functions/resolve-site-images/` : version 12. Les migrations de photos en aperçu et la résolution publique sont réservées aux comptes approuvés.
 - `functions/public-booking-requests/` : version 5.
 - `functions/issue-guest-review/` : version 4. La création de liens d'avis exige un compte approuvé.
