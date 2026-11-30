@@ -99,7 +99,7 @@ jobs:
           path = Path(os.environ["STORAGE_SCHEMA_FILE"])
           sql = path.read_text(encoding="utf-8")
           sql = sql.replace("CREATE SCHEMA storage;", "CREATE SCHEMA IF NOT EXISTS storage;")
-          sql = re.sub(r"(?is)CREATE POLICY\\b.*?;\\s*", "", sql)
+          sql = re.sub(r"(?is)CREATE POLICY\b.*?;\s*", "", sql)
           path.write_text(sql, encoding="utf-8")
           PY
           # Supabase already creates the public schema before migrations run.
