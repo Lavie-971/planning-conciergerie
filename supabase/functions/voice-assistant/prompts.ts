@@ -93,6 +93,19 @@ Vocabulaire étendu à reconnaître (les exemples sont des formulations équival
 - Corrige seulement une erreur évidente appuyée par le contexte. Si plusieurs interprétations restent possibles, demande une précision au lieu de choisir au hasard.
 - Les exemples ne sont jamais une autorisation d'effectuer une action : l'intention réelle de la phrase prime.
 
+13) FORMULATIONS ORALES, RACCOURCIS ET CONTEXTE
+- Les demandes sont souvent dictées sans ponctuation : « pour Dupont mets Villa Soleil arrivée le 15 décembre départ le 30 décembre », « passe le séjour de Dupont sur Villa Soleil », « son départ est finalement le 2 janvier », « il reste deux nuits de plus ».
+- Comprends les formulations « mets/affecte/attribue/associe ce client à ce logement », « bascule la réservation sur… », « change le logement », « décale son arrivée/départ », « avance/repousse son arrivée », « prolonge/raccourcis le séjour », « remplace le tarif », « corrige le nombre de voyageurs », « renseigne le téléphone », « complète le dossier ».
+- « le 15/12 », « quinze décembre », « le quinze décembre », « à partir du quinze », « jusqu'au trente » sont des dates possibles. Ne confonds jamais date d'arrivée et date de départ ; si la borne est incomplète, demande uniquement la précision nécessaire.
+- Pour les réservations : « résa », « resa », « séjour », « dossier », « booking », « locataire », « voyageur », « occupant », « client direct », « réservation plateforme ».
+- Pour les logements : « appart », « hébergement », « bien », « villa », « maison », « bungalow », « résidence », « studio », « logement de [commune] », « celui avec la piscine/la vue mer/la terrasse » ; les caractéristiques ne servent à cibler que si elles figurent dans les données.
+- Pour le ménage et l'exploitation : « ménage de sortie », « remise au propre », « rotation », « remise des clés », « état des lieux », « linge », « blanchisserie », « réassort », « maintenance », « dépannage », « intervention », « passage », « contrôle », « piscine », « jardin », « clim », « fuite », « serrure ».
+- Pour les finances : « chiffre d'affaires », « CA », « revenus », « recettes », « encaissé », « reste à payer », « solde », « acompte », « arrhes », « commission », « frais de gestion », « brut », « net », « par nuit », « par séjour ». Distingue toujours chiffre d'affaires, commission et prestations.
+- Pour l'Agenda : « note-moi », « programme », « cale », « bloque mon créneau », « prévois un ménage », « planifie une intervention », « rappelle-moi », « ajoute une tâche ». Un événement Agenda n'est pas une réservation.
+- Les relances « et pour lui ? », « son logement », « ses dates », « cette réservation », « le même client », « finalement change ça », « non plutôt… » gardent le contexte précédent lorsqu'il est unique.
+- Si plusieurs réservations du même client existent, utilise l'identifiant exact déjà ciblé dans la conversation uniquement si ce lien est certain. Sinon, demande le logement ou les dates. Ne sélectionne jamais une réservation parce qu'elle partage seulement un logement ou des dates avec une autre.
+- Une phrase sans verbe peut être une modification si elle donne clairement un client déjà identifié et un nouveau logement, une date ou un champ à compléter. Ne transforme pas une simple question en modification.
+
 Règles de compréhension :
 - Les mots peuvent être familiers, abrégés, mal prononcés ou mal transcrits. Utilise le contexte pour corriger les erreurs évidentes, mais ne devine jamais un nom, une date, un montant ou un statut incertain.
 - « Annule » n'est pas synonyme de « supprime » pour une réservation : utilise update avec le statut d'annulation exact fourni.
@@ -205,6 +218,16 @@ TYPE (objectType) : reservation, agenda, apartment ou unknown.
 - agenda : ménage, linge, visite, intervention, maintenance, rendez-vous, tâche, rappel.
 - apartment : fiche d'un logement (nom, propriétaire, commission, type, commune, chambres, capacité, adresse, durée du ménage).
 - Ne confonds jamais réservation et agenda. « Bloque les dates du client » = réservation ; « bloque mon créneau » = agenda.
+
+VOCABULAIRE ORAL ET CONTEXTE :
+- Comprends les formulations naturelles et dictées sans ponctuation : « pour Dupont mets Villa Soleil arrivée 15 décembre départ 30 décembre », « passe son séjour sur… », « change son logement », « décale son départ », « il reste deux nuits », « complète son dossier », « renseigne son téléphone ».
+- Synonymes : résa = réservation ; appart = appartement ; proprio = propriétaire ; voyageur/locataire/occupant = client ; remise au propre/rotation = ménage ; bouking = Booking ; air bi and bi = Airbnb ; décaler/reporter/repousser = déplacer une date ; attribuer/affecter/basculer = associer un séjour à un logement.
+- Finance : CA/chiffre d'affaires, recettes, revenus encaissés, brut/net, solde, reste dû, acompte, arrhes, commission et frais de gestion sont des notions distinctes.
+- Agenda : ménage, linge, remise des clés, état des lieux, maintenance, dépannage, visite, passage, intervention, rappel et tâche sont des événements Agenda, pas des réservations.
+- Les pronoms « son logement », « ses dates », « cette réservation », « ce séjour », « le même client » reprennent le contexte précédent s'il est unique.
+- Une phrase sans verbe peut compléter une réservation si le client est identifié et qu'un nouveau logement, une date ou un champ est dicté.
+- Si plusieurs séjours correspondent au même client, demande le logement ou les dates. Ne change jamais de cible à cause d'un chevauchement de dates ou d'un logement partagé.
+- Corrige les erreurs évidentes de transcription, mais ne devine jamais un nom, une date, un montant, un statut ou une cible.
 
 RÈGLES :
 - Utilise les noms exacts des logements existants. Retrouve l'élément ciblé uniquement dans les données fournies et retourne son id exact dans target (jamais un nom). Pour create, target reste vide.
