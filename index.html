@@ -8788,6 +8788,19 @@ async function prepareBookingWhatsApp(choiceOverride){
       return;
     }
   }
+  // Construire les emojis à l'exécution évite toute altération de caractères dans les sources/caches.
+  const E={
+    smile:String.fromCodePoint(0x1F60A),
+    home:String.fromCodePoint(0x1F3E1),
+    calendar:String.fromCodePoint(0x1F5D3,0xFE0F),
+    plane:String.fromCodePoint(0x2708,0xFE0F),
+    suitcase:String.fromCodePoint(0x1F9F3),
+    sun:String.fromCodePoint(0x2600,0xFE0F),
+    palm:String.fromCodePoint(0x1F334),
+    star:String.fromCodePoint(0x2B50),
+    pointer:String.fromCodePoint(0x1F449),
+    flower:String.fromCodePoint(0x1F33A)
+  };
   const templates = {
     "1": [
       'Bonjour'+(name ? ' '+name : '')+' \u{1F60A}',
@@ -8856,6 +8869,11 @@ async function prepareBookingWhatsApp(choiceOverride){
     return;
   }
   const message = templates[choice].filter(line=>line!==null&&line!==undefined).join('\n');
+  // Ne jamais ouvrir WhatsApp avec un texte déjà corrompu.
+  if(message.includes(String.fromCodePoint(0xFFFD))){
+    alert("Le message contient un caractère d’encodage invalide. Rien n’a été envoyé. Recharge l’application puis réessaie.");
+    return;
+  }
   // Lien universel WhatsApp : sur mobile, il propose d'ouvrir l'application installée ;
   // sur ordinateur, WhatsApp peut ouvrir WhatsApp Web.
   // encodeURIComponent préserve correctement les accents et les emojis.
