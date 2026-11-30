@@ -8844,24 +8844,13 @@ async function prepareBookingWhatsApp(choiceOverride){
     "3": [
       'Bonjour'+(name ? ' '+name : '')+' '+E.smile,
       '',
-      'Nous espérons que vous êtes bien rentrés et que vous gardez de beaux souvenirs'+(lodging ? ' de votre séjour à '+lodging : ' de votre séjour')+'.',
+      'Nous espérons que votre séjour s’est bien passé. Merci pour votre confiance !',
       '',
-      'Un grand merci d’avoir choisi notre logement ! Ce fut un plaisir de vous accueillir. '+E.sun,
+      'Votre avis nous ferait très plaisir '+E.star,
+      E.pointer+' Donnez-nous votre note ici :',
+      reviewLink,
       '',
-      E.star+' Votre avis compte beaucoup pour nous !',
-      'Pour noter directement votre séjour, cliquez sur ce lien sécurisé :',
-      E.pointer+' '+reviewLink,
-      'Choisissez de 1 à 5 étoiles et laissez-nous un commentaire si vous le souhaitez.',
-      '1 '+E.star+'  Pas satisfait',
-      '2 '+E.star+E.star+'  Peut mieux faire',
-      '3 '+E.star+E.star+E.star+'  Bien',
-      '4 '+E.star+E.star+E.star+E.star+'  Très bien',
-      '5 '+E.star+E.star+E.star+E.star+E.star+'  Excellent',
-      '',
-      'Vous pouvez aussi ajouter un petit commentaire pour nous dire ce que vous avez aimé ou ce que nous pourrions améliorer. '+E.smile,
-      '',
-      'Encore merci pour votre confiance, et peut-être à une prochaine fois !',
-      'Nous vous souhaitons une très belle continuation. '+E.flower
+      'Au plaisir de vous accueillir à nouveau ! '+E.palm
     ]
   };
   if(!templates[choice]){
