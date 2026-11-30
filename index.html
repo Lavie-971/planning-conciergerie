@@ -4390,19 +4390,57 @@ function vxNextEvent(F, cat, afterISO){
 }
 const VX_CAT_LABEL = { menage:'ménage', maintenance:'maintenance', proprietaire:'propriétaire', administratif:'administratif', personnel:'personnel' };
 VXH.clean = F => {
-  const { list, p } = vxAgendaList(F, 'menage');
-  const sameDay = ev => { const d = vxEventDay(ev); return bookings.some(b => vxActive(b) && String(b.apartmentId) === String(ev.apartment_id) && b.checkin === d); };
-  if(!list.length){
-    const deps = bookings.filter(b => vxActive(b) && b.checkout >= p.start && b.checkout < p.end && (!F.apts.length || F.apts.some(a => String(a.id) === String(b.apartmentId)))).sort((a, b) => a.checkout.localeCompare(b.checkout));
-    if(!deps.length) return vxR('Aucun ménage planifié dans l’Agenda ' + p.label + ', et aucun départ à nettoyer.' + vxNextEvent(F, 'menage', p.end), { intent:'clean', chips:VX_CHIPS.agenda });
-    const { items, more } = vxItems(deps, b => ({ t:vxAptName(b.apartmentId), s:'Départ de ' + (b.client || 'client sans nom'), b:vxDayLabel(b.checkout), c:b.status }), F);
-    return vxR('Aucun ménage planifié dans l’Agenda ' + p.label + '. Départs à prévoir :', { intent:'clean', items, more, speech:'Aucun ménage planifié ' + p.label + '. Départs à prévoir : ' + vxSay(deps, b => vxAptName(b.apartmentId) + ' ' + vxDayLabel(b.checkout), 4) + '.', chips:VX_CHIPS.agenda });
+  const p = vxPeriodOr(F, 'future', 8, 'les 7 prochains jours');
+  const aptAllowed = id => !F.apts.length || F.apts.some(a => String(a.id) === String(id));
+  // Les catégories historiques peuvent avoir été enregistrées sous plusieurs libellés.
+  const isCleaningEvent = ev => {
+    const cat = vxNorm(String(ev && ev.category || '')).replace(/[ _-]+/g,'');
+    const words = vxNorm([ev && ev.title, ev && ev.description, ev && ev.location].filter(Boolean).join(' '));
+    return /^(menage|menages|nettoyage|nettoyages|cleaning|housekeeping)$/.test(cat) ||
+      /\b(menage|menages|nettoy\w*|remise au propre|rotation|linge|draps|blanchisserie)\b/.test(words);
+  };
+  const events = (Array.isArray(agendaEvents) ? agendaEvents : []).filter(ev => {
+    const day = vxEventDay(ev);
+    return day && day >= p.start && day < p.end && aptAllowed(ev.apartment_id) && isCleaningEvent(ev);
+  }).sort((a,b) => String(a.start_at||'').localeCompare(String(b.start_at||'')));
+  // Un départ actif implique un ménage à prévoir, même si aucun événement Agenda
+  // n'a encore été créé. On n'en ajoute pas un second si un ménage existe déjà
+  // pour le même logement et le même jour.
+  const departures = (Array.isArray(bookings) ? bookings : []).filter(b =>
+    vxActive(b) && b.checkout && b.checkout >= p.start && b.checkout < p.end && aptAllowed(b.apartmentId)
+  ).sort((a,b) => String(a.checkout).localeCompare(String(b.checkout)));
+  const eventKeys = new Set(events.map(ev => String(ev.apartment_id||'') + '|' + vxEventDay(ev)));
+  const plannedDepartures = departures.filter(b => !eventKeys.has(String(b.apartmentId||'') + '|' + String(b.checkout)));
+  const sameDay = ev => {
+    const d = vxEventDay(ev);
+    return bookings.some(b => vxActive(b) && String(b.apartmentId) === String(ev.apartment_id) && b.checkin === d);
+  };
+  const rows = [
+    ...events.map(ev => ({ type:'event', value:ev, day:vxEventDay(ev) })),
+    ...plannedDepartures.map(b => ({ type:'departure', value:b, day:b.checkout }))
+  ].sort((a,b) => a.day.localeCompare(b.day) || (a.type === 'event' ? -1 : 1));
+  if(!rows.length){
+    return vxR('Aucun ménage enregistré dans l’Agenda et aucun départ nécessitant un ménage ' + p.label + '.', { intent:'clean', chips:VX_CHIPS.agenda });
   }
-  const { items, more } = vxItems(list, ev => {
-    const apt = apartments.find(a => String(a.id) === String(ev.apartment_id)), d = vxEventDay(ev);
-    return { t:apt ? apt.name : (ev.title || 'Ménage'), s:vxDayLabel(d) + ' à ' + new Date(ev.start_at).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }), b:sameDay(ev) ? 'arrivée le jour même' : '', c:sameDay(ev) ? 'annulation' : 'paye' };
+  const { items, more } = vxItems(rows, row => {
+    if(row.type === 'departure'){
+      const b = row.value;
+      return { t:vxAptName(b.apartmentId), s:'Ménage à prévoir après le départ' + (b.client ? ' de ' + b.client : ''), b:vxDayLabel(row.day), c:'option' };
+    }
+    const ev = row.value, apt = apartments.find(a => String(a.id) === String(ev.apartment_id));
+    return { t:apt ? apt.name : (ev.title || 'Ménage'), s:(ev.title && vxNorm(ev.title) !== 'menage' ? ev.title + ' • ' : '') + vxDayLabel(row.day) + (ev.start_at ? ' à ' + new Date(ev.start_at).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }) : ''), b:sameDay(ev) ? 'arrivée le jour même' : 'Agenda', c:sameDay(ev) ? 'annulation' : 'paye' };
   }, F);
-  return vxR(vxPlural(list.length, 'ménage') + ' planifié' + (list.length > 1 ? 's' : '') + ' ' + p.label + ' :', { intent:'clean', items, more, speech: vxPlural(list.length, 'ménage') + ' ' + p.label + ' : ' + vxSay(list, ev => { const apt = apartments.find(a => String(a.id) === String(ev.apartment_id)); return (apt ? apt.name : 'logement non précisé') + ' ' + vxDayLabel(vxEventDay(ev)) + (sameDay(ev) ? ', arrivée le jour même' : ''); }, 4) + '.', chips:VX_CHIPS.agenda });
+  const eventCount = events.length, departureCount = plannedDepartures.length;
+  const summary = eventCount && departureCount
+    ? vxPlural(eventCount, 'ménage planifié') + ' dans l’Agenda et ' + vxPlural(departureCount, 'départ à nettoyer')
+    : eventCount ? vxPlural(eventCount, 'ménage planifié') + ' dans l’Agenda'
+    : vxPlural(departureCount, 'départ à nettoyer') + ' (ménage à prévoir)';
+  const speechRows = rows.map(row => {
+    if(row.type === 'departure') return vxAptName(row.value.apartmentId) + ' après le départ' + (row.value.client ? ' de ' + row.value.client : '') + ', ' + vxDayLabel(row.day);
+    const apt = apartments.find(a => String(a.id) === String(row.value.apartment_id));
+    return (apt ? apt.name : 'logement non précisé') + ' ' + vxDayLabel(row.day);
+  });
+  return vxR(summary + ' ' + p.label + ' :', { intent:'clean', items, more, speech:summary + ' ' + p.label + ' : ' + vxSay(speechRows, x => x, 6) + '.', chips:VX_CHIPS.agenda });
 };
 VXH.agenda = F => {
   const { list, p } = vxAgendaList(F, F.category === 'menage' ? null : F.category);
