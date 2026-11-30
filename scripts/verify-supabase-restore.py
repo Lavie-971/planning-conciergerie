@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
 """Verify every Storage object in an extracted encrypted backup archive."""
 # Used by the isolated Supabase PostgreSQL restore workflow after a backup run.
+import hashlib
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def verify(manifest_path: Path, storage_root: Path) -> int:
@@ -23,10 +33,13 @@ def verify(manifest_path: Path, storage_root: Path) -> int:
         bucket = item.get("bucket")
         name = item.get("path")
         expected = item.get("bytes")
+        expected_hash = item.get("sha256")
         if not isinstance(bucket, str) or not bucket or not isinstance(name, str) or not name:
             raise SystemExit("Invalid bucket or object path in manifest")
         if not isinstance(expected, int) or expected < 0:
             raise SystemExit(f"Invalid byte count for {bucket}/{name}")
+        if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+            raise SystemExit(f"Invalid SHA-256 checksum for {bucket}/{name}")
         parts = name.split("/")
         if any(part in ("", ".", "..") for part in parts):
             raise SystemExit(f"Unsafe object path: {bucket}/{name}")
@@ -44,6 +57,8 @@ def verify(manifest_path: Path, storage_root: Path) -> int:
             raise SystemExit(
                 f"Size mismatch for {bucket}/{name}: expected {expected}, got {actual}"
             )
+        if sha256_file(path) != expected_hash:
+            raise SystemExit(f"SHA-256 mismatch for {bucket}/{name}")
         total += actual
 
     if payload.get("object_count") != len(objects):
@@ -66,9 +81,10 @@ def self_test() -> None:
         (storage / "private-bucket" / "owner-1").mkdir(parents=True)
         sample = storage / "private-bucket" / "owner-1" / "photo.webp"
         sample.write_bytes(b"sample-image")
+        sample_hash = hashlib.sha256(b"sample-image").hexdigest()
         manifest = root / "manifest.json"
         manifest.write_text(json.dumps({
-            "objects": [{"bucket": "private-bucket", "path": "owner-1/photo.webp", "bytes": 12}],
+            "objects": [{"bucket": "private-bucket", "path": "owner-1/photo.webp", "bytes": 12, "sha256": sample_hash}],
             "object_count": 1,
             "total_bytes": 12,
         }), encoding="utf-8")
@@ -82,6 +98,15 @@ def self_test() -> None:
             pass
         else:
             raise AssertionError("Unsafe path was not rejected")
+        bad["objects"][0]["path"] = "owner-1/photo.webp"
+        bad["objects"][0]["sha256"] = "0" * 64
+        manifest.write_text(json.dumps(bad), encoding="utf-8")
+        try:
+            verify(manifest, storage)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("Incorrect checksum was not rejected")
     print("OK restore verifier self-test")
 
 
