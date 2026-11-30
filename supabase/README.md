@@ -5,12 +5,12 @@
 Dernière vérification : **30 novembre 2026**.
 
 - Projet Supabase : `pezxvjollptmwmadykfk` (PostgreSQL 17.12, région eu-west-1).
-- Les **58 migrations SQL** présentes dans ce dépôt correspondent aux 58 versions enregistrées dans la base de production.
-- Les migrations historiques ont été récupérées depuis la base et versionnées dans GitHub sans être rejouées sur la production.
-- Les 58 migrations historiques seules ne reconstruisent pas la base depuis zéro : le schéma initial de plusieurs tables métier préexistait aux premières migrations.
-- Un candidat consolidé a été rejoué avec succès dans un environnement Supabase PostgreSQL 17.12 isolé. Le test de transition [46524034103](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524034103) a validé le schéma public/private, les ACL, les politiques Storage séparées, puis la simulation Supabase CLI v3.4.0 du passage de 58 versions à une baseline `20261130150000`. `db push --dry-run` n'a proposé aucune migration.
-- Le candidat est conservé sur la branche [phase2/baseline-transition-46524034103](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524034103). Cette branche contient une migration active et les 58 migrations historiques archivées, un script Storage à appliquer avec le rôle administrateur approprié et un backfill optionnel de `public_listings`.
-- **Cette branche n'est pas fusionnée dans `main` et la production n'a pas été basculée** : le dépôt principal et la base de production conservent toujours leurs 58 migrations. La bascule du registre de migrations reste une opération de maintenance séparée.
+- Les 58 migrations historiques ont été récupérées depuis la base et sont conservées sans modification dans `supabase/migrations-archive/legacy/` sur la branche de baseline.
+- Le candidat consolidé a été rejoué avec succès dans un environnement Supabase PostgreSQL 17.12 isolé. Le test [46524965819](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524965819) a validé le schéma public/private, les ACL, les politiques Storage séparées, l'audit des DML historiques et la simulation Supabase CLI v3.4.0 du passage de 58 versions à une baseline `20261130150000`.
+- Une sauvegarde chiffrée fraîche ([46524841320](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524841320)) et sa restauration réelle ([46525376785](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46525376785)) ont réussi.
+- Le registre de migrations de production contient maintenant une seule version : `20261130150000`. Seul `supabase_migrations.schema_migrations` a été modifié ; aucune donnée applicative ni aucun schéma n'a été rejoué.
+- Le candidat est conservé sur la branche [phase2/baseline-transition-46524965819](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524965819). Elle contient une baseline active, les 58 migrations historiques archivées, les politiques Storage à appliquer avec le rôle administrateur approprié et un backfill optionnel de `public_listings`.
+- **La branche candidate n'est pas encore fusionnée dans `main`** : le dépôt principal conserve temporairement ses 58 anciens fichiers actifs. Ne lancer aucune commande de migration depuis `main` avant la fusion de cette branche.
 
 ## Fonctions Edge
 
@@ -29,10 +29,10 @@ Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les numéro
 
 ## Migrations
 
-- Les **58 migrations SQL appliquées** sont présentes dans ce dépôt.
-- Elles ont été récupérées depuis les tableaux `statements` de `supabase_migrations.schema_migrations`, puis enregistrées sous leurs versions et noms exacts.
-- Les migrations historiques ont été versionnées dans GitHub sans être rejouées sur la base de production.
-- Une migration porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Ne pas renommer ce fichier après application ; conserver cette note pour éviter toute confusion.
+- La branche candidate contient **une seule migration active**, `20261130150000_baseline_current_application_schema.sql`, et conserve les 58 migrations historiques dans `migrations-archive/legacy/`.
+- La production référence désormais uniquement la version `20261130150000` dans `supabase_migrations.schema_migrations`.
+- Les fichiers historiques ont été récupérés depuis les tableaux `statements` de l'ancien registre et conservés sans modification ; ils ne sont pas rejoués.
+- Une migration historique porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Le fichier est conservé tel quel dans l'archive.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
 
 ## Fréquence de synchronisation côté application

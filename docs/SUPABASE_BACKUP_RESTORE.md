@@ -103,14 +103,14 @@ Les premiers contrôles automatisés complets ont été exécutés avec succès 
 
 **Portée du test Storage :** il vérifie l'intégrité de tous les fichiers sauvegardés et la cohérence du nombre de lignes `storage.objects` après restauration PostgreSQL. Il ne simule pas encore leur réimport dans un service Storage Supabase complet ; lors d'une reprise réelle, les fichiers et les paramètres des buckets doivent être réimportés/vérifiés séparément comme décrit ci-dessus.
 
-**Portée du candidat SQL :** la reconstruction du schéma courant et la répétition de transition sont maintenant validées dans PostgreSQL Supabase 17.12. Le run [46524034103](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524034103) a simulé le passage de 58 versions historiques à la baseline `20261130150000` avec Supabase CLI 3.4.0 ; la liste ne contenait plus qu'une version et `db push --dry-run` indiquait que la base isolée était à jour. La branche candidate [phase2/baseline-transition-46524034103](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524034103) conserve les 58 fichiers dans `supabase/migrations-archive/legacy/`, la baseline active, les politiques Storage et les scripts d'opérations. Elle n'est pas fusionnée dans `main` : l'historique de production n'a pas été modifié. La bascule réelle reste une opération de maintenance distincte.
+**Portée du candidat SQL :** la reconstruction du schéma courant et la répétition de transition sont maintenant validées dans PostgreSQL Supabase 17.12. Le run [46524965819](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524965819) a simulé le passage de 58 versions historiques à la baseline `20261130150000` avec Supabase CLI 3.4.0 ; la liste ne contenait plus qu'une version et `db push --dry-run` indiquait que la base isolée était à jour. La branche candidate [phase2/baseline-transition-46524965819](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524965819) conserve les 58 fichiers dans `supabase/migrations-archive/legacy/`, la baseline active, les politiques Storage et les scripts d'opérations. Elle n'est pas fusionnée dans `main` : l'historique de production n'a pas été modifié. La bascule réelle reste une opération de maintenance distincte.
 
 ## Deuxième validation — répétition de transition réussie
 
-Le workflow [Supabase baseline transition rehearsal](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524034103) a réussi le 30 novembre 2026.
+Le workflow [Supabase baseline transition rehearsal](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524965819) a réussi le 30 novembre 2026.
 
-- Branche candidate : [phase2/baseline-transition-46524034103](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524034103).
-- Artefact de preuve : `supabase-baseline-transition-46524034103`, conservé jusqu'au 30 décembre 2026.
+- Branche candidate : [phase2/baseline-transition-46524965819](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524965819).
+- Artefact de preuve : `supabase-baseline-transition-46524965819`, conservé jusqu'au 30 décembre 2026.
 - Une migration active candidate : `20261130150000_baseline_current_application_schema.sql`.
 - Les 58 fichiers historiques sont archivés sans modification dans `supabase/migrations-archive/legacy/` sur cette branche.
 - Le schéma public/private et les ACL ont été comparés après rejeu. Les privilèges par défaut ont été normalisés pendant la restauration pour éviter des droits supplémentaires à `anon` et `authenticated`.
@@ -122,6 +122,19 @@ Deux opérations de données historiques ont été explicitement examinées et n
 - `20261125143359_create_public_vacation_listings.sql` remplit `public.public_listings` à partir des logements et profils administrateur approuvés. Le script optionnel et idempotent `supabase/operations/backfill-public-listings.sql` permet de recréer ces lignes dérivées après import des données dans un nouvel environnement.
 - `20261127222356_fix_public_booking_rate_limit.sql` supprime une ancienne ligne de limitation de réservation ; ce nettoyage ponctuel n'est pas rejoué.
 
-**La branche candidate n'est pas fusionnée dans `main`.** La base de production conserve ses 58 entrées de migration et ses données : 21 logements, 172 réservations, 3 profils et 168 objets Storage. La simulation a été faite exclusivement dans le conteneur PostgreSQL isolé. Ne jamais exécuter la baseline sur la base de production existante : lors d'une future bascule, il faudra seulement réparer le registre des migrations après une sauvegarde fraîche et une fenêtre de maintenance.
+## Bascule réelle du registre de migrations — 30 novembre 2026
 
-Les éléments opérationnels qui ne font pas partie de la baseline restent à provisionner séparément : le secret Vault `cron_sync_calendars_key`, le job Cron `sync-calendars-hourly`, les paramètres Auth et les secrets des Edge Functions.
+La sauvegarde préalable et la restauration réelle ont toutes deux réussi :
+
+- Backup chiffré [46524841320](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524841320), artefact `supabase-backup-46524841320`, SHA-256 `794544987e5f6a40ff8a1e5892de75ca2eff1f520d752279a45523e4dab16e99`, conservation jusqu'au 30 décembre 2026.
+- Restauration [46525376785](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46525376785) réussie. Les 168 fichiers Storage ont passé les contrôles SHA-256 ; PostgreSQL restauré contenait 21 logements, 172 réservations, 3 profils et 168 lignes de métadonnées Storage.
+
+Après vérification que les 58 versions de production correspondaient exactement au registre GitHub, une transaction atomique a remplacé les 58 entrées de `supabase_migrations.schema_migrations` par une seule entrée : `20261130150000` / `baseline_current_application_schema`.
+
+Contrôle après opération : 1 entrée de migration ; 21 logements, 172 réservations, 3 profils et 168 objets Storage inchangés. **Seul le registre des migrations a été modifié.** Le SQL de la baseline n'a pas été rejoué sur la base de production.
+
+La répétition Supabase CLI v3.4.0 en environnement isolé a validé le scénario 58 → 1 et `db push --dry-run` sans migration en attente dans cet environnement. Le CLI n'a pas été lancé contre la production après la mise à jour du registre ; celle-ci a été vérifiée directement par SQL.
+
+**La branche candidate [phase2/baseline-transition-46524965819](https://github.com/Lavie-971/planning-conciergerie/tree/phase2/baseline-transition-46524965819) n'est pas encore fusionnée dans `main`.** Le dépôt principal conserve temporairement les 58 anciens fichiers actifs tandis que la production référence la baseline. Ne lancer aucune commande de migration depuis `main` avant la fusion de cette branche.
+
+Les éléments opérationnels hors baseline restent à provisionner séparément : le secret Vault `cron_sync_calendars_key`, le job Cron `sync-calendars-hourly`, les paramètres Auth et les secrets des Edge Functions.
