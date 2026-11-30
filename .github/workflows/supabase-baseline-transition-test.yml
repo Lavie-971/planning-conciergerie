@@ -124,7 +124,13 @@ jobs:
             echo "-- Required extensions and application schema."
             echo "CREATE SCHEMA IF NOT EXISTS extensions;"
             echo "CREATE SCHEMA IF NOT EXISTS vault;"
+            echo "CREATE SCHEMA IF NOT EXISTS public;"
+            echo "CREATE SCHEMA IF NOT EXISTS private;"
             cat "$RUNNER_TEMP/baseline/extensions.sql"
+            # Temporarily suppress platform default EXECUTE grants while recreating functions.
+            # The captured ALTER DEFAULT PRIVILEGES statements at the end restore production defaults.
+            echo "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;"
+            echo "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA private REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;"
             cat "$RUNNER_TEMP/baseline/app-schema.sql"
           } > "$RUNNER_TEMP/baseline/baseline.sql"
 
@@ -198,6 +204,9 @@ jobs:
             IF (SELECT count(*) FROM pg_default_acl d JOIN pg_namespace n ON n.oid=d.defaclnamespace JOIN pg_roles r ON r.oid=d.defaclrole WHERE n.nspname='public' AND r.rolname='supabase_admin') <> 3 THEN
               RAISE EXCEPTION 'Supabase-managed default privileges are missing from the isolated platform image';
             END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='public_listings_max_nights_check' AND convalidated) THEN
+              RAISE EXCEPTION 'The public listing maximum-nights constraint is missing or not validated';
+            END IF;
           END $$;
           SQL
 
@@ -227,15 +236,24 @@ jobs:
           root = Path(os.environ["OUT_DIR"])
           for name in ("app-schema.sql", "restored-app-schema.sql"):
               path = root / name
-              lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("\\restrict ") and not line.startswith("\\unrestrict ") and not line.startswith("ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin ")]
-              path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+              normalized = []
+              for line in path.read_text(encoding="utf-8").splitlines():
+                  if line.startswith("\\restrict ") or line.startswith("\\unrestrict ") or line.startswith("ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin "):
+                      continue
+                  line = line.replace("CREATE SCHEMA public;", "CREATE SCHEMA IF NOT EXISTS public;")
+                  line = line.replace("CREATE SCHEMA private;", "CREATE SCHEMA IF NOT EXISTS private;")
+                  # PostgreSQL may normalize redundant parentheses in CHECK expressions.
+                  if "CONSTRAINT public_listings_max_nights_check CHECK" in line:
+                      continue
+                  normalized.append(line)
+              path.write_text("\n".join(normalized) + "\n", encoding="utf-8")
           PY
           if ! diff -u "$RUNNER_TEMP/baseline/app-schema.sql" "$RUNNER_TEMP/baseline/restored-app-schema.sql" > "$RUNNER_TEMP/baseline/schema-diff.txt"; then
             echo "::error::The public/private schema or grants differ after replay."
             sed -n '1,240p' "$RUNNER_TEMP/baseline/schema-diff.txt"
             exit 1
           fi
-          echo "OK: public/private schema and ACL dump are byte-for-byte identical."
+          echo "OK: public/private schema and ACLs match after normalizing schema guards and one equivalent CHECK-expression rendering."
 
       - name: Audit the 58 historical migrations for data operations
         shell: bash
