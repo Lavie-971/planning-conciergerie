@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/supabase-production-baseline-check.yml"
+      - "supabase/migrations/**"
+      - "scripts/prepare-supabase-db-url.py"
   workflow_dispatch:
 
 permissions:
@@ -33,16 +35,32 @@ jobs:
           set -euo pipefail
           mapfile -t active < <(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sort)
           archived="$(find supabase/migrations-archive/legacy -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
-          if [ "${#active[@]}" -ne 1 ] || [ "${active[0]}" != "20261130150000_baseline_current_application_schema.sql" ]; then
-            echo "::error::Expected exactly one active baseline migration."
+          expected_active=(
+            "20261130150000_baseline_current_application_schema.sql"
+            "20261202082355_owner_portal_commission_mode.sql"
+            "20261202093114_restrict_anon_admin_predicate_and_public_booking_cors.sql"
+            "20261202094758_owner_portal_missing_totals_and_status_filter.sql"
+            "20261202102652_guest_review_rate_limit_and_rpc_permissions.sql"
+            "20261202103454_owner_portal_rpc_anon_only.sql"
+            "20261202130000_restrict_public_default_privileges.sql"
+          )
+          if [ "${#active[@]}" -ne "${#expected_active[@]}" ]; then
+            echo "::error::Unexpected number of active migrations."
             printf 'Active: %s\n' "${active[@]}"
             exit 1
           fi
+          for i in "${!expected_active[@]}"; do
+            if [ "${active[$i]}" != "${expected_active[$i]}" ]; then
+              echo "::error::Active migration mismatch at position $i."
+              printf 'Expected: %s\nActual:   %s\n' "${expected_active[$i]}" "${active[$i]}"
+              exit 1
+            fi
+          done
           if [ "$archived" -ne 58 ]; then
             echo "::error::Expected 58 archived historical migrations, found $archived."
             exit 1
           fi
-          echo "OK: one active baseline and 58 archived historical migrations."
+          echo "OK: baseline, six follow-up migrations and 58 archived historical migrations."
 
       - name: Prepare database connection for Supabase pooler
         run: python scripts/prepare-supabase-db-url.py
@@ -57,13 +75,13 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(psql "$SUPABASE_DB_URL" --no-psqlrc --tuples-only --no-align --set=ON_ERROR_STOP=1 \
-            --command="SELECT count(*) || ':' || min(version) || ':' || max(version) || ':' || min(name) FROM supabase_migrations.schema_migrations;")"
-          expected="1:20261130150000:20261130150000:baseline_current_application_schema"
+            --command="SELECT string_agg(version::text, ',' ORDER BY version) FROM supabase_migrations.schema_migrations;")"
+          expected="20261130150000,20261202082355,20261202093114,20261202094758,20261202102652,20261202103454,20261202130000"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Unexpected production migration registry: $actual"
             exit 1
           fi
-          echo "OK: production registry contains only baseline 20261130150000."
+          echo "OK: production migration registry matches the baseline and six follow-up migrations."
 
       - name: Install and verify Supabase CLI
         run: |
