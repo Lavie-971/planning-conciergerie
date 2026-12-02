@@ -1,6 +1,6 @@
 # Historique des migrations Supabase
 
-Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 novembre 2026.
+Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 2 décembre 2026.
 
 **58 migrations historiques conservées sans modification dans `supabase/migrations-archive/legacy/`.** La base utilise la baseline `20261130150000_baseline_current_application_schema.sql`, suivie de migrations complémentaires versionnées. La migration `20261202082355_owner_portal_commission_mode.sql` transmet désormais le mode de commission explicite au portail propriétaire. Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
 
@@ -77,3 +77,29 @@ Ne pas renommer ce fichier : il est déjà appliqué et son identifiant doit res
 Les 58 migrations historiques ont été récupérées depuis la base après leur application. Elles ne constituent pas encore une séquence de reconstruction depuis zéro, car plusieurs tables métier existaient avant la première migration. Ne pas exporter le schéma actuel comme migration initiale puis rejouer les 58 migrations : le dump contiendrait déjà leurs effets et les migrations risqueraient de créer ou modifier deux fois les mêmes objets.
 
 La stratégie de baseline doit être validée avant toute modification : reconstruire le schéma pré-migration exact et rejouer les 58 migrations, ou créer une baseline consolidée du schéma actuel, archiver les 58 migrations historiques hors du dossier actif et marquer la baseline comme appliquée en production sans exécution. Dans les deux cas, effectuer un test complet dans le conteneur PostgreSQL Supabase 17.12 avant de déclarer la reconstruction fiable.
+
+
+## Migrations actives après la baseline
+
+La baseline `20261130150000` est suivie de dix-huit migrations correctives actives, enregistrées en production :
+
+- `20261202082355_owner_portal_commission_mode.sql`
+- `20261202093114_restrict_anon_admin_predicate_and_public_booking_cors.sql`
+- `20261202094758_owner_portal_missing_totals_and_status_filter.sql`
+- `20261202102652_guest_review_rate_limit_and_rpc_permissions.sql`
+- `20261202103454_owner_portal_rpc_anon_only.sql`
+- `20261202121712_restrict_public_default_privileges.sql`
+- `20261202195741_optional_totp_mfa_rls_guard.sql`
+- `20261202212145_mfa_guard_sensitive_rpcs_and_edge_functions.sql`
+- `20261202213407_mfa_guard_private_storage_objects.sql`
+- `20261202214557_mfa_guard_saas_plan_administration.sql`
+- `20261202215244_fix_public_booking_quota_on_rejected_requests.sql`
+- `20261202220543_harden_booking_jsonb_and_bound_calendar_sync.sql`
+- `20261202220829_schedule_batched_calendar_sync.sql`
+- `20261202220930_guard_public_booking_decision_json_dates.sql`
+- `20261202221406_seed_sync_revision_counters.sql`
+- `20261202221605_restrict_sync_helper_function_execution.sql`
+- `20261202222849_harden_owner_portal_reviews_public_data_and_calendar_sync.sql`
+- `20261202223619_use_public_apikey_with_dedicated_calendar_cron_secret.sql`
+
+La migration `20261202222849` rétablit aussi le trigger `on_auth_user_created` si nécessaire lors d'un rejeu complet de la chaîne. Elle provisionne le secret dédié `cron_sync_calendars_secret` dans Vault et le job `sync-calendars-hourly`. La migration suivante ajoute l'en-tête de clé publique de passerelle sans réintroduire de secret de projet dans l'authentification du cron.
