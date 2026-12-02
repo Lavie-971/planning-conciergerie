@@ -197,7 +197,8 @@ function formatDate(value){
 
 const dateValue=FinancialCalculations.dateValue;
 const getNights=FinancialCalculations.getNights;
-const getCommission=b=>FinancialCalculations.getCommissionAmount(b)??0;\n
+const getCommission=b=>FinancialCalculations.getCommissionAmount(b)??0;
+
 const STATUS_LABELS={
   indisponible:'Indisponible',
   option:'Option',
@@ -212,7 +213,9 @@ function statusLabel(key){
 }
 
 const isFinancial=FinancialCalculations.isFinancial;
-const hasTotal=FinancialCalculations.hasTotal;\n\nfunction makeKpi(parent,label,value,note){
+const hasTotal=FinancialCalculations.hasTotal;
+
+function makeKpi(parent,label,value,note){
   const card=document.createElement('div');
   card.className='kpi';
   addText(card,'div',label,'kpi-label');
@@ -224,7 +227,9 @@ const hasTotal=FinancialCalculations.hasTotal;\n\nfunction makeKpi(parent,label,
 const getYearBookings=FinancialCalculations.getYearBookings;
 const overlapNights=FinancialCalculations.overlapNights;
 const bookingFinancialValues=FinancialCalculations.bookingFinancialValues;
-const calculatePeriod=FinancialCalculations.calculatePeriod;\n\nfunction renderGlobalSummary(apartments,year){
+const calculatePeriod=FinancialCalculations.calculatePeriod;
+
+function renderGlobalSummary(apartments,year){
   const all=[];
   apartments.forEach(a=>{
     getYearBookings(a,year).forEach(b=>all.push(b));
