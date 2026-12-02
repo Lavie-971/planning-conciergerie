@@ -52,7 +52,15 @@ Les tables de plans, abonnements, événements d’usage, alertes et contrôles 
 
 Les implémentations `SECURITY DEFINER` des RPC administratives et propriétaires sont conservées dans le schéma non exposé `private`. Les RPC publiques historiques sont des wrappers `SECURITY INVOKER` afin de préserver les appels existants. Les liens propriétaires sont gérés par chaque compte approuvé uniquement pour ses propres logements. Le portail propriétaire public reste accessible par jeton aléatoire, haché, expirant et limité en fréquence ; il est bloqué si le compte est suspendu.
 
-Les fonctions `public-booking-requests` et `submit-guest-review` utilisent désormais HMAC-SHA-256 pour dériver le hash IP. Elles acceptent le secret Edge Function `RATE_LIMIT_HMAC_SECRET`. Tant qu'il n'est pas configuré, elles utilisent temporairement la clé service-role comme clé HMAC et émettent un avertissement. Pour stabiliser les quotas lors d'une rotation de clé, générer un secret aléatoire d'au moins 32 octets et le définir dans Supabase → Edge Functions → Secrets sous `RATE_LIMIT_HMAC_SECRET`.
+Les fonctions `public-booking-requests` et `submit-guest-review` utilisent HMAC-SHA-256 pour dériver le hash IP. Elles acceptent le secret Edge Function `RATE_LIMIT_HMAC_SECRET`. Tant qu'il n'est pas configuré, elles utilisent temporairement la clé service-role comme clé HMAC et émettent un avertissement : cette solution de repli doit être supprimée après configuration.
+
+**Configuration à terminer dans le tableau de bord Supabase :**
+1. Générer une valeur aléatoire de 32 octets minimum sur un poste de confiance avec `openssl rand -hex 32`.
+2. Dans Supabase → Edge Functions → Secrets, ajouter `RATE_LIMIT_HMAC_SECRET) avec cette valeur.
+3. Utiliser exactement la même valeur pour les deux fonctions ; ne pas la mettre dans GitHub, dans le code, dans le navigateur ou dans un message.
+4. Redéployer `public-booking-requests` et `submit-guest-review` si la plateforme ne recharge pas les secrets à chaud, puis vérifier les logs : l'avertissement de repli doit avoir disparu.
+
+Ne pas changer le secret ensuite sans planifier la rotation : les anciens hashes IP ne correspondront plus aux nouveaux et les quotas en cours repartiront de zéro. Le fichier [`.env.example`](../.env.example) documente le nom de la variable sans contenir de valeur réelle.
 
 Les sites, annonces, photos signées, disponibilités publiques et avis associés sont également masqués lorsque le compte gestionnaire est suspendu. La réactivation du compte restaure leur visibilité sans modifier les contenus.
 
