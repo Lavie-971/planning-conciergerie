@@ -30,8 +30,8 @@ Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les version
 
 ## Migrations
 
-- Le dossier actif contient 19 migrations : la baseline `20261130150000` et les 18 migrations correctives jusqu'à `20261202223619`. Les 58 migrations historiques restent archivées dans `migrations-archive/legacy/`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
-- La production référence les 19 versions actives dans `supabase_migrations.schema_migrations`.
+- Le dossier actif contient 20 migrations : la baseline `20261130150000` et les 18 migrations correctives jusqu'à `20261202224347`. Les 58 migrations historiques restent archivées dans `migrations-archive/legacy/`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
+- La production référence les 20 versions actives dans `supabase_migrations.schema_migrations`.
 - Les fichiers historiques ont été récupérés depuis les tableaux `statements` de l'ancien registre et conservés sans modification ; ils ne sont pas rejoués.
 - Une migration historique porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Le fichier est conservé tel quel dans l'archive.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
@@ -97,7 +97,9 @@ Le contrôle automatisé [check-anon-privileges.sql](../scripts/check-anon-privi
 - Les liens propriétaires sont désormais strictement liés à `owner_access_tokens.apartment_id`. L'adresse e-mail du propriétaire ne sert plus de clé de regroupement.
 - Le jeton des nouveaux liens est placé dans le fragment URL (`#token=…`), jamais dans la query string. Les anciens liens à query sont acceptés temporairement puis nettoyés de la barre d'adresse.
 - Les vues publiques sont des vues `security_barrier` contrôlées côté serveur. Les colonnes `user_id`, `apartment_id` et la date réelle de fin de contrat ne sont plus lisibles directement par `anon`; la colonne de compatibilité `contract_end_date` renvoie `NULL`.
-- Les avis sont créés uniquement via le parcours de jeton invité, après vérification serveur du séjour terminé et de l'absence d'import iCal. Les propriétaires ne disposent plus du droit INSERT direct sur `guest_reviews`.
+- Les avis sont créés uniquement via le parcours de jeton invité, après vérification serveur d'un séjour terminé, confirmé (arrhes ou payé) et non importé par iCal. Le champ `verified_at` et un trigger empêchent de publier les anciens avis non vérifiés. Les propriétaires ne disposent plus du droit INSERT direct et ne peuvent modifier que la visibilité, pas le contenu.
 - L'occupation du portail tient compte des dates `contractStartDate` et `contractEndDate`, et les montants sont arrondis au centime.
 - Les tables d'agenda n'accordent plus TRUNCATE, REFERENCES ni TRIGGER au rôle `authenticated`. La garde MFA met en cache `auth.uid()` au niveau de la requête.
 - Le trigger `auth.users.on_auth_user_created`, le quota de synchronisation manuelle et le job pg_cron avec secret Vault dédié sont inclus dans la chaîne de migrations.
+
+- La migration `20261202224347` ajoute la preuve `verified_at`, interdit la publication d'avis sans réservation confirmée terminée et dépublie les anciens avis sans preuve.
