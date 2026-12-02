@@ -14,7 +14,8 @@ assert.match(workflow, /R2_SECRET_ACCESS_KEY:\s*\$\{\{ secrets\.R2_SECRET_ACCESS
 assert.match(workflow, /R2_BUCKET:\s*\$\{\{ secrets\.R2_BUCKET \}\}/);
 assert.match(workflow, /https:\/\/\$\{R2_ACCOUNT_ID\}\.r2\.cloudflarestorage\.com/);
 assert.match(workflow, /aws s3 cp supabase-backup\.tar\.gz\.gpg/);
-assert.match(workflow, /aws s3api head-object/, "uploaded archive must be checked remotely");
+assert.match(workflow, /aws s3api head-object/, "uploaded archive size must be checked remotely");
+assert.match(workflow, /remote_sha=.*sha256/, "downloaded R2 archive must pass a SHA-256 comparison");
 assert.match(workflow, /timedelta\(days=30\)/, "off-site objects older than 30 days must be pruned");
 assert.match(workflow, /planning-conciergerie\//, "R2 objects must use a dedicated prefix");
 assert.ok(
