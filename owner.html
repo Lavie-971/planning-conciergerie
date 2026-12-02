@@ -155,7 +155,8 @@ details[open] summary:after{content:"−"}
 <div class="footer">Espace privé de consultation — Données transmises par votre gestionnaire</div>
 </main>
 
-<script src="./assets/js/app.financial-calculations.20261202-1.js"></script>\n<script>
+<script src="./assets/js/app.financial-calculations.20261202-1.js"></script>
+<script>
 const SUPABASE_URL='https://pezxvjollptmwmadykfk.supabase.co';
 const SUPABASE_KEY='sb_publishable_18iXDJZ_uUphC2DeZA60wQ__cZTIiC_';
 
@@ -194,7 +195,10 @@ function formatDate(value){
   return isNaN(d.getTime())?value:d.toLocaleDateString('fr-FR');
 }
 
-const dateValue=FinancialCalculations.dateValue;\nconst getNights=FinancialCalculations.getNights;\nconst getCommission=b=>FinancialCalculations.getCommissionAmount(b)??0;\n\nconst STATUS_LABELS={
+const dateValue=FinancialCalculations.dateValue;
+const getNights=FinancialCalculations.getNights;
+const getCommission=b=>FinancialCalculations.getCommissionAmount(b)??0;\n
+const STATUS_LABELS={
   indisponible:'Indisponible',
   option:'Option',
   arrhes:'Arrhes payées',
@@ -207,7 +211,8 @@ function statusLabel(key){
   return STATUS_LABELS[k]||(key?String(key):'Non renseigné');
 }
 
-const isFinancial=FinancialCalculations.isFinancial;\nconst hasTotal=FinancialCalculations.hasTotal;\n\nfunction makeKpi(parent,label,value,note){
+const isFinancial=FinancialCalculations.isFinancial;
+const hasTotal=FinancialCalculations.hasTotal;\n\nfunction makeKpi(parent,label,value,note){
   const card=document.createElement('div');
   card.className='kpi';
   addText(card,'div',label,'kpi-label');
@@ -216,7 +221,10 @@ const isFinancial=FinancialCalculations.isFinancial;\nconst hasTotal=FinancialCa
   parent.appendChild(card);
 }
 
-const getYearBookings=FinancialCalculations.getYearBookings;\nconst overlapNights=FinancialCalculations.overlapNights;\nconst bookingFinancialValues=FinancialCalculations.bookingFinancialValues;\nconst calculatePeriod=FinancialCalculations.calculatePeriod;\n\nfunction renderGlobalSummary(apartments,year){
+const getYearBookings=FinancialCalculations.getYearBookings;
+const overlapNights=FinancialCalculations.overlapNights;
+const bookingFinancialValues=FinancialCalculations.bookingFinancialValues;
+const calculatePeriod=FinancialCalculations.calculatePeriod;\n\nfunction renderGlobalSummary(apartments,year){
   const all=[];
   apartments.forEach(a=>{
     getYearBookings(a,year).forEach(b=>all.push(b));
