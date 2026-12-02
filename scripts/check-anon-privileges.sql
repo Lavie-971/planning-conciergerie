@@ -7,6 +7,7 @@ DECLARE
   unexpected_sequences text;
   unexpected_dml text;
   permissive_defaults text;
+  exposed_internal_columns text;
 BEGIN
   SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY p.oid::regprocedure::text)
     INTO unexpected_functions
@@ -24,6 +25,67 @@ BEGIN
 
   IF unexpected_functions IS NOT NULL THEN
     RAISE EXCEPTION 'Unexpected functions executable by anon: %', unexpected_functions;
+  END IF;
+
+  SELECT string_agg(table_name || '.' || column_name, ', ' ORDER BY table_name, column_name)
+    INTO exposed_internal_columns
+  FROM information_schema.column_privileges
+  WHERE table_schema='public' AND grantee='anon'
+    AND (table_name,column_name) IN (
+      ('apartments','user_id'),
+      ('apartments','public_contract_end_date'),
+      ('public_listings','user_id'),
+      ('public_listings','apartment_id'),
+      ('public_owner_sites','user_id')
+    );
+  IF exposed_internal_columns IS NOT NULL THEN
+    RAISE EXCEPTION 'Sensitive tenant or contract columns are exposed to anon: %', exposed_internal_columns;
+  END IF;
+
+  IF NOT has_table_privilege('anon','public.public_listings_public','SELECT')
+     OR NOT has_table_privilege('anon','public.public_owner_sites_public','SELECT')
+     OR NOT has_table_privilege('anon','public.public_guest_reviews','SELECT') THEN
+    RAISE EXCEPTION 'Public security-barrier views must remain readable by anon';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.public_listings_public WHERE contract_end_date IS NOT NULL) THEN
+    RAISE EXCEPTION 'Public listings view must not reveal the management contract end date';
+  END IF;
+  IF has_table_privilege('authenticated','public.guest_reviews','INSERT')
+     OR has_column_privilege('authenticated','public.guest_reviews','comment','UPDATE')
+     OR has_column_privilege('authenticated','public.guest_reviews','rating','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.guest_reviews','is_published','UPDATE') THEN
+    RAISE EXCEPTION 'Guest review writes must be limited to moderation visibility';
+  END IF;
+  IF has_table_privilege('authenticated','public.agenda_events','TRUNCATE')
+     OR has_table_privilege('authenticated','public.personal_agenda_events','TRUNCATE') THEN
+    RAISE EXCEPTION 'Authenticated users must not have TRUNCATE on agenda tables';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid='auth.users'::regclass AND tgname='on_auth_user_created' AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Auth user profile creation trigger is missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM cron.job
+    WHERE jobname='sync-calendars-hourly' AND active=true
+      AND schedule='*/15 * * * *'
+      AND command LIKE '%cron_sync_calendars_secret%'
+      AND command NOT LIKE '%cron_sync_calendars_key%'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM vault.secrets WHERE name='cron_sync_calendars_secret'
+  ) OR EXISTS (
+    SELECT 1 FROM vault.secrets WHERE name='cron_sync_calendars_key'
+  ) THEN
+    RAISE EXCEPTION 'Dedicated calendar cron Vault secret/job configuration is incomplete';
+  END IF;
+  IF has_function_privilege('anon','public.claim_manual_calendar_sync(uuid)','EXECUTE')
+     OR has_function_privilege('authenticated','public.claim_manual_calendar_sync(uuid)','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.claim_manual_calendar_sync(uuid)','EXECUTE')
+     OR has_function_privilege('anon','public.verify_calendar_sync_cron_secret(text)','EXECUTE')
+     OR has_function_privilege('authenticated','public.verify_calendar_sync_cron_secret(text)','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.verify_calendar_sync_cron_secret(text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Calendar sync control RPC privileges are not restricted to service_role';
   END IF;
 
   SELECT string_agg(n.nspname || '.' || c.relname, ', ' ORDER BY n.nspname, c.relname)
