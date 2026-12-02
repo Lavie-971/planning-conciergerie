@@ -103,10 +103,28 @@
     }
     throw new Error('Vérification MFA impossible.');
   }
+  async function listUserFactors(token) {
+    // Supabase exposes the user's factor inventory through PostgREST, not
+    // GET /auth/v1/factors (that Auth route only accepts POST).
+    const response = await nativeFetch(URL + '/rest/v1/auth/factors?select=id,factor_type,status', {
+      method: 'GET',
+      headers: {
+        apikey: KEY,
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/json'
+      },
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => []);
+    if (!response.ok) {
+      const detail = Array.isArray(data) ? '' : (data.message || data.msg || data.error || '');
+      throw new Error(detail || 'Impossible de lire les facteurs MFA (' + response.status + ').');
+    }
+    return Array.isArray(data) ? data : (data.factors || []);
+  }
   async function activeTotp(token) {
-    const data = await request('factors', token, 'GET');
-    const list = (data.totp || []).concat((data.all || []).filter(f => f.factor_type === 'totp'));
-    return list.find(f => f.status === 'verified') || null;
+    const factors = await listUserFactors(token);
+    return factors.find(f => f.factor_type === 'totp' && f.status === 'verified') || null;
   }
 
   // Intercepte uniquement les connexions par mot de passe. Les autres appels Auth restent inchangés.
@@ -118,9 +136,8 @@
       if (method.toUpperCase() !== 'POST' || !/\/auth\/v1\/token\?grant_type=password(?:&|$)/.test(rawUrl) || !response.ok) return response;
       const login = await response.clone().json();
       if (!login.access_token) return response;
-      const factorData = await request('factors', login.access_token, 'GET');
-      const factors = (factorData.totp || []).concat((factorData.all || []).filter(f => f.factor_type === 'totp'));
-      const factor = factors.find(f => f.status === 'verified');
+      const factors = await listUserFactors(login.access_token);
+      const factor = factors.find(f => f.factor_type === 'totp' && f.status === 'verified');
       if (!factor) return response;
       try {
         const challenge = await request('factors/' + encodeURIComponent(factor.id) + '/challenge', login.access_token, 'POST', {});
