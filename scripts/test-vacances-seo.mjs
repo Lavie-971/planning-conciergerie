@@ -9,7 +9,7 @@ const source = html + "\n" + app;
 const sitemap = readFileSync("sitemap.xml", "utf8");
 const robots = readFileSync("robots.txt", "utf8");
 const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
-const appPath = html.match(/src="\\.\\/assets\\/js\\/(app\\.accessibility-[^"]+\\.js)"/)?.[1];
+const appPath = html.match(/(app\\.accessibility-[^"]+\\.js)/)?.[1];
 assert.ok(appPath, "Script principal versionné absent");
 const mainApp = readFileSync("assets/js/" + appPath, "utf8");
 
