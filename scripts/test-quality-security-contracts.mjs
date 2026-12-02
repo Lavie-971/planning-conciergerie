@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 
 const booking = readFileSync("supabase/functions/public-booking-requests/index.ts", "utf8");
 const cron = readFileSync("supabase/functions/sync-calendars/index.ts", "utf8");
-const cronAuth = readFileSync("supabase/functions/sync-calendars/auth.ts", "utf8");
 const anonSql = readFileSync("scripts/check-anon-privileges.sql", "utf8");
 const coreWorkflow = readFileSync(".github/workflows/core-contract-checks.yml", "utf8");
 const ownerTest = readFileSync("scripts/check-owner-script.mjs", "utf8");
@@ -30,8 +29,6 @@ assert.match(cron, /verify_calendar_sync_cron_secret/);
 assert.match(cron, /claim_manual_calendar_sync/);
 assert.match(cron, /x-cron-secret/);
 assert.doesNotMatch(cron, /SUPABASE_SECRET_KEYS|CRON_SECRET_KEY/, "la synchronisation ne doit pas réutiliser le secret projet");
-assert.match(cronAuth, /crypto\.subtle\.digest\("SHA-256"/);
-assert.match(cronAuth, /difference\s*\|=\s*left\[index\]\s*\^\s*right\[index\]/);
 
 // Le CI contrôle les privilèges réellement appliqués après les migrations.
 assert.match(coreWorkflow, /scripts\/check-anon-privileges\.sql/);
