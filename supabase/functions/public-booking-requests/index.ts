@@ -51,6 +51,42 @@ const service = createClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
+
+function decodeVerifiedJwtClaims(token: string): Record<string, unknown> {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) throw new Error("JWT payload absent");
+    const b64 = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error("Session JWT invalide.");
+  }
+}
+
+// /auth/v1/user retourne les facteurs de l'utilisateur connecté.
+// L'appel est fait avec le JWT utilisateur, jamais avec la clé service.
+// Le JWT doit déjà avoir été vérifié par getUser() ou par la passerelle verify_jwt.
+async function mfaSessionAllowed(supabaseUrl: string, anonKey: string, token: string): Promise<boolean> {
+  const claims = decodeVerifiedJwtClaims(token);
+  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    method: "GET",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Impossible de vérifier les facteurs MFA.");
+  const user = await response.json();
+  const factors = Array.isArray(user?.factors) ? user.factors : [];
+  const hasVerifiedFactor = factors.some((factor: any) => factor?.status === "verified");
+  const aal = typeof claims.aal === "string" ? claims.aal : "aal1";
+  return !hasVerifiedFactor || aal === "aal2";
+}
+
 async function getManager(req: Request) {
   const header = req.headers.get("Authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
@@ -64,13 +100,12 @@ async function getManager(req: Request) {
   if (error || !data.user) return { error: "Session invalide", user: null };
 
   // Vérifie les facteurs réellement enrôlés côté Auth, puis exige AAL2 si l'un d'eux est vérifié.
-  const { data: assurance, error: assuranceError } =
-    await authClient.auth.mfa.getAuthenticatorAssuranceLevel(token);
-  if (assuranceError || !assurance) {
+  try {
+    if (!await mfaSessionAllowed(supabaseUrl, anonKey, token)) {
+      return { error: "Vérification multifacteur requise", user: null };
+    }
+  } catch {
     return { error: "Vérification multifacteur impossible", user: null };
-  }
-  if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
-    return { error: "Vérification multifacteur requise", user: null };
   }
 
   const { data: profile, error: profileError } = await service
