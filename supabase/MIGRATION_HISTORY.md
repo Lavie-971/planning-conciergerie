@@ -81,7 +81,7 @@ La stratégie de baseline doit être validée avant toute modification : reconst
 
 ## Migrations actives après la baseline
 
-La baseline `20261130150000` est suivie de vingt-deux migrations correctives actives, enregistrées en production :
+La baseline `20261130150000` est suivie de vingt-trois migrations correctives actives, enregistrées en production :
 
 - `20261202082355_owner_portal_commission_mode.sql`
 - `20261202093114_restrict_anon_admin_predicate_and_public_booking_cors.sql`
@@ -108,3 +108,5 @@ La migration `20261202222849` rétablit aussi le trigger `on_auth_user_created` 
 
 - `20261202225555_make_public_views_security_invoker.sql`
 - `20261202225700_project_public_views_through_invoker_functions.sql`
+
+- `20261202225845_move_sync_signature_definer_into_private_schema.sql`
