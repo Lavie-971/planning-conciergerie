@@ -183,6 +183,7 @@ export type Database = {
           rating: number
           updated_at: string
           user_id: string
+          verified_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -196,6 +197,7 @@ export type Database = {
           rating: number
           updated_at?: string
           user_id: string
+          verified_at?: string | null
         }
         Update: {
           booking_id?: string | null
@@ -208,6 +210,7 @@ export type Database = {
           rating?: number
           updated_at?: string
           user_id?: string
+          verified_at?: string | null
         }
         Relationships: [
           {
