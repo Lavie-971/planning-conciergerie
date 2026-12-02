@@ -49,11 +49,26 @@ if (historicalFiles.length !== ledgerRows.length) {
   throw new Error("Le nombre de migrations historiques ne correspond pas au registre Supabase.");
 }
 if (isBaselineCandidate) {
-  if (migrationFiles.length !== 1 || !/^20261130150000_baseline_current_application_schema\.sql$/.test(migrationFiles[0])) {
-    throw new Error("La branche candidate doit contenir exactement une baseline active 20261130150000.");
+  const baseline = migrationFiles.find(file => /^20261130150000_baseline_current_application_schema\\.sql$/.test(file));
+  if (!baseline) {
+    throw new Error("La baseline active 20261130150000 est absente.");
   }
-  if (Number(migrationFiles[0].slice(0, 14)) <= Math.max(...historicalVersions.map(Number))) {
+  if (Number(baseline.slice(0, 14)) <= Math.max(...historicalVersions.map(Number))) {
     throw new Error("La version de baseline doit être postérieure à toutes les versions historiques.");
+  }
+  const followUpMigrations = migrationFiles.filter(file => file !== baseline);
+  for (const file of followUpMigrations) {
+    if (Number(file.slice(0, 14)) <= Number(baseline.slice(0, 14))) {
+      throw new Error("Une migration complémentaire doit être postérieure à la baseline : " + file);
+    }
+  }
+  const commissionMigration = followUpMigrations.find(file => /_owner_portal_commission_mode\\.sql$/.test(file));
+  if (!commissionMigration) {
+    throw new Error("Migration de transmission du mode de commission au portail propriétaire absente.");
+  }
+  const commissionSql = readFileSync(resolve("supabase/migrations", commissionMigration), "utf8");
+  if (!commissionSql.includes("'commissionMode', b.data->>'commissionMode'")) {
+    throw new Error("La migration du portail propriétaire ne transmet pas commissionMode.");
   }
 } else if (migrationFiles.length !== ledgerRows.length) {
   throw new Error("Le nombre de migrations SQL actives ne correspond pas au registre Supabase.");
@@ -73,7 +88,7 @@ for (const line of ledgerRows) {
   }
 }
 if (isBaselineCandidate) {
-  console.log("OK migrations: 1 baseline active, " + archivedFiles.length + " fichiers historiques archivés, versions et liens alignés");
+  console.log("OK migrations: baseline active + " + (migrationFiles.length - 1) + " migrations complémentaires, " + archivedFiles.length + " fichiers historiques archivés");
 } else {
   console.log("OK migrations: " + migrationFiles.length + " fichiers actifs, versions et liens alignés sur le registre");
 }
