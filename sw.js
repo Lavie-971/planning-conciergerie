@@ -55,9 +55,9 @@ self.addEventListener('fetch', e => {
   };
 
   if (url.origin === self.location.origin) {
-    // Les ressources statiques nommées avec une version sont immuables :
-    // cache d'abord pour éviter un téléchargement complet à chaque ouverture.
-    const isVersionedAsset = /\/assets\/(?:css|js)\/app\.[A-Za-z0-9._-]+\.(?:css|js)$/.test(url.pathname);
+    // Seuls les noms contenant un hash hexadécimal de 12 caractères sont immuables.
+    // Les suffixes datés restent réseau-d'abord pour récupérer les corrections.
+    const isVersionedAsset = /\\/assets\\/(?:css|js)\\/(?:app(?:\\.[a-z-]+)?|owner)\\.[a-f0-9]{12}\\.(?:css|js)$/i.test(url.pathname);
     if (isVersionedAsset) {
       e.respondWith(caches.open(CACHE).then(async cache => {
         const cached = await cache.match(req);
