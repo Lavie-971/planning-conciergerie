@@ -17,6 +17,7 @@ const mainApp = readFileSync("assets/js/" + appPath, "utf8");
 assert.match(html, /<link rel="canonical"/i, "Lien canonical absent");
 assert.match(html, /property="og:image"/i, "og:image absent");
 assert.match(html, /application\/ld\+json/i, "JSON-LD absent");
+assert.match(html, /focus-visible/i, "Indicateur de focus clavier absent sur le site vacances");
 assert.match(source, /'@type':'VacationRental'/, "Données structurées VacationRental absentes");
 assert.match(source, /function updateSiteSeo\(/, "SEO dynamique par site/logement absent");
 assert.equal((source.match(/function sanitizeCustomTextHtml\(/g) || []).length, 1, "Le nettoyeur doit être défini une seule fois");
