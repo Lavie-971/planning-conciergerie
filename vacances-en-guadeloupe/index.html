@@ -1249,6 +1249,34 @@ function setSiteIdentity(site){
  $('contactDetails').innerHTML=contactButtons.join('')||'Les moyens de contact ne sont pas encore renseignés.';
  if(new URLSearchParams(location.search).get('preview')==='1')enableIndividualTextEditing(site);
 }
+
+function updateSiteSeo(site,rows,detailId){
+ const slug=String(site?.site_slug||currentSlug()),canonical=new URL(BASE_URL);
+ canonical.searchParams.set('site',slug);
+ if(detailId)canonical.searchParams.set('logement',String(detailId));
+ const selected=detailId?(rows||[]).find(x=>String(x.id)===String(detailId)):null;
+ const title=selected?(selected.title+' — '+site.site_name):((site.site_name||'Vacances en Guadeloupe')+' — Locations saisonnières en Guadeloupe');
+ const description=String(selected?.summary||selected?.description||site?.description||'Découvrez nos locations saisonnières en Guadeloupe.').replace(/\s+/g,' ').slice(0,300);
+ const photo=selected?.photo_urls?.[0]||(rows||[]).find(x=>x.photo_urls?.[0])?.photo_urls?.[0]||site?.hero_photo_url;
+ const image=photo?siteImageUrl(photo):'https://lavie-971.github.io/planning-conciergerie/icon-512.png';
+ document.title=title;
+ const desc=document.querySelector('meta[name="description"]');if(desc)desc.content=description;
+ const setMeta=(key,value)=>{let el=document.querySelector('meta[property="'+key+'"]');if(!el){el=document.createElement('meta');el.setAttribute('property',key);document.head.appendChild(el);}el.content=value||'';};
+ setMeta('og:title',title);setMeta('og:description',description);setMeta('og:url',canonical.href);setMeta('og:image',image);setMeta('og:image:alt',title);
+ let link=document.querySelector('link[rel="canonical"]');if(!link){link=document.createElement('link');link.rel='canonical';document.head.appendChild(link);}link.href=canonical.href;
+ const items=selected?[selected]:(rows||[]);
+ const graph=items.map(item=>({
+  '@type':'VacationRental',name:item.title,description:item.description||item.summary||undefined,
+  image:(item.photo_urls||[]).slice(0,8).map(siteImageUrl).filter(Boolean),identifier:item.id,
+  address:item.location?{'@type':'PostalAddress',addressLocality:item.location,addressRegion:'Guadeloupe',addressCountry:'GP'}:undefined,
+  occupancy:item.max_guests?{'@type':'QuantitativeValue',maxValue:Number(item.max_guests),unitText:'personnes'}:undefined,
+  numberOfBedrooms:item.bedroom_count?Number(item.bedroom_count):undefined,
+  offers:item.price_from?{'@type':'Offer',price:Number(item.price_from),priceCurrency:item.currency||'EUR'}:undefined
+ }));
+ const data={'@context':'https://schema.org','@graph':[{'@type':'WebSite',name:site.site_name||'Vacances en Guadeloupe',url:canonical.href},...graph]};
+ let ld=document.getElementById('siteStructuredData');if(!ld){ld=document.createElement('script');ld.type='application/ld+json';ld.id='siteStructuredData';document.head.appendChild(ld);}ld.textContent=JSON.stringify(data);
+}
+
 async function loadPublic(){
  document.documentElement.classList.remove('public-ready');
  try{
@@ -1343,7 +1371,7 @@ async function loadPublic(){
     $('listingDetailContent').insertAdjacentHTML('beforeend',reviewHtml);
     $('detailBookButton').addEventListener('click',()=>openBooking(item.id,item.title));
     $('catalogTitle').textContent=item.title;
-    document.title=item.title+' — '+site.site_name;
+    updateSiteSeo(site,[item],item.id);
    }
   }
   document.querySelectorAll('[data-open-listing],[data-back-listings]').forEach(link=>link.addEventListener('click',e=>{e.preventDefault();const u=new URL(link.href);history.pushState({},'',u.pathname+u.search);loadPublic();window.scrollTo({top:0,behavior:'smooth'});}));
