@@ -5,9 +5,9 @@ import { runInNewContext } from "node:vm";
 const source = readFileSync("sw.js", "utf8");
 const indexHtml = readFileSync("index.html", "utf8");
 const ownerHtml = readFileSync("owner.html", "utf8");
-const shellSource = source.split("const SHELL = [")[1]?.split("];")[0];
-assert.ok(shellSource, "le service worker doit déclarer son shell");
-const shell = [...shellSource.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+const shellMatch = source.match(/const SHELL = (\\[[^\\n]*\\]);/);
+assert.ok(shellMatch, "le service worker doit déclarer son shell");
+const shell = runInNewContext(shellMatch[1]);
 const localAssets = (html) => {
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map((match) => match[1]);
   const styles = [...html.matchAll(/<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["']([^"']+)["']/gi)].map((match) => match[1]);
