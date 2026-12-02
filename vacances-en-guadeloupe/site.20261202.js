@@ -66,9 +66,13 @@ async function api(path,method='GET',body=null){
 function siteImageCacheStorageKey(siteSlug,preview){
   return 'planning_site_images_v2:'+String(siteSlug||'')+':'+(preview?(currentUser?.id||'owner'):'public');
 }
+function siteImageCacheStorage(preview){
+  // Public signed URLs can be reused across tabs until expiry; private preview stays session-scoped.
+  return preview?sessionStorage:localStorage;
+}
 function persistSiteImageCache(siteSlug=currentSlug(),preview=new URLSearchParams(location.search).get('preview')==='1',expiresIn=3600){
   try{
-    sessionStorage.setItem(siteImageCacheStorageKey(siteSlug,preview),JSON.stringify({
+    siteImageCacheStorage(preview).setItem(siteImageCacheStorageKey(siteSlug,preview),JSON.stringify({
       expiresAt:Date.now()+Math.max(60,Number(expiresIn)||3600)*1000-5*60*1000,
       images:siteImageUrlCache
     }));
@@ -77,7 +81,7 @@ function persistSiteImageCache(siteSlug=currentSlug(),preview=new URLSearchParam
 async function refreshSiteImageUrls(siteSlug,preview=false){
   const cacheKey=siteImageCacheStorageKey(siteSlug,preview);
   try{
-    const saved=JSON.parse(sessionStorage.getItem(cacheKey)||'null');
+    const saved=JSON.parse(siteImageCacheStorage(preview).getItem(cacheKey)||'null');
     if(saved&&saved.expiresAt>Date.now()&&saved.images&&typeof saved.images==='object'){
       siteImageUrlCache=saved.images;
       return;
@@ -106,7 +110,7 @@ async function createOwnerSignedImage(path){
  const url=data.signedURL.startsWith('http')?data.signedURL:SB_URL+'/storage/v1'+(data.signedURL.startsWith('/')?data.signedURL:'/'+data.signedURL);
  siteImageUrlCache['private:'+path]=url;
  // Invalider le cache persistant : après embellissement, l'ancienne liste de photos signées ne contient pas ce nouveau fichier.
- try{sessionStorage.removeItem(siteImageCacheStorageKey(currentSlug(),new URLSearchParams(location.search).get('preview')==='1'));}catch(_){}
+ try{siteImageCacheStorage(new URLSearchParams(location.search).get('preview')==='1').removeItem(siteImageCacheStorageKey(currentSlug(),new URLSearchParams(location.search).get('preview')==='1'));}catch(_){}
  return url;
 }
 async function patchSiteTexts(site,patch,removeKeys=[]){
