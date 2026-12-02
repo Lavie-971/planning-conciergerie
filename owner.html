@@ -155,7 +155,7 @@ details[open] summary:after{content:"−"}
 <div class="footer">Espace privé de consultation — Données transmises par votre gestionnaire</div>
 </main>
 
-<script>
+<script src="./assets/js/app.financial-calculations.20261202-1.js"></script>\n<script>
 const SUPABASE_URL='https://pezxvjollptmwmadykfk.supabase.co';
 const SUPABASE_KEY='sb_publishable_18iXDJZ_uUphC2DeZA60wQ__cZTIiC_';
 
@@ -194,36 +194,7 @@ function formatDate(value){
   return isNaN(d.getTime())?value:d.toLocaleDateString('fr-FR');
 }
 
-function dateValue(value){
-  if(!value)return NaN;
-  return Date.parse(value+'T00:00:00Z');
-}
-
-function getNights(booking){
-  const start=dateValue(booking.checkin);
-  const end=dateValue(booking.checkout);
-  if(!Number.isFinite(start)||!Number.isFinite(end))return 0;
-  return Math.max(0,Math.round((end-start)/86400000));
-}
-
-function getCommission(booking){
-  const fixed=booking.commissionAmount;
-  const percent=booking.commissionPercent;
-  const total=Number(booking.total);
-
-  // Reprend la règle de calcul de l'application.
-  if(fixed!==null&&fixed!==undefined&&fixed!==''&&Number.isFinite(Number(fixed))){
-    return Math.max(0,Number(fixed));
-  }
-
-  if(percent!==null&&percent!==undefined&&percent!==''&&Number.isFinite(Number(percent))&&Number.isFinite(total)){
-    return Math.max(0,Math.round(total*Number(percent))/100);
-  }
-
-  return 0;
-}
-
-const STATUS_LABELS={
+const dateValue=FinancialCalculations.dateValue;\nconst getNights=FinancialCalculations.getNights;\nconst getCommission=b=>FinancialCalculations.getCommissionAmount(b)??0;\n\nconst STATUS_LABELS={
   indisponible:'Indisponible',
   option:'Option',
   arrhes:'Arrhes payées',
@@ -236,15 +207,7 @@ function statusLabel(key){
   return STATUS_LABELS[k]||(key?String(key):'Non renseigné');
 }
 
-function isFinancial(booking){
-  return ['arrhes','paye'].includes(String(booking.status||'').toLowerCase());
-}
-
-function hasTotal(booking){
-  return booking.total!==null&&booking.total!==undefined&&booking.total!==''&&Number.isFinite(Number(booking.total));
-}
-
-function makeKpi(parent,label,value,note){
+const isFinancial=FinancialCalculations.isFinancial;\nconst hasTotal=FinancialCalculations.hasTotal;\n\nfunction makeKpi(parent,label,value,note){
   const card=document.createElement('div');
   card.className='kpi';
   addText(card,'div',label,'kpi-label');
@@ -253,80 +216,7 @@ function makeKpi(parent,label,value,note){
   parent.appendChild(card);
 }
 
-function getYearBookings(apartment,year){
-  const start=Date.UTC(year,0,1);
-  const end=Date.UTC(year+1,0,1);
-  return (apartment.bookings||[]).filter(b=>{
-    const ci=dateValue(b.checkin);
-    const co=dateValue(b.checkout);
-    return Number.isFinite(ci)&&Number.isFinite(co)&&ci<end&&co>start;
-  });
-}
-
-function overlapNights(booking,year,month){
-  const stayStart=dateValue(booking.checkin);
-  const stayEnd=dateValue(booking.checkout);
-  if(!Number.isFinite(stayStart)||!Number.isFinite(stayEnd))return 0;
-
-  const periodStart=month===null?Date.UTC(year,0,1):Date.UTC(year,month,1);
-  const periodEnd=month===null?Date.UTC(year+1,0,1):Date.UTC(year,month+1,1);
-  const start=Math.max(stayStart,periodStart);
-  const end=Math.min(stayEnd,periodEnd);
-  return Math.max(0,Math.round((end-start)/86400000));
-}
-
-function bookingFinancialValues(booking){
-  const total=hasTotal(booking)?Number(booking.total):null;
-  const commission=getCommission(booking);
-  return {
-    total,
-    commission,
-    net:total===null?null:total-commission
-  };
-}
-
-function calculatePeriod(bookings,year,month){
-  let revenue=0;
-  let commission=0;
-  let net=0;
-  let nights=0;
-  let pricedNights=0;
-  let count=0;
-  let incomplete=0;
-
-  bookings.forEach(b=>{
-    if(!isFinancial(b))return;
-
-    const overlap=overlapNights(b,year,month);
-    if(overlap<=0)return;
-
-    const totalNights=getNights(b)||1;
-    const values=bookingFinancialValues(b);
-
-    nights+=overlap;
-    if(values.total===null){
-      incomplete++;
-      return;
-    }
-
-    pricedNights+=overlap;
-    const ratio=overlap/totalNights;
-    revenue+=values.total*ratio;
-    commission+=values.commission*ratio;
-    net+=values.net*ratio;
-
-    // Une réservation est comptée dans son mois d'arrivée,
-    // ou en janvier si elle a commencé avant l'année sélectionnée.
-    const arrival=new Date(dateValue(b.checkin));
-    const arrivalYear=arrival.getUTCFullYear();
-    const arrivalMonth=arrivalYear<year?0:arrival.getUTCMonth();
-    if(month===null||month===arrivalMonth)count++;
-  });
-
-  return {revenue,commission,net,nights,pricedNights,count,incomplete};
-}
-
-function renderGlobalSummary(apartments,year){
+const getYearBookings=FinancialCalculations.getYearBookings;\nconst overlapNights=FinancialCalculations.overlapNights;\nconst bookingFinancialValues=FinancialCalculations.bookingFinancialValues;\nconst calculatePeriod=FinancialCalculations.calculatePeriod;\n\nfunction renderGlobalSummary(apartments,year){
   const all=[];
   apartments.forEach(a=>{
     getYearBookings(a,year).forEach(b=>all.push(b));
