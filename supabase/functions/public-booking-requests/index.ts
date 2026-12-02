@@ -253,7 +253,7 @@ Deno.serve(async (req: Request) => {
       const ipHash = await hashClientIp(clientIp);
 
       // La vérification du quota et la création sont regroupées dans une seule transaction SQL.
-      // Les demandes rejetées pour dates, disponibilité ou coordonnées invalides ne consomment pas le quota.
+      // Les rejets métier effectués par le RPC consomment le quota, même si aucune demande n'est créée.
       const { data, error } = await service.rpc("submit_public_booking_request", {
         p_ip_hash: ipHash,
         p_listing_id: listingId,
