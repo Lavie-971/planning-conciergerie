@@ -8,7 +8,7 @@ Dernière vérification : **2 décembre 2026**.
 - Les 58 migrations historiques ont été récupérées depuis la base et sont conservées sans modification dans `supabase/migrations-archive/legacy/`.
 - La baseline consolidée a été rejouée avec succès dans Supabase PostgreSQL 17.12 isolé. Le test [46524965819](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524965819) a validé le schéma public/private, les ACL, les politiques Storage séparées, l'audit des DML historiques et la simulation Supabase CLI v3.4.0 du passage de 58 versions à une baseline `20261130150000`.
 - Une sauvegarde chiffrée fraîche ([46524841320](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524841320)) et sa restauration réelle ([46525376785](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46525376785)) ont réussi.
-- La baseline et dix-neuf migrations de suivi sont enregistrées en production. Le registre de production contient vingt versions actives.
+- La baseline et vingt migrations de suivi sont enregistrées en production. Le registre de production contient vingt-et-une versions actives.
 - Le workflow `Supabase production baseline verification` compare le registre distant aux migrations actives et lance `db push --dry-run` pour détecter les écarts.
 - La baseline est intégrée dans `main` ; les 58 migrations historiques restent archivées et les migrations correctives postérieures sont conservées dans le dossier actif.
 - Les politiques Storage à appliquer avec le rôle administrateur approprié et le backfill optionnel de `public_listings` sont conservés dans `supabase/operations/`.
@@ -30,8 +30,8 @@ Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les version
 
 ## Migrations
 
-- Le dossier actif contient 20 migrations : la baseline `20261130150000` et les 18 migrations correctives jusqu'à `20261202224347`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
-- La production référence les 20 versions actives dans `supabase_migrations.schema_migrations`.
+- Le dossier actif contient 21 migrations : la baseline `20261130150000` et les 20 migrations correctives jusqu'à `20261202224843`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
+- La production référence les 21 versions actives dans `supabase_migrations.schema_migrations`.
 - Les fichiers historiques ont été récupérés depuis les tableaux `statements` de l'ancien registre et conservés sans modification ; ils ne sont pas rejoués.
 - Une migration historique porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Le fichier est conservé tel quel dans l'archive.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
@@ -103,3 +103,4 @@ Le contrôle automatisé [check-anon-privileges.sql](../scripts/check-anon-privi
 - Le trigger `auth.users.on_auth_user_created`, le quota de synchronisation manuelle et le job pg_cron avec secret Vault dédié sont inclus dans la chaîne de migrations.
 
 - La migration `20261202224347` ajoute la preuve `verified_at`, interdit la publication d'avis sans réservation confirmée terminée et dépublie les anciens avis sans preuve.
+- La migration `20261202224843` supprime de Vault l'ancien secret de projet `cron_sync_calendars_key`, devenu inutilisé après le passage au secret dédié.
