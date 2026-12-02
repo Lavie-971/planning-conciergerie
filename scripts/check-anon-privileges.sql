@@ -60,7 +60,7 @@ BEGIN
     RAISE EXCEPTION 'Unexpected direct write privileges for anon: %', unexpected_dml;
   END IF;
 
-  SELECT string_agg(n.nspname || ' default ACL type ' || d.defaclobjtype, ', ')
+  SELECT string_agg(n.nspname || ' default ACL type ' || d.defaclobjtype::text, ', ')
     INTO permissive_defaults
   FROM pg_default_acl d
   JOIN pg_namespace n ON n.oid = d.defaclnamespace
