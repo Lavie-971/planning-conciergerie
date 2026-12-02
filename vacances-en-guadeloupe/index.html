@@ -846,7 +846,7 @@ body.custom-inline-editing .custom-site-block-canvas.custom-block-selected,body.
   <h2 id="bookingModalTitle">Demander une réservation</h2>
   <p>Envoyez votre demande au gérant du logement. Votre séjour ne sera confirmé qu’après son acceptation.</p>
   <form id="bookingForm">
-   <input type="hidden" id="bookingListingId"><input type="hidden" id="bookingFormStartedAt">
+   <input type="hidden" id="bookingListingId">
    <div class="formgrid">
     <div class="field full"><label>Choisissez vos dates sur le calendrier</label><div class="availability-legend"><span><i class="available-dot"></i> Disponible</span><span><i class="booked-dot"></i> Indisponible</span><span><i class="pending-dot"></i> Demande en attente</span></div><div class="booking-calendar"><div class="calendar-head"><button type="button" id="calendarPrev" aria-label="Mois précédent">‹</button><strong id="calendarMonth"></strong><button type="button" id="calendarNext" aria-label="Mois suivant">›</button></div><div class="calendar-weekdays"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span><span>Sam</span><span>Dim</span></div><div class="calendar-days" id="bookingCalendarDays"></div></div><p class="calendar-hint" id="calendarHint">Sélectionnez d’abord votre jour d’arrivée, puis votre jour de départ.</p></div>
     <div class="field"><label for="bookingCheckin">Arrivée</label><input id="bookingCheckin" type="date" required readonly></div>
