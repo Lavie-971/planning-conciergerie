@@ -1,7 +1,7 @@
 // Service worker : permet d'ouvrir l'app sans connexion (fichiers mis en cache).
 // Les données, elles, sont gardées par l'app dans le navigateur et synchronisées au retour du réseau.
-const CACHE = 'conciergerie-v52';
-const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE = 'conciergerie-v53';
+const SHELL = ['./', './index.html', './assets/css/app.20261202-1.css', './assets/js/app.20261202-1.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 function isSensitiveRequest(req, url) {
   if (url.pathname.includes('/avis/')) return true;
@@ -46,7 +46,27 @@ self.addEventListener('fetch', e => {
   };
 
   if (url.origin === self.location.origin) {
-    // Page et fichiers de l'app : le réseau d'abord (mises à jour), sinon la copie en cache.
+    // Les ressources statiques nommées avec une version sont immuables :
+    // cache d'abord pour éviter un téléchargement complet à chaque ouverture.
+    const isVersionedAsset = /\/assets\/(?:css|js)\/app\.[A-Za-z0-9._-]+\.(?:css|js)$/.test(url.pathname);
+    if (isVersionedAsset) {
+      e.respondWith(caches.open(CACHE).then(async cache => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const response = await fetch(req);
+          if (response && response.ok) await cache.put(req, response.clone());
+          return response;
+        } catch (error) {
+          const fallback = await caches.match(req);
+          if (fallback) return fallback;
+          throw error;
+        }
+      }));
+      return;
+    }
+
+    // Page HTML : le réseau d'abord pour recevoir les mises à jour, sinon le cache hors ligne.
     const isAppHtml = url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
     const networkRequest = isAppHtml ? new Request(req, { cache: 'no-store' }) : req;
     e.respondWith(fetch(networkRequest).then(keep).catch(() =>
