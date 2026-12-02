@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const source = readFileSync('assets/js/app.31880616c6d7.js', 'utf8');
+const source = readFileSync('assets/js/app.a854ca55e68e.js', 'utf8');
 const parseMatch = source.match(/function parseISO\(s\)\{[\s\S]*?\n\}/);
 assert.ok(parseMatch, 'parseISO doit exister');
 const parseISO = new Function('s', parseMatch[0] + '; return parseISO(s);');
@@ -23,5 +23,6 @@ const dateInTimeZoneISO = new Function('date', 'timeZone', tzMatch[0] + '; retur
 assert.equal(dateInTimeZoneISO(new Date('2026-12-02T02:30:00Z'), 'America/Guadeloupe'), '2026-12-01');
 assert.equal(dateInTimeZoneISO(new Date('2026-12-02T06:30:00Z'), 'America/Guadeloupe'), '2026-12-02');
 
+assert.match(source, /function alert\\(message\\)\\{ showNotice\\(message\\); \\}/, 'les alertes natives sont remplacées par une modale PWA');
 assert.match(source, /function voiceContextAgenda[\s\S]*?dateInTimeZoneISO\(new Date\(\),'America\/Guadeloupe'\)/);
 console.log('Tests robustesse dates/fuseau : OK');
