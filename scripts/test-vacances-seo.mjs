@@ -31,7 +31,7 @@ assert.equal((source.match(/function sanitizeCustomTextHtml\(/g) || []).length, 
 assert.doesNotMatch(editor, /window\.sanitizeCustomTextHtml\s*=|window\.renderCustomSiteBlocks\s*=/, "L'éditeur ne doit plus écraser les fonctions centrales");
 assert.doesNotMatch(source + editor, /execCommand\s*\(/, "execCommand obsolète encore utilisé");
 assert.doesNotMatch(html, /script-src[^;]*unsafe-inline/i, "unsafe-inline ne doit pas être autorisé pour les scripts");
-assert.match(html, /src="\.\/site\.20261202\.js"/, "Le script public externalisé est absent");
+assert.match(html, /src="\\.\\/site\\.20261202\\.js(?:\\?[^"]*)?"/, "Le script public externalisé est absent");
 
 const images = [...source.matchAll(/<img\b[^>]*>/gi)].map(match => match[0]);
 assert.ok(images.length >= 5, "Les balises image attendues sont absentes");
