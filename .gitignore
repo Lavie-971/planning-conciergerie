@@ -1,0 +1,27 @@
+# Secrets et variables d'environnement
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dépendances et sorties Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+coverage/
+.nyc_output/
+dist/
+build/
+
+# Fichiers locaux et système
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# État local Supabase CLI (versions, jetons et métadonnées de machine)
+supabase/.temp/
