@@ -50,7 +50,7 @@ Ne jamais rejouer la baseline sur la base de production existante : elle représ
 
 ## Actualisation opérationnelle — 2 décembre 2026
 
-Le document ci-dessus décrit la transition initiale vers la baseline. Depuis, la production a reçu vingt migrations correctives supplémentaires : la base contient maintenant **21 migrations actives** (baseline + 18 suivis), tandis que les 58 migrations historiques restent archivées.
+Le document ci-dessus décrit la transition initiale vers la baseline. Depuis, la production a reçu vingt-deux migrations correctives supplémentaires : la base contient maintenant **23 migrations actives** (baseline + 22 suivis), tandis que les 58 migrations historiques restent archivées.
 
 La chaîne de suivi inclut désormais :
 - la création idempotente du trigger `auth.users.on_auth_user_created` appelant `public.handle_new_user()` ;
@@ -61,3 +61,5 @@ La chaîne de suivi inclut désormais :
 Le secret Vault est généré pendant l'application de la migration ; aucune valeur secrète n'est versionnée. La commande cron transmet une clé publique de passerelle dans `apikey` et le secret privé uniquement dans `x-cron-secret`. Le code Edge vérifie ce secret via une RPC réservée à `service_role`.
 
 Pour l'état courant, utiliser [README Supabase](README.md) et [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md), qui font foi sur l'inventaire actif.
+
+Les migrations `20261202225555` et `20261202225700` rendent les vues publiques `security_invoker` tout en conservant une projection sans identifiants de tenant.
