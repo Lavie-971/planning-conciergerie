@@ -6,7 +6,7 @@ Application statique publiée avec **GitHub Pages**. Les données et fonctions s
 
 ## Démarrer en local
 
-Aucune installation de dépendances n'est nécessaire pour les vérifications actuelles. Il faut Node.js 22 ou supérieur.
+Aucune installation de dépendances n'est nécessaire pour les tests Node.js actuels. Il faut Node.js 22 ou supérieur.
 
 ```bash
 git clone https://github.com/Lavie-971/planning-conciergerie.git
@@ -18,27 +18,38 @@ Pour ouvrir l'application, servir le dossier à la racine avec un serveur HTTP l
 
 ## Tests
 
-- npm test : contrats entre les espaces, migrations Supabase, calculs financiers, service worker, scripts HTML et CSP de la page des avis.
-- npm run test:contracts : contrats applicatifs et migrations.
-- npm run test:service-worker : règles de cache et exclusions des URL sensibles.
-- npm run test:html : vérifications des scripts HTML.
-- npm run test:avis-csp : contrôle CSP de la page des avis.
+`npm test` lance les contrôles suivants :
 
-Les tests ne remplacent pas une validation manuelle dans un navigateur après une modification fonctionnelle.
+- `test:backup-policy` : règles de sauvegarde chiffrée et de rétention.
+- `test:public-booking-errors` : messages d'erreur publics génériques.
+- `test:robustesse-dates` : dates, fuseau Guadeloupe et interactions de confirmation.
+- `test:contracts` : contrats entre les espaces, migrations et calculs financiers.
+- `test:service-worker` : règles de cache et exclusions des URL sensibles.
+- `test:html` : vérifications de syntaxe des scripts HTML.
+- `test:avis-csp` : contrôle CSP de la page des avis.
+- `test:vacances` : SEO, éditeur et accessibilité du site vacances.
+- `test:owner-script` : détection dynamique et syntaxe du script propriétaire.
+- `test:voice` : tests unitaires des helpers de l'assistant vocal.
+
+Le contrôle des droits SQL de `anon` sur la base de production est exécuté par le workflow GitHub Actions **Supabase anonymous privileges check**. Il nécessite le secret GitHub `SUPABASE_DB_URL`.
+
+Les tests automatisés ne remplacent pas une validation fonctionnelle réelle dans un navigateur. Un smoke test navigateur complet (création de réservation et chevauchement) reste à ajouter.
 
 ## Déploiement
 
-Les changements poussés sur main déclenchent les workflows GitHub Actions configurés dans .github/workflows/. Le site principal est publié par GitHub Pages.
+Les changements poussés sur `main` déclenchent les workflows GitHub Actions configurés dans `.github/workflows/`. Le site principal est publié par GitHub Pages.
 
 ## Supabase
 
-La configuration et les migrations versionnées sont dans supabase/. Consulter supabase/README.md avant toute opération sur la base.
+La configuration et les migrations versionnées sont dans `supabase/`. Consulter [supabase/README.md](supabase/README.md) avant toute opération sur la base.
 
-Ne jamais committer de clés privées, mots de passe, jetons, fichiers .env, sauvegardes contenant des données clients ou exports non chiffrés. Les secrets de déploiement doivent rester dans les paramètres Secrets de GitHub Actions ou dans l'environnement Supabase.
+Ne jamais committer de clés privées, mots de passe, jetons, fichiers `.env`, sauvegardes contenant des données clients ou exports non chiffrés. Le fichier `.env.example` est uniquement un modèle documentaire ; il ne configure pas automatiquement l'application statique.
 
-## Règles de contribution
+## Sécurité et contribution
 
+- Lire [SECURITY.md](SECURITY.md) pour signaler une vulnérabilité de façon privée.
+- Dependabot vérifie chaque semaine les dépendances GitHub Actions et npm.
 - Modifier les fichiers de façon ciblée et préserver les fonctions existantes.
 - Ajouter une migration versionnée pour toute modification SQL.
-- Exécuter npm test avant de pousser.
+- Exécuter `npm test` avant de pousser.
 - Ne pas ajouter de dépendance npm si une solution native Node.js suffit.
