@@ -387,15 +387,20 @@ function occupancyState(apartment,year){
     if((!contractStart||iso>=contractStart)&&(!contractEnd||iso<=contractEnd))days[day]=0;
   }));
   (apartment.bookings||[]).forEach(b=>{
-    if(String(b.status||'').toLowerCase().indexOf('annul')>=0)return;
+    const status=String(b.status||'').trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+    if(status.includes('annul'))return;
+    const unavailable=['indisponible','unavailable'].includes(status);
     const ci=dateValue(b.checkin),co=dateValue(b.checkout);
     if(!Number.isFinite(ci)||!Number.isFinite(co))return;
-    const val=isFinancial(b)?2:1;
+    const val=unavailable?-2:(isFinancial(b)?2:1);
     for(let t=ci;t<co;t+=86400000){
       const d=new Date(t);
       if(d.getUTCFullYear()!==year)continue;
       const arr=state[d.getUTCMonth()],index=d.getUTCDate()-1;
-      if(arr[index]>=0)arr[index]=Math.max(arr[index],val);
+      if(arr[index]>=0){
+        if(unavailable&&arr[index]!==2)arr[index]=-2;
+        else if(!unavailable)arr[index]=Math.max(arr[index],val);
+      }
     }
   });
   return state;
@@ -560,8 +565,8 @@ function renderApartmentVisuals(parent,apartment,year,bookings){
       const cell=document.createElement('div');
       if(d>=arr.length){cell.className='heat-cell none';}
       else{
-        cell.className='heat-cell'+(arr[d]===2?' on':arr[d]===1?' opt':'');
-        cell.title=(d+1)+' '+months[m].toLowerCase()+' : '+(arr[d]===2?'réservé':arr[d]===1?'en attente':'libre');
+        cell.className='heat-cell'+(arr[d]===2?' on':arr[d]===1?' opt':arr[d]===-2?' unavailable':'');
+        cell.title=(d+1)+' '+months[m].toLowerCase()+' : '+(arr[d]===2?'réservé':arr[d]===1?'option':arr[d]===-2?'indisponible':'libre');
       }
       heat.appendChild(cell);
     }
@@ -571,7 +576,7 @@ function renderApartmentVisuals(parent,apartment,year,bookings){
 
   wrap.appendChild(heat);
   panel.appendChild(wrap);
-  makeLegend(panel,[[COL.net,'Réservé (arrhes ou payé)'],[COL.pending,'En attente'],['#EDF1EE','Libre']]);
+  makeLegend(panel,[[COL.net,'Réservé (arrhes ou payé)'],[COL.pending,'Option'],['#8C9B78','Indisponible'],['#EDF1EE','Libre']]);
   parent.appendChild(panel);
 }
 
