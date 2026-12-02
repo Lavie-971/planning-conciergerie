@@ -1504,7 +1504,6 @@ async function openBooking(id,title){
  bookingRules={min_notice_days:0,min_nights:1,max_nights:null,contract_end_date:null};
  try{const preview=new URLSearchParams(location.search).get('preview')==='1';const path=preview?'public_listings?select=min_notice_days,min_nights,max_nights,apartment_id&id=eq.'+encodeURIComponent(id)+'&user_id=eq.'+encodeURIComponent(currentUser.id):'public_listings_public?select=min_notice_days,min_nights,max_nights,contract_end_date&id=eq.'+encodeURIComponent(id);const rows=await api(path);if(rows[0]){let contractEnd=rows[0].contract_end_date||null;if(preview&&rows[0].apartment_id){const apartments=await api('apartments?select=data&id=eq.'+encodeURIComponent(rows[0].apartment_id)+'&user_id=eq.'+encodeURIComponent(currentUser.id));contractEnd=apartments[0]?.data?.contractEndDate||null;}bookingRules={min_notice_days:Number(rows[0].min_notice_days)||0,min_nights:Math.max(1,Number(rows[0].min_nights)||1),max_nights:rows[0].max_nights?Number(rows[0].max_nights):null,contract_end_date:contractEnd};}}catch(e){console.warn('Conditions de réservation indisponibles',e);}
  const form=$('bookingForm');form.reset();form.querySelectorAll('input,textarea,button').forEach(el=>el.disabled=false);
- $('bookingFormStartedAt').value=String(Date.now());
  $('bookingListingId').value=id;
  $('bookingModalTitle').textContent='Demander une réservation — '+title;
  const today=new Date();bookingCalendarMonth=new Date(today.getFullYear(),today.getMonth(),1);
@@ -1560,7 +1559,6 @@ $('bookingForm').addEventListener('submit',async e=>{
    checkout:$('bookingCheckout').value,adults:Number($('bookingAdults').value||1),
    children:Number($('bookingChildren').value||0),babies:Number($('bookingBabies').value||0),
    message:$('bookingMessage').value,website:$('bookingWebsite').value,
-   form_started_at:$('bookingFormStartedAt').value
   });
   if(!result||result.ok!==true)throw new Error(result?.error||'La demande n’a pas été enregistrée. Merci de réessayer.');
   $('bookingResult').textContent='Votre demande a bien été reçue et elle est actuellement en cours de traitement. Le propriétaire vérifie les disponibilités et les modalités du séjour. Il reviendra vers vous dès que possible.';
