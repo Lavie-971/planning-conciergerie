@@ -27,7 +27,7 @@ await writeFile(outputPath, output);
 
 const indexPath = path.join(root, "index.html");
 let index = await readFile(indexPath, "utf8");
-const sourceTag = /<script\\s+src=["'](\\.\\/assets\\/js\\/app\\.accessibility-[^"']+\\.js)["']\\s*>\\s*<\\/script>/;
+const sourceTag = /<script\s+src=["'](\.\/assets\/js\/app\.accessibility-[^"']+\.js)["']\s*>\s*<\/script>/;
 assert.ok(sourceTag.test(index), "index.html doit référencer le fichier source principal avant build.");
 index = index.replace(sourceTag, (tag, src) => tag.replace(src, `./assets/js/${outputName}`));
 await writeFile(indexPath, index);
@@ -35,23 +35,23 @@ await writeFile(indexPath, index);
 const ownerHtml = await readFile(path.join(root, "owner.html"), "utf8");
 const resources = new Set(["./", "./index.html", "./owner.html", "./manifest.json", "./icon-192.png", "./icon-512.png"]);
 for (const html of [index, ownerHtml]) {
-  for (const match of html.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+)["'][^>]*>/gi)) {
+  for (const match of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)) {
     if (match[1].startsWith("./")) resources.add(match[1]);
   }
-  for (const match of html.matchAll(/<link\\b[^>]*\\brel=["']stylesheet["'][^>]*\\bhref=["']([^"']+)["'][^>]*>/gi)) {
+  for (const match of html.matchAll(/<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["']([^"']+)["'][^>]*>/gi)) {
     if (match[1].startsWith("./")) resources.add(match[1]);
   }
 }
 const swPath = path.join(root, "sw.js");
 let sw = await readFile(swPath, "utf8");
 const shell = [...resources];
-sw = sw.replace(/const SHELL = \\[.*?\\];/, `const SHELL = ${JSON.stringify(shell)};`);
+sw = sw.replace(/const SHELL = \[.*?\];/, `const SHELL = ${JSON.stringify(shell)};`);
 assert.ok(sw.includes("const SHELL = "), "Le shell du service worker doit être régénéré.");
 await writeFile(swPath, sw);
 
 // Nettoyer uniquement les anciens bundles produits par CE build.
 for (const name of await readdir(jsDir)) {
-  if (/^app\\.bundle\\.[a-f0-9]{12}\\.js$/.test(name) && name !== outputName) {
+  if (/^app\.bundle\.[a-f0-9]{12}\.js$/.test(name) && name !== outputName) {
     await unlink(path.join(jsDir, name));
   }
 }
