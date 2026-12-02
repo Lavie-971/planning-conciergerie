@@ -53,6 +53,8 @@ jobs:
             "20261202220930_guard_public_booking_decision_json_dates.sql"
             "20261202221406_seed_sync_revision_counters.sql"
             "20261202221605_restrict_sync_helper_function_execution.sql"
+            "20261202222849_harden_owner_portal_reviews_public_data_and_calendar_sync.sql"
+            "20261202223619_use_public_apikey_with_dedicated_calendar_cron_secret.sql"
           )
           if [ "${#active[@]}" -ne "${#expected_active[@]}" ]; then
             echo "::error::Unexpected number of active migrations."
@@ -70,7 +72,7 @@ jobs:
             echo "::error::Expected 58 archived historical migrations, found $archived."
             exit 1
           fi
-          echo "OK: baseline, fourteen follow-up migrations and 58 archived historical migrations."
+          echo "OK: baseline, eighteen follow-up migrations and 58 archived historical migrations."
 
       - name: Prepare database connection for Supabase pooler
         run: python scripts/prepare-supabase-db-url.py
@@ -86,7 +88,7 @@ jobs:
           set -euo pipefail
           actual="$(psql "$SUPABASE_DB_URL" --no-psqlrc --tuples-only --no-align --set=ON_ERROR_STOP=1 \
             --command="SELECT string_agg(version::text, ',' ORDER BY version) FROM supabase_migrations.schema_migrations;")"
-          expected="20261130150000,20261202082355,20261202093114,20261202094758,20261202102652,20261202103454,20261202121712,20261202195741,20261202212145,20261202213407,20261202214557,20261202215244,20261202220543,20261202220829,20261202220930,20261202221406,20261202221605"
+          expected="20261130150000,20261202082355,20261202093114,20261202094758,20261202102652,20261202103454,20261202121712,20261202195741,20261202212145,20261202213407,20261202214557,20261202215244,20261202220543,20261202220829,20261202220930,20261202221406,20261202221605,20261202222849,20261202223619"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Unexpected production migration registry: $actual"
             exit 1
