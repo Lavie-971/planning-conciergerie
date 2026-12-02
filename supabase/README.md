@@ -19,14 +19,14 @@ Les six fonctions déployées ont été comparées au contenu de leurs sources G
 
 Versions observées à cette date :
 
-- `voice-assistant` : v45. Vérification JWT activée.
-- `sync-calendars` : v12. Vérification JWT désactivée ; la fonction contrôle son secret d'appel.
-- `resolve-site-images` : v17. Vérification JWT désactivée ; les accès sont contrôlés par la fonction.
-- `public-booking-requests` : v10. Vérification JWT désactivée ; les accès publics sont contrôlés par jetons et règles métier.
-- `issue-guest-review` : v8. Vérification JWT activée.
-- `submit-guest-review` : v6. Vérification JWT désactivée ; la validation repose sur le jeton d'avis.
+- `voice-assistant` : v48. Vérification JWT activée.
+- `sync-calendars` : v13. Vérification JWT désactivée ; la fonction compare le secret cron via une comparaison HMAC SHA-256 sans sortie anticipée.
+- `resolve-site-images` : v18. Vérification JWT désactivée ; les accès sont contrôlés par la fonction.
+- `public-booking-requests` : v14. Vérification JWT désactivée ; les accès publics sont contrôlés par les règles métier et la limitation HMAC des IP.
+- `issue-guest-review` : v9. Vérification JWT activée.
+- `submit-guest-review` : v8. Vérification JWT désactivée ; la validation repose sur le jeton d'avis et la limitation HMAC des IP.
 
-Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les numéros de version ci-dessus sont un instantané daté, pas une source de vérité permanente. Après chaque déploiement, vérifier la version dans le tableau de bord Supabase et comparer le fichier déployé à la source.
+Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les versions sont un instantané au 2 décembre 2026, après les derniers déploiements. Les numéros de version ci-dessus sont un instantané daté, pas une source de vérité permanente. Après chaque déploiement, vérifier la version dans le tableau de bord Supabase et comparer le fichier déployé à la source.
 
 ## Migrations
 
@@ -51,6 +51,8 @@ Les tables de plans, abonnements, événements d’usage, alertes et contrôles 
 ## Sécurité des fonctions privilégiées
 
 Les implémentations `SECURITY DEFINER` des RPC administratives et propriétaires sont conservées dans le schéma non exposé `private`. Les RPC publiques historiques sont des wrappers `SECURITY INVOKER` afin de préserver les appels existants. Les liens propriétaires sont gérés par chaque compte approuvé uniquement pour ses propres logements. Le portail propriétaire public reste accessible par jeton aléatoire, haché, expirant et limité en fréquence ; il est bloqué si le compte est suspendu.
+
+Les fonctions `public-booking-requests` et `submit-guest-review` utilisent désormais HMAC-SHA-256 pour dériver le hash IP. Elles acceptent le secret Edge Function `RATE_LIMIT_HMAC_SECRET`. Tant qu'il n'est pas configuré, elles utilisent temporairement la clé service-role comme clé HMAC et émettent un avertissement. Pour stabiliser les quotas lors d'une rotation de clé, générer un secret aléatoire d'au moins 32 octets et le définir dans Supabase → Edge Functions → Secrets sous `RATE_LIMIT_HMAC_SECRET`.
 
 Les sites, annonces, photos signées, disponibilités publiques et avis associés sont également masqués lorsque le compte gestionnaire est suspendu. La réactivation du compte restaure leur visibilité sans modifier les contenus.
 
