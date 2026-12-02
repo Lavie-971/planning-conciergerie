@@ -135,7 +135,10 @@ Deno.serve(async (req: Request) => {
       }
 
       const { data, error } = await service.rpc("get_public_listing_availability", { p_listing_id: listingId, p_from: from, p_to: to });
-      if (error) return respond({ error: error.message }, 400);
+      if (error) {
+        console.error("Lecture des disponibilités publiques impossible.", error);
+        return respond({ error: "Impossible de vérifier les disponibilités pour le moment." }, 400);
+      }
       return respond({ ok: true, ...(data || { ranges: [] }) });
     }
 
@@ -190,11 +193,14 @@ Deno.serve(async (req: Request) => {
       }
       if (data?.rate_limited) {
         return respond({
-          error: data.error,
+          error: "Trop de demandes ont été envoyées. Réessayez un peu plus tard.",
           retry_after_seconds: Number(data.retry_after_seconds) || 900,
         }, 429);
       }
-      if (data?.error) return respond({ error: data.error }, 409);
+      if (data?.error) {
+        console.warn("Demande publique refusée par la validation métier.", { code: "PUBLIC_BOOKING_REQUEST_REJECTED" });
+        return respond({ error: "Cette demande ne peut pas être enregistrée. Vérifiez les dates et les disponibilités." }, 409);
+      }
       return respond(data || { ok: true, status: "pending" });
     }
 
@@ -221,12 +227,16 @@ Deno.serve(async (req: Request) => {
         p_action: decision,
         p_decision_note: String(body.decision_note || "").slice(0, 1000),
       });
-      if (error) return respond({ error: error.message }, 409);
+      if (error) {
+        console.error("Décision sur une demande publique impossible.", error);
+        return respond({ error: "Impossible d’enregistrer cette décision pour le moment." }, 409);
+      }
       return respond(data || { ok: true });
     }
 
     return respond({ error: "Action inconnue" }, 400);
   } catch (error) {
-    return respond({ error: error instanceof Error ? error.message : "Erreur serveur" }, 500);
+    console.error("Erreur inattendue dans public-booking-requests.", error);
+    return respond({ error: "Une erreur est survenue. Veuillez réessayer ultérieurement." }, 500);
   }
 });
