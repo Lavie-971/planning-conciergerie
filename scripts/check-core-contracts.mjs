@@ -95,4 +95,6 @@ for (const [name, verifyJwt] of expectedFunctions) {
   if (!block.includes("verify_jwt = " + verifyJwt)) throw new Error("Réglage JWT incorrect : " + name);
 }
 console.log("OK config.toml: 6 réglages JWT vérifiés");
-\n// Tests unitaires des calculs partagés utilisés par les deux espaces.\nexecFileSync(process.execPath, ["scripts/test-financial-calculations.mjs"], { stdio: "inherit" });\n
+
+// Tests unitaires des calculs partagés utilisés par les deux espaces.
+execFileSync(process.execPath, ["scripts/test-financial-calculations.mjs"], { stdio: "inherit" });
