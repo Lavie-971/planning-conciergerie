@@ -7335,7 +7335,7 @@ function openEditBooking(id){
   document.getElementById('bkTotal').value = b.total||'';
   document.getElementById('bkNotes').value = b.notes||'';
   priceEditMode = b.priceMode || ((b.total!=null) ? 'total' : 'price');
-  commissionEditMode = (b.commissionAmount!=null && b.commissionPercent==null) ? 'amount' : 'percent';
+  commissionEditMode = b.commissionMode || ((b.commissionAmount!=null && b.commissionPercent==null) ? 'amount' : 'percent');
   const apt1 = apartments.find(a=>a.id===b.apartmentId);
   document.getElementById('bkCommissionPercent').value = b.commissionPercent!=null ? b.commissionPercent : (apt1 && apt1.commissionPercent!=null ? apt1.commissionPercent : 20);
   document.getElementById('bkCommissionAmount').value = b.commissionAmount!=null ? b.commissionAmount : '';
@@ -7528,10 +7528,13 @@ function updateCommissionHint(){
   const total = parseFloat(document.getElementById('bkTotal').value);
   const percent = parseFloat(document.getElementById('bkCommissionPercent').value);
   const hint = document.getElementById('commissionHint');
-  if(!isNaN(total) && !isNaN(percent) && total>0){
+  if(!isNaN(total) && total>0 && commissionEditMode==='amount'){
+    const amount=parseFloat(document.getElementById('bkCommissionAmount').value);
+    hint.textContent = !isNaN(amount) ? `${fmtEuro(amount)} saisis (${percent}% du total) — montant personnalisé` : 'Saisis directement ta commission en euros.';
+  } else if(!isNaN(total) && !isNaN(percent) && total>0){
     hint.textContent = `${percent}% de ${fmtEuro(total)} = ${fmtEuro(Math.round(total*percent)/100)} — calcul automatique`;
   } else {
-    hint.textContent = "Le pourcentage et le montant se calculent automatiquement l'un par rapport à l'autre.";
+    hint.textContent = "Tu peux modifier le pourcentage ou saisir directement ta commission en euros.";
   }
 }
 
@@ -7621,7 +7624,7 @@ if(checkin && checkout && checkout <= checkin){
   errEl.style.display = 'none';
 
   const previousBooking=editingBookingId ? bookings.find(b=>String(b.id)===String(editingBookingId)) : null;
-  const data = { ...(previousBooking ? {icalManaged:previousBooking.icalManaged, icalProvider:previousBooking.icalProvider, icalEventUid:previousBooking.icalEventUid, icalFeedKey:previousBooking.icalFeedKey, manualStatusOverride:previousBooking.manualStatusOverride===true || (previousBooking.icalManaged===true && previousBooking.status!==selectedStatus)} : {}), apartmentId, client, phone, checkin, checkout, checkinTime, checkoutTime, flightNumber, flightTime, status:selectedStatus, source:selectedSource, adults, children, babies, pricePerNight, total, priceMode:priceEditMode, commissionPercent, commissionAmount, trackDeposit, depositAmount, invoice, tenantAddress, services: currentServices.filter(s=>s.label.trim()!=='' || (s.price!=null && !isNaN(s.price))), notes, whatsappWorkflow:previousBooking ? (previousBooking.whatsappWorkflow||null) : null};
+  const data = { ...(previousBooking ? {icalManaged:previousBooking.icalManaged, icalProvider:previousBooking.icalProvider, icalEventUid:previousBooking.icalEventUid, icalFeedKey:previousBooking.icalFeedKey, manualStatusOverride:previousBooking.manualStatusOverride===true || (previousBooking.icalManaged===true && previousBooking.status!==selectedStatus)} : {}), apartmentId, client, phone, checkin, checkout, checkinTime, checkoutTime, flightNumber, flightTime, status:selectedStatus, source:selectedSource, adults, children, babies, pricePerNight, total, priceMode:priceEditMode, commissionMode:commissionEditMode, commissionPercent, commissionAmount, trackDeposit, depositAmount, invoice, tenantAddress, services: currentServices.filter(s=>s.label.trim()!=='' || (s.price!=null && !isNaN(s.price))), notes, whatsappWorkflow:previousBooking ? (previousBooking.whatsappWorkflow||null) : null};
 
   const blockingStatuses = ['indisponible','option','arrhes','paye'];
   if(apartmentId && checkin && checkout && blockingStatuses.includes(selectedStatus)){
