@@ -5162,7 +5162,7 @@ function renderSummary(){
   const monthEndExclISO = addDaysISO(monthStartISO, nDays);
 
   let occupiedNights = 0;
-  let revenue = 0;
+  let revenue = window.FinancialCalculations.calculatePeriod(bookings,currentYear,currentMonth).revenue;
   let arrivals = 0;
   let myCommission = 0;
   let myServices = 0;
@@ -5171,12 +5171,8 @@ function renderSummary(){
     if(b.checkin >= monthEndExclISO || b.checkout <= monthStartISO) return;
     const clipStart = b.checkin < monthStartISO ? monthStartISO : b.checkin;
     const clipEnd = b.checkout > monthEndExclISO ? monthEndExclISO : b.checkout;
-    const n = Math.max(0, Math.round((utcVal(clipEnd)-utcVal(clipStart))/86400000));
+    const n = window.FinancialCalculations.overlapNights(b,currentYear,currentMonth);
     if(['indisponible','option','arrhes','paye'].includes(b.status)) occupiedNights += n;
-    if(['arrhes','paye'].includes(b.status)){
-      const totalNights = nightsBetween(b.checkin,b.checkout) || 1;
-      revenue += (b.total || 0) * (n/totalNights);
-    }
     if(b.checkin >= monthStartISO && b.checkin < monthEndExclISO && b.status!=='annulation'){
       arrivals++;
       myServices += getServicesTotal(b);
@@ -5382,15 +5378,15 @@ function buildOwnerTaxRecapHtml(apt, year){
     const mStartISO = toISO(year,m,1);
     const mDays = daysInMonth(year,m);
     const mEndExclISO = addDaysISO(mStartISO, mDays);
-    let mRevenue=0, mNights=0, mFees=0;
+    const periodFinancials = window.FinancialCalculations.calculatePeriod(yearBookings,year,m);
+    let mRevenue=periodFinancials.revenue, mNights=0, mFees=periodFinancials.commission;
     yearBookings.forEach(b=>{
       if(b.checkin>=mEndExclISO || b.checkout<=mStartISO) return;
       const cs=b.checkin<mStartISO?mStartISO:b.checkin, ce=b.checkout>mEndExclISO?mEndExclISO:b.checkout;
-      const n=Math.max(0,Math.round((utcVal(ce)-utcVal(cs))/86400000));
+      const n=window.FinancialCalculations.overlapNights(b,year,m);
       const totalN = nightsBetween(b.checkin,b.checkout)||1;
       mNights+=n;
-      mRevenue += (b.total||0)*(n/totalN);
-      mFees += ((getCommissionAmount(b)||0)+getServicesTotal(b))*(n/totalN);
+      mFees += getServicesTotal(b)*(n/totalN);
     });
     mFees += getGlobalServicesTotal(apt, mStartISO, mEndExclISO);
     totalRevenue+=mRevenue; totalNights+=mNights; totalFees+=mFees;
@@ -5804,7 +5800,8 @@ function renderApartmentStats(){
   const yearEndExclISO = toISO(statsYear+1, 0, 1);
   const yearBookings = bookings.filter(b=> b.apartmentId===statsApartmentId && b.checkin < yearEndExclISO && b.checkout > yearStartISO);
 
-  let nights = 0, revenue = 0, commission = 0, services = 0, count = 0;
+  const annualFinancials = window.FinancialCalculations.calculatePeriod(yearBookings,statsYear,null);
+  let nights = 0, revenue = annualFinancials.revenue, commission = annualFinancials.commission, services = 0, count = 0;
   const bySource = {};
   SOURCES.forEach(s=> bySource[s.key] = {count:0, revenue:0});
 
@@ -5812,17 +5809,16 @@ function renderApartmentStats(){
     if(b.status==='annulation' || b.status==='nemeconcerne') return;
     const clipStart = b.checkin < yearStartISO ? yearStartISO : b.checkin;
     const clipEnd = b.checkout > yearEndExclISO ? yearEndExclISO : b.checkout;
-    const n = Math.max(0, Math.round((utcVal(clipEnd)-utcVal(clipStart))/86400000));
+    const n = window.FinancialCalculations.overlapNights(b,statsYear,null);
     nights += n;
     count++;
     services += getServicesTotal(b);
     if(['arrhes','paye'].includes(b.status)){
-      revenue += b.total || 0;
-      commission += getCommissionAmount(b) || 0;
+      const bookingYearFinancials = window.FinancialCalculations.calculatePeriod([b],statsYear,null);
       const key = b.source || 'direct';
       if(!bySource[key]) bySource[key] = {count:0, revenue:0};
       bySource[key].count++;
-      bySource[key].revenue += b.total || 0;
+      bySource[key].revenue += bookingYearFinancials.revenue;
     }
   });
   services += getGlobalServicesTotal(apt, yearStartISO, yearEndExclISO);
@@ -5836,19 +5832,15 @@ function renderApartmentStats(){
     const mStartISO = toISO(statsYear, m, 1);
     const mDays = daysInMonth(statsYear, m);
     const mEndExclISO = addDaysISO(mStartISO, mDays);
-    let mNights=0, mRevenue=0, mCommission=0, mServices=0;
+    const periodFinancials = window.FinancialCalculations.calculatePeriod(yearBookings,statsYear,m);
+    let mNights=0, mRevenue=periodFinancials.revenue, mCommission=periodFinancials.commission, mServices=0;
     yearBookings.forEach(b=>{
       if(b.status==='annulation' || b.status==='nemeconcerne') return;
       if(b.checkin >= mEndExclISO || b.checkout <= mStartISO) return;
       const clipStart = b.checkin < mStartISO ? mStartISO : b.checkin;
       const clipEnd = b.checkout > mEndExclISO ? mEndExclISO : b.checkout;
-      const n = Math.max(0, Math.round((utcVal(clipEnd)-utcVal(clipStart))/86400000));
+      const n = window.FinancialCalculations.overlapNights(b,statsYear,m);
       mNights += n;
-      if(['arrhes','paye'].includes(b.status)){
-        const totalNights = nightsBetween(b.checkin,b.checkout) || 1;
-        mRevenue += (b.total||0) * (n/totalNights);
-        mCommission += (getCommissionAmount(b)||0) * (n/totalNights);
-      }
       // Le service est rattaché au mois d'arrivée de la réservation (pas proraté sur les nuits)
       if(b.checkin >= mStartISO && b.checkin < mEndExclISO){
         mServices += getServicesTotal(b);
@@ -6051,7 +6043,14 @@ function renderMonthlyRecap(){
 
   let totalNights=0, totalRevenue=0, totalCommission=0, totalServices=0, totalArrivals=0;
   const byApt = {};
-  apartments.forEach(apt=> byApt[apt.id] = {name:apt.name, nights:0, revenue:0, commission:0, services:0});
+  apartments.forEach(apt=>{
+    byApt[apt.id] = {name:apt.name, nights:0, revenue:0, commission:0, services:0};
+    const periodFinancials = window.FinancialCalculations.calculatePeriod(bookings.filter(b=>b.apartmentId===apt.id),currentYear,currentMonth);
+    byApt[apt.id].revenue = periodFinancials.revenue;
+    byApt[apt.id].commission = periodFinancials.commission;
+    totalRevenue += periodFinancials.revenue;
+    totalCommission += periodFinancials.commission;
+  });
 
   bookings.forEach(b=>{
     if(b.status==='annulation' || b.status==='nemeconcerne') return;
@@ -6059,18 +6058,9 @@ function renderMonthlyRecap(){
     if(b.checkin < mEndExclISO && b.checkout > mStartISO){
       const cs = b.checkin<mStartISO?mStartISO:b.checkin;
       const ce = b.checkout>mEndExclISO?mEndExclISO:b.checkout;
-      const n = Math.max(0, Math.round((utcVal(ce)-utcVal(cs))/86400000));
+      const n = window.FinancialCalculations.overlapNights(b,currentYear,currentMonth);
       byApt[b.apartmentId].nights += n;
       totalNights += n;
-      if(['arrhes','paye'].includes(b.status)){
-        const totalN = nightsBetween(b.checkin,b.checkout) || 1;
-        const prorated = (b.total||0) * (n/totalN);
-        byApt[b.apartmentId].revenue += prorated;
-        totalRevenue += prorated;
-        const commissionProrated = (getCommissionAmount(b)||0) * (n/totalN);
-        byApt[b.apartmentId].commission += commissionProrated;
-        totalCommission += commissionProrated;
-      }
     }
     if(b.checkin>=mStartISO && b.checkin<mEndExclISO){
       totalArrivals++;
@@ -6186,7 +6176,7 @@ function renderAnnualRecap(){
     if(b.status==='annulation' || b.status==='nemeconcerne') return;
     const clipStart = b.checkin < yearStartISO ? yearStartISO : b.checkin;
     const clipEnd = b.checkout > yearEndExclISO ? yearEndExclISO : b.checkout;
-    const n = Math.max(0, Math.round((utcVal(clipEnd)-utcVal(clipStart))/86400000));
+    const n = window.FinancialCalculations.overlapNights(b,annualYear,null);
     totalNights += n;
     totalCount++;
     if(!byApt[b.apartmentId]){
@@ -6199,15 +6189,16 @@ function renderAnnualRecap(){
     totalServices += svc;
     byApt[b.apartmentId].services += svc;
     if(['arrhes','paye'].includes(b.status)){
-      totalRevenue += b.total || 0;
-      const c = getCommissionAmount(b) || 0;
+      const bookingYearFinancials = window.FinancialCalculations.calculatePeriod([b],annualYear,null);
+      totalRevenue += bookingYearFinancials.revenue;
+      const c = bookingYearFinancials.commission;
       totalCommission += c;
-      byApt[b.apartmentId].revenue += b.total || 0;
+      byApt[b.apartmentId].revenue += bookingYearFinancials.revenue;
       byApt[b.apartmentId].commission += c;
       const key = b.source || 'direct';
       if(!bySource[key]) bySource[key] = {count:0, revenue:0};
       bySource[key].count++;
-      bySource[key].revenue += b.total || 0;
+      bySource[key].revenue += bookingYearFinancials.revenue;
     }
   });
 
