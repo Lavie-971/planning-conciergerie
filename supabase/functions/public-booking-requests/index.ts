@@ -28,6 +28,24 @@ const json = (body: unknown, status = 200, req: Request) =>
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const rateLimitHmacSecret = Deno.env.get("RATE_LIMIT_HMAC_SECRET") || serviceKey;
+if (!Deno.env.get("RATE_LIMIT_HMAC_SECRET")) {
+  console.warn("RATE_LIMIT_HMAC_SECRET absent : repli temporaire sur la clé service-role.");
+}
+
+async function hashClientIp(ip: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(rateLimitHmacSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ip));
+  return Array.from(new Uint8Array(digest))
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 const service = createClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -122,13 +140,7 @@ Deno.serve(async (req: Request) => {
         || req.headers.get("x-real-ip")
         || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim()
         || "unknown";
-      const digest = await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(serviceKey + ":" + clientIp),
-      );
-      const ipHash = Array.from(new Uint8Array(digest))
-        .map((value) => value.toString(16).padStart(2, "0"))
-        .join("");
+      const ipHash = await hashClientIp(clientIp);
       const { data: rateLimit, error: rateLimitError } = await service.rpc(
         "consume_public_listing_availability_rate_limit",
         { p_ip_hash: ipHash, p_listing_id: listingId },
@@ -174,13 +186,7 @@ Deno.serve(async (req: Request) => {
         || req.headers.get("x-real-ip")
         || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim()
         || "unknown";
-      const digest = await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(serviceKey + ":" + clientIp),
-      );
-      const ipHash = Array.from(new Uint8Array(digest))
-        .map((value) => value.toString(16).padStart(2, "0"))
-        .join("");
+      const ipHash = await hashClientIp(clientIp);
 
       // La vérification du quota et la création sont regroupées dans une seule transaction SQL.
       // Les demandes rejetées pour dates, disponibilité ou coordonnées invalides ne consomment pas le quota.
