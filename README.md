@@ -20,6 +20,7 @@ Pour ouvrir l'application, servir le dossier à la racine avec un serveur HTTP l
 
 `npm test` lance les contrôles suivants :
 
+- `test:quality-security` : contrats de sécurité des aperçus SQL, du HMAC IP, du secret cron, des droits `anon` et des tests à chemins dynamiques.
 - `test:backup-policy` : règles de sauvegarde chiffrée et de rétention.
 - `test:public-booking-errors` : messages d'erreur publics génériques.
 - `test:robustesse-dates` : dates, fuseau Guadeloupe et interactions de confirmation.
