@@ -136,6 +136,62 @@ BEGIN
 EXCEPTION WHEN unique_violation THEN RETURN 'already_reviewed';
 END;$function$;
 
+-- Per-user manual calendar sync cooldown; cron batches bypass this quota.
+CREATE TABLE IF NOT EXISTS private.calendar_sync_manual_limits(
+ user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+ last_requested_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE private.calendar_sync_manual_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.calendar_sync_manual_limits FROM PUBLIC,anon,authenticated;
+GRANT ALL ON private.calendar_sync_manual_limits TO service_role;
+
+CREATE OR REPLACE FUNCTION public.claim_manual_calendar_sync(p_user_id uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $function$
+BEGIN
+ IF p_user_id IS NULL OR NOT EXISTS(SELECT 1 FROM public.user_profiles p WHERE p.user_id=p_user_id AND p.status='approved') THEN RETURN false; END IF;
+ INSERT INTO private.calendar_sync_manual_limits(user_id,last_requested_at) VALUES(p_user_id,now())
+ ON CONFLICT(user_id) DO UPDATE SET last_requested_at=excluded.last_requested_at
+ WHERE private.calendar_sync_manual_limits.last_requested_at<=now()-interval '10 minutes';
+ RETURN FOUND;
+END;$function$;
+REVOKE ALL ON FUNCTION public.claim_manual_calendar_sync(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_manual_calendar_sync(uuid) TO service_role;
+
+-- Generate a unique cron-only credential in Vault; never place it in source control.
+DO $
+DECLARE v_secret text;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM vault.secrets WHERE name='cron_sync_calendars_secret') THEN
+  v_secret:=encode(extensions.gen_random_bytes(32),'hex');
+  PERFORM vault.create_secret(v_secret,'cron_sync_calendars_secret','Dedicated credential for the sync-calendars pg_cron job');
+ END IF;
+END $;
+
+CREATE OR REPLACE FUNCTION public.verify_calendar_sync_cron_secret(p_secret text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $function$
+ SELECT p_secret IS NOT NULL AND EXISTS(
+  SELECT 1 FROM vault.decrypted_secrets s WHERE s.name='cron_sync_calendars_secret'
+   AND extensions.digest(s.decrypted_secret,'sha256')=extensions.digest(p_secret,'sha256')
+ );
+$function$;
+REVOKE ALL ON FUNCTION public.verify_calendar_sync_cron_secret(text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.verify_calendar_sync_cron_secret(text) TO service_role;
+
+DO $
+DECLARE v_job_id bigint;
+BEGIN
+ SELECT jobid INTO v_job_id FROM cron.job WHERE jobname='sync-calendars-hourly' LIMIT 1;
+ IF v_job_id IS NOT NULL THEN PERFORM cron.unschedule(v_job_id); END IF;
+ PERFORM cron.schedule('sync-calendars-hourly','*/15 * * * *',$command$
+  select net.http_post(
+   url := 'https://pezxvjollptmwmadykfk.supabase.co/functions/v1/sync-calendars',
+   headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',
+    (select decrypted_secret from vault.decrypted_secrets where name='cron_sync_calendars_secret')),
+   body := '{}'::jsonb,timeout_milliseconds := 120000
+  );
+ $command$);
+END $;
+
 -- Keep the auth trigger in the replayable migration chain.
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='auth.users'::regclass AND tgname='on_auth_user_created' AND NOT tgisinternal) THEN
