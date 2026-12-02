@@ -1,14 +1,16 @@
 import { GROQ_SYSTEM_PROMPT, SYSTEM_PROMPT } from "./prompts.ts";
 
-const allowedOrigins = new Set([
-  "https://lavie-971.github.io",
-  ...(Deno.env.get("PUBLIC_SITE_ALLOWED_ORIGINS") || "")
-    .split(",").map((origin) => origin.trim()).filter(Boolean),
-]);
+function isAllowedOrigin(origin: string) {
+  const configured = typeof Deno !== "undefined"
+    ? (Deno.env.get("PUBLIC_SITE_ALLOWED_ORIGINS") || "")
+    : "";
+  return origin === "https://lavie-971.github.io"
+    || configured.split(",").map((value) => value.trim()).filter(Boolean).includes(origin);
+}
 function corsHeaders(req: Request) {
   const origin = req.headers.get("Origin") || "";
   return {
-    ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" } : {}),
+    ...(isAllowedOrigin(origin) ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" } : {}),
     "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
   };
@@ -521,7 +523,7 @@ export async function handler(req: Request): Promise<Response> {
     });
 
   const origin = req.headers.get("Origin") || "";
-  if (origin && !allowedOrigins.has(origin)) return json({ error: "Origine non autorisée." }, 403);
+  if (origin && !isAllowedOrigin(origin)) return json({ error: "Origine non autorisée." }, 403);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: responseCorsHeaders });
   }
