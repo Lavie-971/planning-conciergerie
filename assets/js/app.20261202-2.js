@@ -5219,7 +5219,7 @@ function renderSummary(){
   // (statut accentué/espaces et montants vides ou composés d'espaces).
   const incompleteBookings = bookings.filter(b => {
     const status = String(b && b.status || "").trim().toLowerCase()
-      .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const financial = status === "arrhes" || status === "paye";
     const rawTotal = b && b.total;
     const parsedTotal = window.FinancialCalculations.parseDecimal(rawTotal);
