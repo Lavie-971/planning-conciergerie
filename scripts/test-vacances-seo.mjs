@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 const html = readFileSync("vacances-en-guadeloupe/index.html", "utf8");
+const app = readFileSync("vacances-en-guadeloupe/site.20261202.js", "utf8");
 const editor = readFileSync("vacances-en-guadeloupe/editeur-blocs-fix.js", "utf8");
+const source = html + "\\n" + app;
 const sitemap = readFileSync("sitemap.xml", "utf8");
 const robots = readFileSync("robots.txt", "utf8");
 
