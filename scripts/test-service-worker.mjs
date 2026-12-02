@@ -20,16 +20,19 @@ for (const asset of localAssets(ownerHtml)) {
   assert.ok(shell.includes(asset), `le shell doit précacher la ressource de l'espace propriétaire : ${asset}`);
 }
 assert.ok(!shell.some((asset) => /app\.(?:245105cfd675|e854cd6aff72)\./.test(asset)), "aucun ancien bundle principal ne doit rester dans le shell");
-assert.ok(source.includes("const isVersionedAsset = url.pathname.startsWith('/assets/') && /(?:app(?:\\.[a-z-]+)?|owner)\\.[a-f0-9]{12}\\.(?:css|js)$/i.test(url.pathname);"), "le cache-first doit être réservé aux vrais noms hashés");
+assert.ok(source.includes("const ASSET_BASE_PATH = new URL('./assets/', self.registration.scope).pathname;"), "le chemin des ressources doit respecter le sous-chemin GitHub Pages");
+assert.ok(source.includes("url.pathname.startsWith(ASSET_BASE_PATH)"), "le cache-first doit reconnaître les ressources sous le sous-chemin du site");
 assert.ok(!source.includes("app\\.[A-Za-z0-9._-]+"), "un nom daté ne doit pas être considéré comme immuable");
 const handlers = {};
 const deleted = [];
 const cached = [];
+const cacheMatches = [];
 const fetchCalls = [];
 let skipWaitingCalls = 0;
 const cache = {
   addAll: async () => {},
   put: async (request) => { cached.push(request.url); },
+  match: async (request) => { cacheMatches.push(request.url); return undefined; },
 };
 const caches = {
   keys: async () => ["unrelated-app-cache", "conciergerie-v51", "conciergerie-old"],
@@ -39,6 +42,7 @@ const caches = {
 };
 const self = {
   location: { origin: "https://app.example.test" },
+  registration: { scope: "https://app.example.test/planning-conciergerie/" },
   clients: { claim: async () => {} },
   addEventListener: (name, callback) => { handlers[name] = callback; },
   skipWaiting: async () => { skipWaitingCalls++; },
@@ -85,6 +89,10 @@ await dispatch(authRequest);
 assert.equal(fetchCalls.at(-1).cache, "no-store");
 await new Promise((resolve) => setTimeout(resolve, 0));
 assert.equal(cached.length, 0, "une URL avec jeton ne doit jamais être mise en cache");
+
+const immutableAsset = new Request("https://app.example.test/planning-conciergerie/assets/js/app.bundle.123456789abc.js");
+await dispatch(immutableAsset);
+assert.ok(cacheMatches.includes(immutableAsset.url), "le cache-first doit être testé sous le chemin réel GitHub Pages");
 
 const fontRequest = new Request("https://fonts.googleapis.com/css2?family=Inter");
 await dispatch(fontRequest);
