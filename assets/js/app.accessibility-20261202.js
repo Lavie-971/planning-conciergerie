@@ -6135,7 +6135,7 @@ if(linkBtn) linkBtn.addEventListener('click', async ()=>{
     }
 
     const url = new URL('owner.html', window.location.href);
-    url.searchParams.set('token', token);
+    url.hash = 'token=' + encodeURIComponent(token);
 
     try{
       await navigator.clipboard.writeText(url.href);
