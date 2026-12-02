@@ -195,7 +195,14 @@ jobs:
             echo "::error::R2 verification failed: uploaded object size differs from local encrypted archive."
             exit 1
           fi
-          echo "Encrypted backup uploaded and verified in Cloudflare R2 ($remote_size bytes)."
+          local_sha="$(sha256sum supabase-backup.tar.gz.gpg | cut -d ' ' -f 1)"
+          remote_sha="$(aws s3 cp "s3://${R2_BUCKET}/${key}" - \
+            --endpoint-url "$endpoint" --only-show-errors | sha256sum | cut -d ' ' -f 1)"
+          if [ "$remote_sha" != "$local_sha" ]; then
+            echo "::error::R2 verification failed: downloaded object checksum differs from local encrypted archive."
+            exit 1
+          fi
+          echo "Encrypted backup uploaded and SHA-256 verified in Cloudflare R2 ($remote_size bytes)."
 
           # Keep the independent off-site copy for 30 days, matching GitHub artifact retention.
           export R2_ENDPOINT="$endpoint"
