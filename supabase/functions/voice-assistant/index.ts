@@ -1,10 +1,18 @@
 import { GROQ_SYSTEM_PROMPT, SYSTEM_PROMPT } from "./prompts.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const allowedOrigins = new Set([
+  "https://lavie-971.github.io",
+  ...(Deno.env.get("PUBLIC_SITE_ALLOWED_ORIGINS") || "")
+    .split(",").map((origin) => origin.trim()).filter(Boolean),
+]);
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") || "";
+  return {
+    ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" } : {}),
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Réglages de latence
@@ -505,14 +513,17 @@ async function callGroq(groqApiKey: string, contexte: Json, phrase: string, read
 // Fonction HTTP
 // ---------------------------------------------------------------------------
 export async function handler(req: Request): Promise<Response> {
+  const responseCorsHeaders = corsHeaders(req);
   const json = (data: unknown, status = 200) =>
     new Response(JSON.stringify(data), {
       status,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...responseCorsHeaders, "Content-Type": "application/json" },
     });
 
+  const origin = req.headers.get("Origin") || "";
+  if (origin && !allowedOrigins.has(origin)) return json({ error: "Origine non autorisée." }, 403);
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response("ok", { headers: responseCorsHeaders });
   }
   if (req.method !== "POST") {
     return json({ error: "Méthode non autorisée." }, 405);
