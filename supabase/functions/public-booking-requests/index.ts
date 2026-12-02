@@ -96,11 +96,21 @@ Deno.serve(async (req: Request) => {
         if (auth.error || !auth.user) return respond({ error: auth.error || "Non autorisé" }, 401);
         const { data: listing, error: listingError } = await service.from("public_listings").select("user_id,apartment_id").eq("id", listingId).maybeSingle();
         if (listingError || !listing || listing.user_id !== auth.user.id) return respond({ error: "Aperçu non autorisé" }, 403);
-        const { data: bookings, error: bookingsError } = await service.from("bookings").select("data").eq("user_id", auth.user.id).eq("deleted", false);
+        const { data: bookings, error: bookingsError } = await service
+          .from("bookings")
+          .select("data")
+          .eq("user_id", auth.user.id)
+          .eq("deleted", false)
+          .eq("data->>apartmentId", String(listing.apartment_id))
+          .in("data->>status", ["indisponible", "option", "arrhes", "paye"])
+          .lt("data->>checkin", String(to))
+          .gt("data->>checkout", String(from));
         if (bookingsError) return respond({ error: "Impossible de lire le calendrier Planning" }, 500);
         const ranges = (bookings || []).flatMap(row => {
           const d = row.data || {}, start = String(d.checkin || ""), end = String(d.checkout || "");
-          return d.apartmentId === listing.apartment_id && ["indisponible","option","arrhes","paye"].includes(d.status) && validIsoDate(start) && validIsoDate(end) && start < String(to) && end > String(from) ? [{ start, end, kind: "booking" }] : [];
+          return validIsoDate(start) && validIsoDate(end) && start < String(to) && end > String(from)
+            ? [{ start, end, kind: "booking" }]
+            : [];
         });
         const { data: requests, error: requestsError } = await service.from("public_booking_requests").select("checkin,checkout").eq("owner_user_id", auth.user.id).eq("apartment_id", listing.apartment_id).eq("status", "pending").gt("expires_at", new Date().toISOString()).lt("checkin", String(to)).gt("checkout", String(from));
         if (requestsError) return respond({ error: "Impossible de lire les demandes en attente" }, 500);
