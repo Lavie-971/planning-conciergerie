@@ -246,7 +246,7 @@ VOCABULAIRE ORAL ET CONTEXTE :
 - Si plusieurs séjours correspondent au même client, demande le logement ou les dates. Ne change jamais de cible à cause d'un chevauchement de dates ou d'un logement partagé.
 - Corrige les erreurs évidentes de transcription, mais ne devine jamais un nom, une date, un montant, un statut ou une cible.
 
-SÉCURITÉ DES DONNÉES :
+SÉCURITÉ DES DONNÉES :\n- Le contexte contient un objet couverture indiquant, pour chaque liste, le nombre total d'éléments et le nombre transmis. Si tronque=true, les éléments transmis sont un échantillon réparti sur toute la liste, pas seulement les plus proches d'aujourd'hui : ne prétends jamais avoir vérifié tous les éléments et signale clairement cette limite si elle affecte la réponse.\n
 - Priorité absolue à la fidélité : un champ incertain reste vide/null. N'invente aucun nom, date, année, heure, montant, nombre, statut, plateforme, adresse ou prestation.
 - Ne confonds jamais une information dictée avec une information trouvée dans le contexte. Ne réutilise une donnée existante que si la demande désigne clairement cet élément.
 - Une date impossible, contradictoire ou ambiguë, un logement qui ne correspond pas exactement à un nom fourni, ou une cible de modification/suppression non unique impose action=unknown, objectType=unknown et une question courte dans clarification.
