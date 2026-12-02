@@ -7,6 +7,7 @@ const handlers = {};
 const deleted = [];
 const cached = [];
 const fetchCalls = [];
+let skipWaitingCalls = 0;
 const cache = {
   addAll: async () => {},
   put: async (request) => { cached.push(request.url); },
@@ -21,7 +22,7 @@ const self = {
   location: { origin: "https://app.example.test" },
   clients: { claim: async () => {} },
   addEventListener: (name, callback) => { handlers[name] = callback; },
-  skipWaiting: async () => {},
+  skipWaiting: async () => { skipWaitingCalls++; },
 };
 const fetchMock = async (request) => {
   fetchCalls.push(request);
@@ -31,6 +32,14 @@ const fetchMock = async (request) => {
 runInNewContext(source, {
   self, caches, fetch: fetchMock, Request, Response, URL, Promise, console,
 });
+
+let installation;
+handlers.install({ waitUntil: (promise) => { installation = promise; } });
+await installation;
+assert.equal(skipWaitingCalls, 0, "une mise à jour ne doit pas remplacer l'application sans action de l'utilisateur");
+handlers.message({ data: { type: "SKIP_WAITING" } });
+await Promise.resolve();
+assert.equal(skipWaitingCalls, 1, "le bouton de mise à jour doit pouvoir activer le nouveau service worker");
 
 let activation;
 handlers.activate({ waitUntil: (promise) => { activation = promise; } });
