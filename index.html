@@ -61,9 +61,9 @@
   </header>
 
   <div class="modal-backdrop" id="ownerSiteShareBackdrop" hidden>
-    <div class="modal" style="max-width:520px;">
+    <div class="modal" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle1">
       <div class="modal-head">
-        <h2>↗ Partager mon site</h2>
+        <h2 id="a11yDialogTitle1">↗ Partager mon site</h2>
         <button class="modal-close" id="closeOwnerSiteShareBtn" type="button" aria-label="Fermer">✕</button>
       </div>
       <div class="modal-content" style="padding:20px 24px 24px;">
@@ -96,8 +96,8 @@
   </div>
 
   <div class="modal-backdrop" id="siteBookingRequestsBackdrop" hidden>
-    <div class="modal" style="max-width:720px;">
-      <div class="modal-head"><h2>🔔 Demandes de réservation du site</h2><button class="modal-close" id="closeSiteBookingRequestsBtn" type="button" aria-label="Fermer">✕</button></div>
+    <div class="modal" style="max-width:720px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle3">
+      <div class="modal-head"><h2 id="a11yDialogTitle3">🔔 Demandes de réservation du site</h2><button class="modal-close" id="closeSiteBookingRequestsBtn" type="button" aria-label="Fermer">✕</button></div>
       <div class="modal-content">
         <p style="font-size:13px;color:var(--ink-soft);margin-top:0;">Les demandes reçues depuis votre site apparaissent ici. Elles ne sont ajoutées au planning qu’après votre acceptation.</p>
         <div id="siteBookingRequestsList" aria-live="polite">Chargement des demandes…</div>
@@ -145,9 +145,9 @@
     </div>
   </div>
  <div class="modal-backdrop" id="agendaPanel" hidden>
-  <div class="modal" style="max-width:650px;">
+  <div class="modal" style="max-width:650px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle5">
     <div class="modal-head">
-      <h2>📅 Mon agenda</h2>
+      <h2 id="a11yDialogTitle5">📅 Mon agenda</h2>
       <button class="modal-close" id="agendaCloseBtn" type="button">✕</button>
     </div>
 
@@ -256,7 +256,7 @@
 
 <!-- Booking modal -->
 <div class="modal-backdrop" id="modalBackdrop" hidden>
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bookingModalTitle">
     <div class="modal-head">
       <h2 id="bookingModalTitle">Nouvelle réservation</h2>
       <button class="modal-close" id="closeBookingXBtn" type="button" aria-label="Fermer">✕</button>
@@ -439,9 +439,9 @@
 
 <!-- Apartments modal -->
 <div class="modal-backdrop" id="apartmentsBackdrop" hidden>
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle8">
     <div class="modal-head">
-      <h2>Logements</h2>
+      <h2 id="a11yDialogTitle8">Logements</h2>
       <button class="modal-close" id="closeApartmentsXBtn" type="button" aria-label="Fermer">✕</button>
     </div>
     <div class="modal-content">
@@ -535,9 +535,9 @@
 
 <!-- Connexion et synchronisation Supabase -->
 <div class="modal-backdrop" id="syncBackdrop" hidden>
-  <div class="modal" style="max-width:600px;">
+  <div class="modal" style="max-width:600px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle10">
     <div class="modal-head">
-      <h2>Synchronisation multi-appareils</h2>
+      <h2 id="a11yDialogTitle10">Synchronisation multi-appareils</h2>
       <button class="modal-close" id="closeSyncXBtn" type="button" aria-label="Fermer">✕</button>
     </div>
     <div class="modal-content">
@@ -591,7 +591,7 @@
 <!-- Apartment stats modal -->
 <!-- Détail réservation (lecture seule) -->
 <div class="modal-backdrop" id="detailBackdrop" hidden>
-  <div class="modal" style="max-width:480px;">
+  <div class="modal" style="max-width:480px;" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
     <div class="modal-head">
       <h2 id="detailTitle">Réservation</h2>
       <button class="modal-close" id="closeDetailXBtn" type="button" aria-label="Fermer">✕</button>
@@ -612,7 +612,7 @@
 </div>
 
 <div class="modal-backdrop" id="statsBackdrop" hidden>
-  <div class="modal" style="max-width:560px;">
+  <div class="modal" style="max-width:560px;" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
     <div class="modal-head">
       <h2 id="statsTitle">Statistiques</h2>
       <div style="display:flex;gap:6px;align-items:center;">
@@ -714,9 +714,9 @@
 
 <!-- Annual recap modal (tous logements) -->
 <div class="modal-backdrop" id="annualBackdrop" hidden>
-  <div class="modal" style="max-width:640px;">
+  <div class="modal" style="max-width:640px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle14">
     <div class="modal-head">
-      <h2>Récap annuel — tous logements</h2>
+      <h2 id="a11yDialogTitle14">Récap annuel — tous logements</h2>
       <div style="display:flex;gap:6px;align-items:center;">
         <button class="eye-toggle" id="annualEyeBtn" type="button" title="Masquer/afficher les chiffres">👁</button>
         <button class="modal-close" id="closeAnnualXBtn" type="button" aria-label="Fermer">✕</button>
@@ -737,7 +737,7 @@
 <!-- Récap des avances restantes -->
 <!-- Synthèse du mois en cours (tous logements) -->
 <div class="modal-backdrop" id="monthlyRecapBackdrop" hidden>
-  <div class="modal" style="max-width:600px;">
+  <div class="modal" style="max-width:600px;" role="dialog" aria-modal="true" aria-labelledby="monthlyRecapTitle">
     <div class="modal-head">
       <h2 id="monthlyRecapTitle">Synthèse du mois</h2>
       <div style="display:flex;gap:6px;align-items:center;">
@@ -752,9 +752,9 @@
 </div>
 
 <div class="modal-backdrop" id="advancesRecapBackdrop" hidden>
-  <div class="modal" style="max-width:480px;">
+  <div class="modal" style="max-width:480px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle17">
     <div class="modal-head">
-      <h2>Avances restantes</h2>
+      <h2 id="a11yDialogTitle17">Avances restantes</h2>
       <div style="display:flex;gap:6px;align-items:center;">
         <button class="eye-toggle" id="advancesRecapEyeBtn" type="button" title="Masquer/afficher les chiffres">👁</button>
         <button class="modal-close" id="closeAdvancesRecapXBtn" type="button" aria-label="Fermer">✕</button>
@@ -774,9 +774,9 @@
 
 <!-- Profil personnel (pour les factures) -->
 <div class="modal-backdrop" id="myProfileBackdrop" hidden>
-  <div class="modal" style="max-width:520px;">
+  <div class="modal" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle19">
     <div class="modal-head">
-      <h2>👤 Mon profil</h2>
+      <h2 id="a11yDialogTitle19">👤 Mon profil</h2>
       <button class="modal-close" id="closeMyProfileXBtn" type="button" aria-label="Fermer">✕</button>
     </div>
     <div class="modal-content">
@@ -897,9 +897,9 @@
 </div>
 
 <div class="modal-backdrop" id="backupBackdrop" hidden>
-  <div class="modal" style="max-width:480px;">
+  <div class="modal" style="max-width:480px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle21">
     <div class="modal-head">
-      <h2>Sauvegarde &amp; restauration</h2>
+      <h2 id="a11yDialogTitle21">Sauvegarde &amp; restauration</h2>
       <button class="modal-close" id="closeBackupXBtn" type="button" aria-label="Fermer">✕</button>
     </div>
     <div class="modal-content">
@@ -928,8 +928,8 @@
 <div id="printPanel"></div>
 
 <div class="modal-backdrop" id="whatsappChoiceBackdrop" hidden style="z-index:10070;">
-  <div class="modal" style="max-width:440px;">
-    <div class="modal-head"><h2 style="font-size:16px;">Préparer un message WhatsApp</h2></div>
+  <div class="modal" style="max-width:440px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle23">
+    <div class="modal-head"><h2 style="font-size:16px;" id="a11yDialogTitle23">Préparer un message WhatsApp</h2></div>
     <div class="modal-content" style="display:grid;gap:10px;">
       <p style="font-size:14px;margin:0;color:var(--ink);">Choisis le message que tu souhaites préparer. Rien ne sera envoyé sans ton action dans WhatsApp.</p>
       <button class="btn primary" type="button" data-wa-choice="1">😊 Message de bienvenue</button>
@@ -941,9 +941,9 @@
 </div>
 
 <div class="modal-backdrop" id="confirmBackdrop" hidden style="z-index:80;">
-  <div class="modal" style="max-width:360px;">
+  <div class="modal" style="max-width:360px;" role="dialog" aria-modal="true" aria-labelledby="a11yDialogTitle25">
     <div class="modal-head">
-      <h2 style="font-size:16px;">Confirmation</h2>
+      <h2 style="font-size:16px;" id="a11yDialogTitle25">Confirmation</h2>
     </div>
     <div class="modal-content">
     <p id="confirmMessage" style="font-size:14px;margin:0 0 4px;color:var(--ink);white-space:pre-line;"></p>
