@@ -457,10 +457,26 @@ Deno.serve(async (req) => {
         return json({ error: "Authentification requise." }, 401);
       }
 
-      const { data, error } = await admin.auth.getUser(token);
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+      if (!anonKey) return json({ error: "Configuration d'authentification indisponible." }, 503);
+      const authClient = createClient(SUPABASE_URL, anonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await authClient.auth.getUser(token);
 
       if (error || !data.user) {
         return json({ error: "Session invalide." }, 401);
+      }
+
+      // Le cron secret reste autorisé. Une synchronisation demandée par un gérant exige AAL2 si MFA est vérifié.
+      const { data: assurance, error: assuranceError } =
+        await authClient.auth.mfa.getAuthenticatorAssuranceLevel(token);
+      if (assuranceError || !assurance) {
+        return json({ error: "Vérification multifacteur impossible." }, 403);
+      }
+      if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+        return json({ error: "Veuillez confirmer votre authentification à deux facteurs." }, 403);
       }
 
       userIds = [data.user.id];
