@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 const source = readFileSync("sw.js", "utf8");
 const indexHtml = readFileSync("index.html", "utf8");
 const ownerHtml = readFileSync("owner.html", "utf8");
-const shellMatch = source.match(/const SHELL = (\\[[^\\n]*\\]);/);
+const shellMatch = source.match(/const SHELL = (\[[^\n]*\]);/);
 assert.ok(shellMatch, "le service worker doit déclarer son shell");
 const shell = runInNewContext(shellMatch[1]);
 const localAssets = (html) => {
