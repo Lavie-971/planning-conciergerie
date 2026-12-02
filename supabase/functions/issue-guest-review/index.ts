@@ -36,6 +36,17 @@ Deno.serve(async (req: Request) => {
     const authClient = createClient(url, anon, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false } });
     const { data: authData, error: authError } = await authClient.auth.getUser(jwt);
     if (authError || !authData.user) return respond({ error: "Session invalide." }, 401);
+
+    // L'émission d'un lien d'avis est une action du gérant : AAL2 si MFA vérifié.
+    const { data: assurance, error: assuranceError } =
+      await authClient.auth.mfa.getAuthenticatorAssuranceLevel(jwt);
+    if (assuranceError || !assurance) {
+      return respond({ error: "Vérification multifacteur impossible." }, 403);
+    }
+    if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+      return respond({ error: "Veuillez confirmer votre authentification à deux facteurs." }, 403);
+    }
+
     const body = await req.json();
     const bookingId = String(body.booking_id || "").trim();
     if (!bookingId || bookingId.length > 200) return respond({ error: "Réservation invalide." }, 400);
