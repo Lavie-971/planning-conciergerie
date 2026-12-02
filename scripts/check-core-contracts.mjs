@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve } from "node:path";\nimport { execFileSync } from "node:child_process";
 
 const checks = [
   ["index.html", ["voiceCommandBtn", "agendaBtn", "addBookingBtn", "owner_portal_create_link", "owner_portal_revoke_link", "ownerSiteShareBackdrop"]],
@@ -94,3 +94,4 @@ for (const [name, verifyJwt] of expectedFunctions) {
   if (!block.includes("verify_jwt = " + verifyJwt)) throw new Error("Réglage JWT incorrect : " + name);
 }
 console.log("OK config.toml: 6 réglages JWT vérifiés");
+\n// Tests unitaires des calculs partagés utilisés par les deux espaces.\nexecFileSync(process.execPath, ["scripts/test-financial-calculations.mjs"], { stdio: "inherit" });\n
