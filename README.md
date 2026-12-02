@@ -31,6 +31,7 @@ Pour ouvrir l'application, servir le dossier à la racine avec un serveur HTTP l
 - `test:owner-script` : détection dynamique et syntaxe du script propriétaire.
 - `test:voice` : tests unitaires des helpers de l'assistant vocal.
 - `test:sync-calendar-auth` : comparaison du secret cron sans comparaison anticipée.
+- `test:rate-limit-security` : HMAC des IP et régression de la fonction d'avis public.
 
 Le contrôle des droits SQL de `anon` sur la base de production est exécuté par le workflow GitHub Actions **Supabase anonymous privileges check**. Il nécessite le secret GitHub `SUPABASE_DB_URL`.
 
