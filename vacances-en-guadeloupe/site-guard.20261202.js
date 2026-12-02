@@ -1,0 +1,1 @@
+try{if(/^#admin(?:\/|$)/i.test(location.hash||'')||new URLSearchParams(location.search).get('espace')==='proprietaire')document.documentElement.classList.add('owner-entry')}catch(e){}
