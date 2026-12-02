@@ -32,7 +32,7 @@ async function hash(value: string): Promise<string> {
 }
 
 // Nombre de calendriers (Airbnb / Booking) récupérés en parallèle.
-const FEED_CONCURRENCY = 4;
+const FEED_CONCURRENCY = 3;
 
 /** Comparaison indépendante de l'ordre des clés (jsonb ne conserve pas l'ordre d'écriture). */
 function stableStringify(value: unknown): string {
@@ -480,14 +480,12 @@ Deno.serve(async (req) => {
     let userIds: string[] = [];
 
     if (isCron) {
-      const { data, error } = await admin
-        .from("user_profiles")
-        .select("user_id")
-        .eq("status", "approved");
-
+      // A cursor-backed RPC claims a bounded batch and rotates fairly between cron runs.
+      const { data, error } = await admin.rpc("claim_calendar_sync_batch", {
+        p_limit: 4
+      });
       if (error) throw error;
-
-      userIds = (data || []).map(x => x.user_id);
+      userIds = (data || []).map((row: any) => row.user_id);
     } else {
       if (!token) {
         return json({ error: "Authentification requise." }, 401);
@@ -517,29 +515,23 @@ Deno.serve(async (req) => {
       userIds = [data.user.id];
     }
 
-    const results = [];
-
-    for (const userId of userIds) {
+    const results = await mapLimit(userIds, isCron ? 2 : 1, async (userId) => {
       try {
-        results.push({
+        return {
           userId,
           result: await syncUser(userId)
-        });
+        };
       } catch (error) {
-        console.error(
-          "Erreur de synchronisation du compte",
-          userId,
-          error
-        );
-
-        results.push({
-          userId,
-          error: "Synchronisation impossible."
-        });
+        console.error("Erreur de synchronisation du compte", userId, error);
+        return { userId, error: "Synchronisation impossible." };
       }
-    }
+    });
 
-    return json({ ok: true, results });
+    return json({
+      ok: true,
+      batch_size: userIds.length,
+      results
+    });
   } catch (error) {
     console.error("Erreur générale iCal", error);
     return json({ error: "Erreur interne de synchronisation." }, 500);
