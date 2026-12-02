@@ -5,9 +5,9 @@ import { dirname, resolve } from "node:path";
 const files = process.argv.slice(2);
 if (!files.length) throw new Error("Indique au moins un fichier HTML.");
 
-const scriptTagPattern = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi;
-const srcPattern = /\\bsrc\\s*=\\s*(?:"([^"]+)"|'([^']+)')/i;
-const typePattern = /\\btype\\s*=\\s*([^\\s>]+)/i;
+const scriptTagPattern = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+const srcPattern = /\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')/i;
+const typePattern = /\btype\s*=\s*([^\s>]+)/i;
 
 let total = 0;
 let inlineTotal = 0;
@@ -21,10 +21,10 @@ for (const file of files) {
     const src = attributes.match(srcPattern);
     if (src) {
       const url = src[1] || src[2];
-      if (/^(?:https?:)?\\/\\//i.test(url) || /^(?:data|blob):/i.test(url)) continue;
+      if (/^(?:https?:)?\/\//i.test(url) || /^(?:data|blob):/i.test(url)) continue;
       const localPath = resolve(dirname(file), url.split(/[?#]/, 1)[0]);
       if (!existsSync(localPath)) throw new Error(file + ": ressource script introuvable : " + url);
-      if (!/\\.m?js$/i.test(localPath)) continue;
+      if (!/\.m?js$/i.test(localPath)) continue;
       if (type !== "module") new vm.Script(readFileSync(localPath, "utf8"), { filename: localPath });
       total++;
       continue;
