@@ -44,6 +44,9 @@ jobs:
             "20261202103454_owner_portal_rpc_anon_only.sql"
             "20261202121712_restrict_public_default_privileges.sql"
             "20261202195741_optional_totp_mfa_rls_guard.sql"
+            "20261202212145_mfa_guard_sensitive_rpcs_and_edge_functions.sql"
+            "20261202213407_mfa_guard_private_storage_objects.sql"
+            "20261202214557_mfa_guard_saas_plan_administration.sql"
           )
           if [ "${#active[@]}" -ne "${#expected_active[@]}" ]; then
             echo "::error::Unexpected number of active migrations."
@@ -61,7 +64,7 @@ jobs:
             echo "::error::Expected 58 archived historical migrations, found $archived."
             exit 1
           fi
-          echo "OK: baseline, seven follow-up migrations and 58 archived historical migrations."
+          echo "OK: baseline, ten follow-up migrations and 58 archived historical migrations."
 
       - name: Prepare database connection for Supabase pooler
         run: python scripts/prepare-supabase-db-url.py
