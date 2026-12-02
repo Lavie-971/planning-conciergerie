@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://pezxvjollptmwmadykfk.supabase.co https://aerodatabox.p.rapidapi.com; worker-src 'self'; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://pezxvjollptmwmadykfk.supabase.co https://aerodatabox.p.rapidapi.com; worker-src 'self'; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Conciergerie</title>
 <meta name="description" content="Planning de gestion locative">
@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap"></noscript>
 <link rel="stylesheet" href="./assets/css/app.20261202-1.css">
 </head>
@@ -24,24 +24,10 @@
   <div class="gate-spin"></div>
   <div style="font-weight:600;color:var(--ink);">Vérification de votre compte…</div>
   <div id="gateStage" style="font-size:12px;color:var(--ink-faint);margin-top:6px;">Démarrage de l’application…</div>
-  <div id="gateSlow" hidden style="font-size:13px;max-width:280px;">Cela prend plus de temps que prévu. Vérifiez votre connexion Internet.<br><button type="button" class="btn" style="margin-top:10px;" onclick="location.reload()">Recharger la page</button></div>
+  <div id="gateSlow" hidden style="font-size:13px;max-width:280px;">Cela prend plus de temps que prévu. Vérifiez votre connexion Internet.<br><button id="gateReload" type="button" class="btn" style="margin-top:10px;">Recharger la page</button></div>
 </div>
 <script async src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.11.20/bundle/libphonenumber-min.js"></script>
-<script>
-(function(){
-  function stage(message){var el=document.getElementById('gateStage');if(el)el.textContent=message;}
-  window.addEventListener('error',function(event){
-    var detail=event.message||'Erreur JavaScript au démarrage';
-    if(event.filename)detail+=' ('+event.filename.split('/').pop()+':'+(event.lineno||'?')+')';
-    stage('Erreur au démarrage : '+detail);
-  });
-  window.addEventListener('unhandledrejection',function(event){
-    var reason=event.reason;
-    stage('Erreur au démarrage : '+(reason&&reason.message?reason.message:String(reason||'promesse rejetée')));
-  });
-  setTimeout(function(){var g=document.getElementById('accountGate'),m=document.getElementById('gateSlow');if(g&&!g.hidden&&m)m.hidden=false;},15000);
-})();
-</script>
+<script src="./assets/js/app.bootstrap.20261202-1.js"></script>
 
 <div id="app" class="app-access-hidden">
 
