@@ -186,6 +186,29 @@ Deno.serve(async (req: Request) => {
       if (!clientIp || clientIp.includes(",") || clientIp.length > 64) {
         return respond({ error: "Protection anti-abus momentanément indisponible." }, 503);
       }
+      const turnstileSecret = Deno.env.get("TURNSTILE_SECRET_KEY") || "";
+      const turnstileToken = String(body.turnstile_token || "").trim();
+      if (turnstileSecret) {
+        if (!turnstileToken || turnstileToken.length > 2048) {
+          return respond({ error: "Veuillez confirmer que vous n’êtes pas un robot." }, 400);
+        }
+        const form = new URLSearchParams({ secret: turnstileSecret, response: turnstileToken, remoteip: clientIp });
+        let verification: any;
+        try {
+          const verifyResponse = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: form,
+            signal: AbortSignal.timeout(8000),
+          });
+          verification = await verifyResponse.json();
+          if (!verifyResponse.ok || verification?.success !== true) {
+            return respond({ error: "La vérification anti-robot a échoué. Réessayez." }, 400);
+          }
+        } catch {
+          return respond({ error: "La vérification anti-robot est momentanément indisponible." }, 503);
+        }
+      }
       const ipHash = await hashClientIp(clientIp);
       const { data: rateLimit, error: rateLimitError } = await service.rpc(
         "consume_public_listing_availability_rate_limit",
