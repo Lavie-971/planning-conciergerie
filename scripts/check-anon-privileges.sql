@@ -17,6 +17,7 @@ BEGIN
     AND p.oid::regprocedure::text NOT IN (
       'owner_portal_get(text,integer)',
       'public.owner_portal_get(text,integer)',
+      'private.owner_portal_get(text,integer)',
       'private.is_public_listing_active(uuid,text)',
       'private.is_user_approved(uuid)'
     );
