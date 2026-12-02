@@ -324,12 +324,9 @@ function renderMonthlyPanel(parent,bookings,year){
 }
 
 function commissionLabel(booking){
-  if(booking.commissionAmount!==null&&booking.commissionAmount!==undefined&&booking.commissionAmount!==''){
-    return 'Forfait en euros';
-  }
-  if(booking.commissionPercent!==null&&booking.commissionPercent!==undefined&&booking.commissionPercent!==''){
-    return Number(booking.commissionPercent).toLocaleString('fr-FR')+' %';
-  }
+  const mode=FinancialCalculations.getCommissionMode(booking);
+  if(mode==='amount') return 'Forfait en euros';
+  if(mode==='percent') return Number(booking.commissionPercent).toLocaleString('fr-FR')+' %';
   return 'Non renseignée';
 }
 
