@@ -117,15 +117,27 @@
       </div>
       <div class="summary" id="summaryBar"></div>
       <div class="drawer-actions">
-        <button id="myProfileBtn">👤 Mon profil</button>
-        <button id="ownerSiteAccessBtn" class="owner-site-action" type="button" hidden>🌴 Mon espace site / Mon lien</button>
-        <button id="ownerSiteShareBtn" class="owner-site-action primary" type="button" hidden>↗ Partager mon site</button>
-        <button id="syncBtn">☁️ Synchronisation</button>
-        <button id="guestReviewsBtn" type="button">⭐ Avis des voyageurs</button>
-        <button id="annualRecapBtn">📊 Récap annuel</button>
-        <button id="backupBtn">💾 Sauvegarde</button>
-        <button id="printBtn">🖨️ Imprimer</button>
-        <button id="ownerSiteRequestBtn" class="owner-site-action" type="button" hidden>＋ Demander la création de mon site</button>
+        <section class="drawer-group" aria-label="Mon compte et mon site">
+          <h3 class="drawer-group-title">MON COMPTE</h3>
+          <button id="myProfileBtn">👤 Mon profil</button>
+          <button id="ownerSiteAccessBtn" class="owner-site-action" type="button" hidden>🌴 Mon espace site / Mon lien</button>
+          <button id="ownerSiteShareBtn" class="owner-site-action primary" type="button" hidden>↗ Partager mon site</button>
+          <button id="ownerSiteRequestBtn" class="owner-site-action" type="button" hidden>＋ Demander la création de mon site</button>
+        </section>
+        <section class="drawer-group" aria-label="Synchronisation">
+          <h3 class="drawer-group-title">SYNCHRONISATION</h3>
+          <button id="syncBtn">☁️ Synchronisation</button>
+        </section>
+        <section class="drawer-group" aria-label="Voyageurs">
+          <h3 class="drawer-group-title">VOYAGEURS</h3>
+          <button id="guestReviewsBtn" type="button">⭐ Avis des voyageurs</button>
+        </section>
+        <section class="drawer-group" aria-label="Gestion">
+          <h3 class="drawer-group-title">GESTION</h3>
+          <button id="annualRecapBtn">📊 Récap annuel</button>
+          <button id="backupBtn">💾 Sauvegarde</button>
+          <button id="printBtn">🖨️ Imprimer</button>
+        </section>
       </div>
     </div>
   </div>
