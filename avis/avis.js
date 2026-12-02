@@ -1,6 +1,9 @@
 const SUPABASE_URL='https://pezxvjollptmwmadykfk.supabase.co';
 const SUPABASE_KEY='sb_publishable_18iXDJZ_uUphC2DeZA60wQ__cZTIiC_';
-const token=new URLSearchParams(location.search).get('token')||'';
+const reviewHashParams=new URLSearchParams(location.hash.replace(/^#/,''));
+const legacyReviewToken=new URLSearchParams(location.search).get('token');
+const token=reviewHashParams.get('token')||legacyReviewToken||'';
+if(legacyReviewToken&&!reviewHashParams.get('token'))history.replaceState(null,'',location.pathname+location.hash);
 let rating=0;
 const labels=['','Pas satisfait','Peut mieux faire','Bien','Très bien','Excellent'];
 const buttons=[...document.querySelectorAll('[data-rating]')];
