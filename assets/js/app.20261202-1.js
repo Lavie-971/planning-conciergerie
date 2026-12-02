@@ -7335,7 +7335,7 @@ function openEditBooking(id){
   document.getElementById('bkTotal').value = b.total||'';
   document.getElementById('bkNotes').value = b.notes||'';
   priceEditMode = b.priceMode || ((b.total!=null) ? 'total' : 'price');
-  commissionEditMode = b.commissionMode || ((b.commissionAmount!=null && b.commissionPercent==null) ? 'amount' : 'percent');
+  commissionEditMode = FinancialCalculations.getCommissionMode(b) || 'percent';
   const apt1 = apartments.find(a=>a.id===b.apartmentId);
   document.getElementById('bkCommissionPercent').value = b.commissionPercent!=null ? b.commissionPercent : (apt1 && apt1.commissionPercent!=null ? apt1.commissionPercent : 20);
   document.getElementById('bkCommissionAmount').value = b.commissionAmount!=null ? b.commissionAmount : '';
