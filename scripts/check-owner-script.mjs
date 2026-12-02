@@ -10,6 +10,12 @@ const scripts = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)]
 assert.equal(scripts.length, 1, "owner.html doit référencer exactement un script propriétaire");
 const scriptPath = scripts[0].split(/[?#]/, 1)[0].replace(/^\.\//, "");
 assert.ok(existsSync(scriptPath), "Script propriétaire introuvable : " + scriptPath);
+const ownerSource = readFileSync(scriptPath, "utf8");
+assert.match(ownerSource, /contractStartDate/, "Le calcul d'occupation doit respecter le début du contrat");
+assert.match(ownerSource, /contractEndDate/, "Le calcul d'occupation doit respecter la fin du contrat");
+assert.match(ownerSource, /\['indisponible','unavailable'\]/, "Un blocage indisponible ne doit pas être affiché comme une option");
+assert.match(ownerSource, /cell\.title=.*indisponible/, "Le calendrier doit nommer explicitement les jours indisponibles");
+assert.match(ownerSource, /rounded=Math\.round\(\(Number\(value\|\|0\)\+Number\.EPSILON\)\*100\)\/100/, "Les montants affichés doivent être arrondis au centime");
 
 const syntax = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
 assert.equal(syntax.status, 0, "Syntaxe du script propriétaire invalide : " + syntax.stderr);
