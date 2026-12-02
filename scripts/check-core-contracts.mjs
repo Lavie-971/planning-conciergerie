@@ -3,8 +3,8 @@ import { dirname, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const checks = [
-  ["index.html", ["voiceCommandBtn", "agendaBtn", "addBookingBtn", "owner_portal_create_link", "owner_portal_revoke_link", "ownerSiteShareBackdrop"]],
-  ["owner.html", ["owner_portal_get", "token"]],
+  ["index.html", ["voiceCommandBtn", "agendaBtn", "addBookingBtn", "owner_portal_create_link", "owner_portal_revoke_link", "ownerSiteShareBackdrop", "FinancialCalculations.getCommissionMode"]],
+  ["owner.html", ["owner_portal_get", "token", "FinancialCalculations.getCommissionMode"]],
   ["vacances-en-guadeloupe/index.html", ["public_listings_public", "public-booking-requests", "site="]],
 ];
 for (const [file, markers] of checks) {
