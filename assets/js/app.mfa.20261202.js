@@ -104,9 +104,9 @@
     throw new Error('Vérification MFA impossible.');
   }
   async function listUserFactors(token) {
-    // Supabase exposes the user's factor inventory through PostgREST, not
-    // GET /auth/v1/factors (that Auth route only accepts POST).
-    const response = await nativeFetch(URL + '/rest/v1/auth/factors?select=id,factor_type,status', {
+    // The supported user-facing MFA list comes from GET /auth/v1/user.
+    // Supabase Auth returns the signed-in user's factors on user.factors.
+    const response = await nativeFetch(URL + '/auth/v1/user', {
       method: 'GET',
       headers: {
         apikey: KEY,
@@ -115,12 +115,11 @@
       },
       cache: 'no-store'
     });
-    const data = await response.json().catch(() => []);
+    const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const detail = Array.isArray(data) ? '' : (data.message || data.msg || data.error || '');
-      throw new Error(detail || 'Impossible de lire les facteurs MFA (' + response.status + ').');
+      throw new Error(data.msg || data.message || data.error_description || 'Impossible de lire les facteurs MFA (' + response.status + ').');
     }
-    return Array.isArray(data) ? data : (data.factors || []);
+    return Array.isArray(data.factors) ? data.factors : [];
   }
   async function activeTotp(token) {
     const factors = await listUserFactors(token);
