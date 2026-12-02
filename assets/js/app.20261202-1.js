@@ -1706,7 +1706,7 @@ function utcVal(iso){
   return Date.UTC(p.y, p.m, p.d);
 }
 function daysInMonth(y,m){ return new Date(Date.UTC(y, m+1, 0)).getUTCDate(); }
-function nightsBetween(inISO, outISO){ return Math.round((utcVal(outISO)-utcVal(inISO))/86400000); }
+function nightsBetween(inISO, outISO){ return window.FinancialCalculations.getNights({checkin:inISO,checkout:outISO}); }
 function addDaysISO(iso, n){
   const v = utcVal(iso) + n*86400000;
   const d = new Date(v);
@@ -1750,11 +1750,7 @@ function togglePrivacyMode(){
   if(!document.getElementById('monthlyRecapBackdrop').hidden) renderMonthlyRecap();
 }
 
-function getCommissionAmount(b){
-  if(b.commissionAmount!=null && !isNaN(b.commissionAmount)) return b.commissionAmount;
-  if(b.commissionPercent!=null && b.total!=null && !isNaN(b.total)) return Math.round(b.total*b.commissionPercent)/100;
-  return null;
-}
+function getCommissionAmount(b){ return window.FinancialCalculations.getCommissionAmount(b); }
 
 function getServicesTotal(b){
   if(!b.services || !b.services.length) return 0;
