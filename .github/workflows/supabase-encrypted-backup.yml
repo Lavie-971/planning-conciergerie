@@ -1,6 +1,6 @@
 name: Encrypted Supabase backup
 
-# Fresh end-to-end backup verification after the baseline rehearsal; a push to this file triggers a new encrypted backup and isolated restore check.
+# Fresh end-to-end backup verification after the baseline rehearsal; PostgreSQL APT keyring path is aligned with the key installation. A push triggers a fresh encrypted backup.
 
 on:
   schedule:
