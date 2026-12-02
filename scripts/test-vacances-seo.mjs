@@ -5,18 +5,20 @@ import { spawnSync } from "node:child_process";
 const html = readFileSync("vacances-en-guadeloupe/index.html", "utf8");
 const app = readFileSync("vacances-en-guadeloupe/site.20261202.js", "utf8");
 const editor = readFileSync("vacances-en-guadeloupe/editeur-blocs-fix.js", "utf8");
-const source = html + "\\n" + app;
+const source = html + "\n" + app;
 const sitemap = readFileSync("sitemap.xml", "utf8");
 const robots = readFileSync("robots.txt", "utf8");
 
 assert.match(html, /<link rel="canonical"/i, "Lien canonical absent");
 assert.match(html, /property="og:image"/i, "og:image absent");
 assert.match(html, /application\/ld\+json/i, "JSON-LD absent");
-assert.match(html, /'@type':'VacationRental'/, "Données structurées VacationRental absentes");
-assert.match(html, /function updateSiteSeo\(/, "SEO dynamique par site/logement absent");
-assert.equal((html.match(/function sanitizeCustomTextHtml\(/g) || []).length, 1, "Le nettoyeur doit être défini une seule fois");
+assert.match(source, /'@type':'VacationRental'/, "Données structurées VacationRental absentes");
+assert.match(source, /function updateSiteSeo\(/, "SEO dynamique par site/logement absent");
+assert.equal((source.match(/function sanitizeCustomTextHtml\(/g) || []).length, 1, "Le nettoyeur doit être défini une seule fois");
 assert.doesNotMatch(editor, /window\.sanitizeCustomTextHtml\s*=|window\.renderCustomSiteBlocks\s*=/, "L'éditeur ne doit plus écraser les fonctions centrales");
-assert.doesNotMatch(html + editor, /execCommand\s*\(/, "execCommand obsolète encore utilisé");
+assert.doesNotMatch(source + editor, /execCommand\s*\(/, "execCommand obsolète encore utilisé");
+assert.doesNotMatch(html, /script-src[^;]*unsafe-inline/i, "unsafe-inline ne doit pas être autorisé pour les scripts");
+assert.match(html, /src="\.\/site\.20261202\.js"/, "Le script public externalisé est absent");
 
 const images = [...html.matchAll(/<img\b[^>]*>/gi)].map(match => match[0]);
 assert.ok(images.length >= 5, "Les balises image attendues sont absentes");
