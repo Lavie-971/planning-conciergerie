@@ -46,3 +46,18 @@ Le workflow [46526809540](https://github.com/Lavie-971/planning-conciergerie/act
 - Les paramètres Auth, utilisateurs, secrets Edge Functions et paramètres Dashboard restent à provisionner séparément dans un nouveau projet.
 
 Ne jamais rejouer la baseline sur la base de production existante : elle représente le schéma déjà présent et est déjà marquée comme appliquée.
+
+
+## Actualisation opérationnelle — 2 décembre 2026
+
+Le document ci-dessus décrit la transition initiale vers la baseline. Depuis, la production a reçu dix-huit migrations correctives supplémentaires : la base contient maintenant **19 migrations actives** (baseline + 18 suivis), tandis que les 58 migrations historiques restent archivées.
+
+La chaîne de suivi inclut désormais :
+- la création idempotente du trigger `auth.users.on_auth_user_created` appelant `public.handle_new_user()` ;
+- le job `sync-calendars-hourly` toutes les 15 minutes et son secret dédié `cron_sync_calendars_secret` dans Vault ;
+- un quota de synchronisation manuelle par compte (10 minutes) ;
+- les restrictions de privilèges publics, la protection des avis et les vues publiques sécurisées.
+
+Le secret Vault est généré pendant l'application de la migration ; aucune valeur secrète n'est versionnée. La commande cron transmet une clé publique de passerelle dans `apikey` et le secret privé uniquement dans `x-cron-secret`. Le code Edge vérifie ce secret via une RPC réservée à `service_role`.
+
+Pour l'état courant, utiliser [README Supabase](README.md) et [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md), qui font foi sur l'inventaire actif.
