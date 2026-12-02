@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";\nimport { execFileSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
 
 const checks = [
   ["index.html", ["voiceCommandBtn", "agendaBtn", "addBookingBtn", "owner_portal_create_link", "owner_portal_revoke_link", "ownerSiteShareBackdrop"]],
