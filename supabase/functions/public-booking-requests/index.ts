@@ -181,10 +181,11 @@ Deno.serve(async (req: Request) => {
         return respond({ ok: true, ranges });
       }
       // Limitation persistante par IP hachée et logement pour les consultations publiques.
-      const clientIp = req.headers.get("cf-connecting-ip")
-        || req.headers.get("x-real-ip")
-        || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim()
-        || "unknown";
+      const clientIp = req.headers.get("cf-connecting-ip")?.trim() || "";
+      // Ne jamais utiliser x-real-ip / x-forwarded-for fournis ou modifiables par le client.
+      if (!clientIp || clientIp.includes(",") || clientIp.length > 64) {
+        return respond({ error: "Protection anti-abus momentanément indisponible." }, 503);
+      }
       const ipHash = await hashClientIp(clientIp);
       const { data: rateLimit, error: rateLimitError } = await service.rpc(
         "consume_public_listing_availability_rate_limit",
@@ -221,10 +222,11 @@ Deno.serve(async (req: Request) => {
       }
 
       // Hachage de l'adresse IP : aucune adresse IP brute n'est conservée.
-      const clientIp = req.headers.get("cf-connecting-ip")
-        || req.headers.get("x-real-ip")
-        || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim()
-        || "unknown";
+      const clientIp = req.headers.get("cf-connecting-ip")?.trim() || "";
+      // Ne jamais utiliser x-real-ip / x-forwarded-for fournis ou modifiables par le client.
+      if (!clientIp || clientIp.includes(",") || clientIp.length > 64) {
+        return respond({ error: "Protection anti-abus momentanément indisponible." }, 503);
+      }
       const ipHash = await hashClientIp(clientIp);
 
       // La vérification du quota et la création sont regroupées dans une seule transaction SQL.
