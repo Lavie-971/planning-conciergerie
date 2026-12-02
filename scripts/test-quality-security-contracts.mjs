@@ -26,7 +26,10 @@ assert.doesNotMatch(managerPreview, /\.select\("\*"/, "l'aperçu ne doit pas té
 // Les limites IP utilisent un HMAC avec un secret dédié (repli transitoire documenté).
 assert.match(booking, /RATE_LIMIT_HMAC_SECRET/);
 assert.match(booking, /name:\s*"HMAC",\s*hash:\s*"SHA-256"/);
-assert.match(cron, /constantTimeSecretEqual\(apiKey,\s*CRON_SECRET_KEY\)/);
+assert.match(cron, /verify_calendar_sync_cron_secret/);
+assert.match(cron, /claim_manual_calendar_sync/);
+assert.match(cron, /x-cron-secret/);
+assert.doesNotMatch(cron, /SUPABASE_SECRET_KEYS|CRON_SECRET_KEY/, "la synchronisation ne doit pas réutiliser le secret projet");
 assert.match(cronAuth, /crypto\.subtle\.digest\("SHA-256"/);
 assert.match(cronAuth, /difference\s*\|=\s*left\[index\]\s*\^\s*right\[index\]/);
 
