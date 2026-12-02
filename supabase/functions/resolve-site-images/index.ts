@@ -1,16 +1,27 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const reply = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const allowedOrigins = new Set([
+  "https://lavie-971.github.io",
+  ...(Deno.env.get("PUBLIC_SITE_ALLOWED_ORIGINS") || "")
+    .split(",").map((origin) => origin.trim()).filter(Boolean),
+]);
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") || "";
+  return {
+    ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" } : {}),
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+}
+const reply = (body: unknown, status = 200, req?: Request) =>
+  new Response(JSON.stringify(body), { status, headers: { ...(req ? corsHeaders(req) : {}), "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return reply({ error: "Méthode non autorisée." }, 405);
+  const respond = (body: unknown, status = 200) => reply(body, status, req);
+  const origin = req.headers.get("Origin") || "";
+  if (origin && !allowedOrigins.has(origin)) return respond({ error: "Origine non autorisée." }, 403);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
+  if (req.method !== "POST") return respond({ error: "Méthode non autorisée." }, 405);
   try {
     const url = Deno.env.get("SUPABASE_URL");
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -20,20 +31,20 @@ Deno.serve(async (req: Request) => {
     const slug = String(body?.site_slug || "").trim();
     const preview = body?.preview === true;
     const optimizeExisting = body?.optimize_existing === true;
-    if (!slug || slug.length > 120) return reply({ error: "Site invalide." }, 400);
+    if (!slug || slug.length > 120) return respond({ error: "Site invalide." }, 400);
 
     let ownerId: string | null = null;
     if (preview) {
       const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-      if (!token) return reply({ error: "Connexion requise." }, 401);
+      if (!token) return respond({ error: "Connexion requise." }, 401);
       const { data: authData, error: authError } = await admin.auth.getUser(token);
-      if (authError || !authData.user) return reply({ error: "Session invalide." }, 401);
+      if (authError || !authData.user) return respond({ error: "Session invalide." }, 401);
       ownerId = authData.user.id;
       const { data: profile, error: profileError } = await admin
         .from("user_profiles").select("status").eq("user_id", ownerId).maybeSingle();
       if (profileError) throw profileError;
       if (!profile || profile.status !== "approved") {
-        return reply({ error: "Compte non autorisé à modifier ce site." }, 403);
+        return respond({ error: "Compte non autorisé à modifier ce site." }, 403);
       }
       // Make the legacy image bucket private without deleting its archived files.
       const { error: legacyBucketError } = await admin.storage.updateBucket("site-images", { public: false });
@@ -46,14 +57,14 @@ Deno.serve(async (req: Request) => {
     const { data: sites, error: siteError } = await siteQuery;
     if (siteError) throw siteError;
     const site = sites?.[0];
-    if (!site) return reply({ error: "Site indisponible." }, 404);
+    if (!site) return respond({ error: "Site indisponible." }, 404);
     ownerId = site.user_id;
     if (!preview) {
       const { data: publicProfile, error: publicProfileError } = await admin
         .from("user_profiles").select("status").eq("user_id", ownerId).maybeSingle();
       if (publicProfileError) throw publicProfileError;
       if (!publicProfile || publicProfile.status !== "approved") {
-        return reply({ error: "Site indisponible." }, 404);
+        return respond({ error: "Site indisponible." }, 404);
       }
     }
 
@@ -160,7 +171,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (optimizeExisting) {
-      if (!preview || !ownerId) return reply({ error: "Optimisation réservée à l’aperçu propriétaire." }, 403);
+      if (!preview || !ownerId) return respond({ error: "Optimisation réservée à l’aperçu propriétaire." }, 403);
       // Charger ImageMagick uniquement pour une demande explicite d’optimisation.
       // Le chargement WASM au démarrage faisait échouer certaines requêtes OPTIONS
       // et empêchait le chargement normal de l’aperçu privé.
@@ -260,7 +271,7 @@ Deno.serve(async (req: Request) => {
           }
         }
       }
-      return reply({
+      return respond({
         optimized_count: optimizedCount,
         skipped_count: skippedCount,
         saved_bytes: savedBytes,
@@ -293,9 +304,9 @@ Deno.serve(async (req: Request) => {
         if (!item.error && item.signedUrl && item.path) images["private:" + item.path] = item.signedUrl;
       }
     }
-    return reply({ images, expires_in: 3600, migrated_count: migratedPaths.size });
+    return respond({ images, expires_in: 3600, migrated_count: migratedPaths.size });
   } catch (error) {
     console.error("resolve-site-images:", error);
-    return reply({ error: "Impossible de préparer les photos sécurisées." }, 500);
+    return respond({ error: "Impossible de préparer les photos sécurisées." }, 500);
   }
 });
