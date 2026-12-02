@@ -56,7 +56,7 @@ Les fonctions `public-booking-requests` et `submit-guest-review` utilisent HMAC-
 
 **Configuration à terminer dans le tableau de bord Supabase :**
 1. Générer une valeur aléatoire de 32 octets minimum sur un poste de confiance avec `openssl rand -hex 32`.
-2. Dans Supabase → Edge Functions → Secrets, ajouter `RATE_LIMIT_HMAC_SECRET) avec cette valeur.
+2. Dans Supabase → Edge Functions → Secrets, ajouter `RATE_LIMIT_HMAC_SECRET` avec cette valeur.
 3. Utiliser exactement la même valeur pour les deux fonctions ; ne pas la mettre dans GitHub, dans le code, dans le navigateur ou dans un message.
 4. Redéployer `public-booking-requests` et `submit-guest-review` si la plateforme ne recharge pas les secrets à chaud, puis vérifier les logs : l'avertissement de repli doit avoir disparu.
 
