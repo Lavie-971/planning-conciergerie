@@ -13,7 +13,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: build-app-assets-main
@@ -50,9 +49,8 @@ jobs:
           git checkout -b "$branch"
           git commit -m "Build versioned application assets"
           git push --set-upstream origin "$branch"
-          gh pr create --base main --head "$branch" \
-            --title "Build versioned application assets" \
-            --body "Build esbuild reproductible. Les tests du projet et le smoke test Playwright ont été exécutés avant l'ouverture de cette PR."
+          echo "::notice::Build prêt sur la branche $branch. La règle de protection de main impose une PR ; l'ouverture automatique est désactivée dans les paramètres GitHub Actions de ce dépôt."
+          echo "https://github.com/Lavie-971/planning-conciergerie/compare/main...$branch?expand=1"
       - name: Archiver le build produit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
