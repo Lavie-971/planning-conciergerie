@@ -565,13 +565,14 @@ function renderApartmentVisuals(parent,apartment,year,bookings){
       const cell=document.createElement('div');
       if(d>=arr.length){cell.className='heat-cell none';}
       else{
-        cell.className='heat-cell'+(arr[d]===2?' on':arr[d]===1?' opt':arr[d]===-2?' unavailable':'');
-        cell.title=(d+1)+' '+months[m].toLowerCase()+' : '+(arr[d]===2?'réservé':arr[d]===1?'option':arr[d]===-2?'indisponible':'libre');
+        cell.className='heat-cell'+(arr[d]===2?' on':arr[d]===1?' opt':arr[d]===-2?' unavailable':arr[d]===-1?' outside-contract':'');
+        cell.title=(d+1)+' '+months[m].toLowerCase()+' : '+(arr[d]===2?'réservé':arr[d]===1?'option':arr[d]===-2?'indisponible':arr[d]===-1?'hors contrat':'libre');
       }
       heat.appendChild(cell);
     }
     const monthBooked=arr.filter(v=>v===2).length;
-    addText(heat,'div',Math.round(monthBooked/arr.length*100)+' %','heat-pct');
+    const monthAvailable=arr.filter(v=>v>=0).length;
+    addText(heat,'div',Math.round(monthAvailable?monthBooked/monthAvailable*100:0)+' %','heat-pct');
   });
 
   wrap.appendChild(heat);
