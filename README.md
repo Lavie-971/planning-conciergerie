@@ -30,6 +30,7 @@ Pour ouvrir l'application, servir le dossier à la racine avec un serveur HTTP l
 - `test:vacances` : SEO, éditeur et accessibilité du site vacances.
 - `test:owner-script` : détection dynamique et syntaxe du script propriétaire.
 - `test:voice` : tests unitaires des helpers de l'assistant vocal.
+- `test:sync-calendar-auth` : comparaison du secret cron sans comparaison anticipée.
 
 Le contrôle des droits SQL de `anon` sur la base de production est exécuté par le workflow GitHub Actions **Supabase anonymous privileges check**. Il nécessite le secret GitHub `SUPABASE_DB_URL`.
 
