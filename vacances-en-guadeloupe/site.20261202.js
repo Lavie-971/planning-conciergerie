@@ -1238,7 +1238,6 @@ async function renderManager(profile){
   const allListingRows=await api('public_listings?select=*&user_id=eq.'+encodeURIComponent(currentUser.id)+'&order=display_order.asc');
   const activeApartmentIds=new Set(apartmentRows.map(a=>String(a.id)));
   const rows=allListingRows.filter(row=>activeApartmentIds.has(String(row.apartment_id||'')));
-  const ownerReviews=await api('guest_reviews?select=*&user_id=eq.'+encodeURIComponent(currentUser.id)+'&order=created_at.desc');
   const siteUrl=currentSite.site_slug==='vacances-en-guadeloupe'?BASE_URL:BASE_URL+'?site='+encodeURIComponent(currentSite.site_slug);
   const creationAccepted=profile?.role==='admin'||currentSite.site_review_status==='approved'||(currentSite.site_review_status==='draft'&&String(currentSite.site_review_note||'').includes('Création acceptée par l’administrateur'));
   const canManagePublication=creationAccepted;
@@ -1299,7 +1298,6 @@ async function renderManager(profile){
   });
 
   document.querySelectorAll('.listingForm').forEach(form=>form.addEventListener('submit',saveListing));
-  document.querySelectorAll('[data-review-add]').forEach(btn=>btn.addEventListener('click',async()=>{const id=btn.dataset.reviewAdd,card=btn.closest('.listingForm'),comment=card.querySelector('[data-review-comment="'+id+'"]')?.value.trim()||'',rating=Number(card.querySelector('[data-review-rating="'+id+'"]')?.value||5),publish=true;if(!comment){alert('Ajoutez le commentaire du voyageur avant d’enregistrer.');return;}btn.disabled=true;try{await api('guest_reviews','POST',{user_id:currentUser.id,listing_id:id,rating,comment,display_name:'Voyageur',is_published:publish});await renderManager(currentProfile);}catch(err){alert('Impossible d’enregistrer cet avis : '+err.message);btn.disabled=false;}}));
   document.querySelectorAll('[data-review-delete]').forEach(btn=>btn.addEventListener('click',async()=>{if(!confirm('Supprimer définitivement cet avis ?'))return;btn.disabled=true;try{await api('guest_reviews?id=eq.'+encodeURIComponent(btn.dataset.reviewDelete)+'&user_id=eq.'+encodeURIComponent(currentUser.id),'DELETE');await renderManager(currentProfile);}catch(err){alert('Impossible de supprimer cet avis : '+err.message);btn.disabled=false;}}));
   document.querySelectorAll('[data-publish-toggle]').forEach(toggle=>toggle.addEventListener('change',async()=>{
    const id=toggle.dataset.publishToggle,choice=toggle.closest('.property-choice'),status=choice?.querySelector('.status');
