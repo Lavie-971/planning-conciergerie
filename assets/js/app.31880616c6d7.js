@@ -1700,7 +1700,7 @@ function pad(n){ return n<10 ? '0'+n : ''+n; }
 function toISO(y,m,d){ return `${y}-${pad(m+1)}-${pad(d)}`; }
 
 function parseISO(s){
-  if(typeof s !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(s)){
+  if(typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)){
     return {y:NaN, m:NaN, d:NaN};
   }
   const [y,m,d] = s.split('-').map(Number);
