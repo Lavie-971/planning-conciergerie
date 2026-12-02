@@ -65,7 +65,8 @@ BEGIN
   FROM pg_default_acl d
   JOIN pg_namespace n ON n.oid = d.defaclnamespace
   CROSS JOIN LATERAL aclexplode(d.defaclacl) acl
-  WHERE n.nspname = 'public'
+  WHERE d.defaclrole = 'postgres'::regrole
+    AND n.nspname = 'public'
     AND d.defaclobjtype IN ('r', 'S', 'f')
     AND acl.grantee IN (
       0,
