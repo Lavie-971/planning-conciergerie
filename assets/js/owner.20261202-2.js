@@ -1,7 +1,10 @@
 const SUPABASE_URL='https://pezxvjollptmwmadykfk.supabase.co';
 const SUPABASE_KEY='sb_publishable_18iXDJZ_uUphC2DeZA60wQ__cZTIiC_';
 
-const token=new URLSearchParams(location.search).get('token');
+const ownerHashParams=new URLSearchParams(location.hash.replace(/^#/,''));
+const legacyOwnerToken=new URLSearchParams(location.search).get('token');
+const token=ownerHashParams.get('token')||legacyOwnerToken||'';
+if(legacyOwnerToken&&!ownerHashParams.get('token'))history.replaceState(null,'',location.pathname+location.hash);
 const message=document.getElementById('message');
 const dashboard=document.getElementById('dashboard');
 const yearSelect=document.getElementById('year');
@@ -25,8 +28,9 @@ function addText(parent,tag,value,className){
 }
 
 function money(value){
-  return Number(value||0).toLocaleString('fr-FR',{
-    style:'currency',currency:'EUR'
+  const rounded=Math.round((Number(value||0)+Number.EPSILON)*100)/100;
+  return rounded.toLocaleString('fr-FR',{
+    style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2
   });
 }
 
@@ -40,16 +44,10 @@ const dateValue=FinancialCalculations.dateValue;
 const getNights=FinancialCalculations.getNights;
 const getCommission=b=>FinancialCalculations.getCommissionAmount(b)??0;
 
-const STATUS_LABELS={
-  indisponible:'Indisponible',
-  option:'Option',
-  arrhes:'Arrhes payées',
-  paye:'Payé',
-  annulation:'Annulation'
-};
+const STATUS_LABELS={indisponible:'Indisponible',unavailable:'Indisponible',option:'Option',pending:'En attente',en_attente:'En attente',arrhes:'Arrhes payées',paye:'Payé',annulation:'Annulation',annule:'Annulation'};
 
 function statusLabel(key){
-  const k=String(key||'').toLowerCase();
+  const k=String(key||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\s-]+/g,'_');
   return STATUS_LABELS[k]||(key?String(key):'Non renseigné');
 }
 
@@ -381,7 +379,13 @@ function renderVisuals(apartments,year){
 }
 
 function occupancyState(apartment,year){
-  const state=months.map((_,m)=>new Array(new Date(Date.UTC(year,m+1,0)).getUTCDate()).fill(0));
+  const contractStart=String(apartment.contractStartDate||'').slice(0,10);
+  const contractEnd=String(apartment.contractEndDate||'').slice(0,10);
+  const state=months.map((_,m)=>new Array(new Date(Date.UTC(year,m+1,0)).getUTCDate()).fill(-1));
+  state.forEach((days,m)=>days.forEach((_,day)=>{
+    const iso=year+'-'+String(m+1).padStart(2,'0')+'-'+String(day+1).padStart(2,'0');
+    if((!contractStart||iso>=contractStart)&&(!contractEnd||iso<=contractEnd))days[day]=0;
+  }));
   (apartment.bookings||[]).forEach(b=>{
     if(String(b.status||'').toLowerCase().indexOf('annul')>=0)return;
     const ci=dateValue(b.checkin),co=dateValue(b.checkout);
@@ -390,8 +394,8 @@ function occupancyState(apartment,year){
     for(let t=ci;t<co;t+=86400000){
       const d=new Date(t);
       if(d.getUTCFullYear()!==year)continue;
-      const arr=state[d.getUTCMonth()];
-      arr[d.getUTCDate()-1]=Math.max(arr[d.getUTCDate()-1],val);
+      const arr=state[d.getUTCMonth()],index=d.getUTCDate()-1;
+      if(arr[index]>=0)arr[index]=Math.max(arr[index],val);
     }
   });
   return state;
@@ -403,7 +407,7 @@ function monthlyOccupancy(apartments,year){
     const state=occupancyState(apartment,year);
     state.forEach((days,m)=>{
       monthsData[m].booked+=days.filter(value=>value===2).length;
-      monthsData[m].available+=days.length;
+      monthsData[m].available+=days.filter(value=>value>=0).length;
     });
   });
   monthsData.forEach(item=>item.rate=item.available?item.booked/item.available*100:0);
