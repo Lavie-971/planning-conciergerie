@@ -6,10 +6,6 @@ on:
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/supabase-encrypted-backup.yml"
 
 permissions:
   contents: read
@@ -145,27 +141,23 @@ jobs:
       - name: Check Cloudflare R2 credentials
         shell: bash
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
           set -euo pipefail
-          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
+          for name in R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Missing GitHub Actions secret: $name. GitHub copy is already stored, but the off-site copy is not complete."
               exit 1
             fi
           done
-          if ! [[ "$R2_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
-            echo "::error::R2_ACCOUNT_ID must be the 32-character Cloudflare account ID."
-            exit 1
-          fi
 
       - name: Upload encrypted backup to Cloudflare R2 and verify it
         shell: bash
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
@@ -177,7 +169,11 @@ jobs:
           set -euo pipefail
           command -v aws >/dev/null || { echo "::error::AWS CLI is unavailable on the runner."; exit 1; }
           aws --version
-          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          endpoint="$R2_ENDPOINT"
+          case "$endpoint" in
+            https://*.r2.cloudflarestorage.com) ;;
+            *) echo "::error::R2_ENDPOINT must be a Cloudflare R2 S3 endpoint URL."; exit 1 ;;
+          esac
           date_path="$(date -u +'%Y/%m/%d')"
           prefix="planning-conciergerie"
           key="${prefix}/${date_path}/supabase-backup-${GITHUB_RUN_ID}.tar.gz.gpg"
