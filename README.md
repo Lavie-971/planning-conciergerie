@@ -36,15 +36,17 @@ Pour ouvrir l'application, servir le dossier à la racine avec un serveur HTTP l
 
 Le contrôle des droits SQL de `anon` et du registre des migrations sur la base de production est exécuté dans le workflow **Core contract checks** après les tests applicatifs. Il nécessite le secret GitHub `SUPABASE_DB_URL` et est ignoré sur les pull requests pour ne pas exposer les secrets.
 
-Les tests automatisés ne remplacent pas une validation fonctionnelle réelle dans un navigateur. Un smoke test navigateur complet (création de réservation et chevauchement) reste à ajouter.
+Le workflow **Application integration smoke tests** installe Chromium et exécute `test:browser-bookings` avec Playwright. Ce test ouvre un formulaire navigateur, crée une réservation, vérifie qu'un chevauchement est détecté et qu'il n'est pas ajouté, puis vérifie que des dates accolées et un autre logement restent autorisés. Il exerce la fonction réelle `findOverlaps` de l'application dans un petit formulaire de test isolé ; il ne remplace pas encore un parcours complet authentifié avec Supabase.
 
 ## Données personnelles et assistant vocal
 
 Le registre technique des données envoyées par l'assistant vocal, des fournisseurs IA et des vérifications RGPD à terminer avant commercialisation est dans [docs/voice-assistant-data-map.md](docs/voice-assistant-data-map.md). Ce registre n'est pas une politique de confidentialité destinée aux utilisateurs.
 
-## Déploiement
+## Build et déploiement
 
-Les changements poussés sur `main` déclenchent les workflows GitHub Actions configurés dans `.github/workflows/`. Le site principal est publié par GitHub Pages.
+Le code source principal reste `assets/js/app.accessibility-20261202.js`. Le workflow **Build versioned application assets** le transforme avec esbuild (minification, sans changer ses dépendances globales), calcule un nom SHA-256, puis régénère automatiquement le `SHELL` du service worker depuis les scripts et feuilles de style réellement référencés dans `index.html` et `owner.html`. Il ouvre une proposition de build pour respecter la règle GitHub qui protège `main` ; le build est testé avant publication. Le fichier source reste conservé pour les futures modifications.
+
+Les changements validés sur `main` déclenchent GitHub Pages. Le build esbuild utilise une version épinglée et ne nécessite aucune dépendance ajoutée à l'application au runtime.
 
 ## Supabase
 
