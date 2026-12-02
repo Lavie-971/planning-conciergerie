@@ -7,76 +7,8 @@
 
   const SECTIONS = { hero: '.hero', intro: '.intro', listings: '.listings', destination: '.experience', contact: '.contact', footer: 'footer' };
   const FONTS = ['Arial', 'Georgia', 'Verdana', 'Tahoma', 'Times New Roman', 'Courier New'];
-  const TAGS = new Set(['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'SPAN', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'UL', 'OL', 'LI', 'A', 'DIV', 'FONT']);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const escT = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const escA = s => escT(s).replace(/"/g, '&quot;');
   const status = m => { const el = document.querySelector('#customInlineToolbar [data-inline-status]'); if (el) el.textContent = m; };
   const ex = (c, v) => window.applySiteTextCommand?.(c, v, saved, savedEditor) ?? false;
-
-  /* ---------- 1. Nettoyage du texte : conserve gras, italique, souligné, taille, couleur, police, alignement, liens ---------- */
-  function toHex(v) {
-    v = String(v || '').trim();
-    if (/^#[0-9a-f]{3,8}$/i.test(v)) return v.toLowerCase();
-    const m = v.match(/^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+[\d.%]+)?\s*\)$/i);
-    return m ? '#' + [m[1], m[2], m[3]].map(n => clamp(+n, 0, 255).toString(16).padStart(2, '0')).join('') : '';
-  }
-  function normSize(v) {
-    v = String(v || '').trim().toLowerCase();
-    const kw = { 'xx-small': 10, 'x-small': 12, small: 13, medium: 16, large: 18, 'x-large': 24, 'xx-large': 32, 'xxx-large': 48, '-webkit-xxx-large': 48 };
-    if (kw[v]) return kw[v];
-    const m = v.match(/^(\d+(?:\.\d+)?)px$/);
-    if (m) { const n = Math.round(+m[1]); if (n >= 8 && n <= 80) return n; }
-    return 0;
-  }
-  function matchFont(v) {
-    const first = String(v || '').split(',')[0].replace(/["']/g, '').trim().toLowerCase();
-    return FONTS.find(f => f.toLowerCase() === first) || '';
-  }
-  function cssOf(n) {
-    const out = [], s = n.style;
-    if (!s) return out;
-    const c = toHex(s.color); if (c) out.push('color:' + c);
-    const fs = normSize(s.fontSize); if (fs) out.push('font-size:' + fs + 'px');
-    const ff = matchFont(s.fontFamily); if (ff) out.push("font-family:'" + ff + "'");
-    if (/^(left|center|right|justify)$/.test(s.textAlign)) out.push('text-align:' + s.textAlign);
-    const fw = s.fontWeight; if (fw === 'bold' || fw === 'bolder' || +fw >= 600) out.push('font-weight:700');
-    if (s.fontStyle === 'italic' || s.fontStyle === 'oblique') out.push('font-style:italic');
-    const td = s.textDecorationLine || s.textDecoration || '', dec = [];
-    if (/underline/.test(td)) dec.push('underline');
-    if (/line-through/.test(td)) dec.push('line-through');
-    if (dec.length) out.push('text-decoration:' + dec.join(' '));
-    return out;
-  }
-  function walk(node) {
-    let html = '';
-    node.childNodes.forEach(n => {
-      if (n.nodeType === 3) { html += escT(n.nodeValue || ''); return; }
-      if (n.nodeType !== 1) return;
-      const tag = n.tagName;
-      if (tag === 'SCRIPT' || tag === 'STYLE') return;
-      if (!TAGS.has(tag)) { html += walk(n); return; }
-      if (tag === 'BR') { html += '<br>'; return; }
-      const css = cssOf(n);
-      let name = tag === 'DIV' ? 'p' : tag === 'STRIKE' ? 's' : tag.toLowerCase(), attrs = '';
-      if (tag === 'FONT') {
-        name = 'span';
-        const c = toHex(n.getAttribute('color')); if (c) css.push('color:' + c);
-        const f = matchFont(n.getAttribute('face')); if (f) css.push("font-family:'" + f + "'");
-        const z = { 1: 10, 2: 13, 3: 16, 4: 18, 5: 24, 6: 32, 7: 48 }[n.getAttribute('size')]; if (z) css.push('font-size:' + z + 'px');
-      }
-      if (tag === 'A') {
-        const href = (n.getAttribute('href') || '').trim();
-        if (!/^(https?:\/\/|mailto:|tel:)/i.test(href)) { html += walk(n); return; }
-        attrs = ' href="' + escA(href) + '"' + (/^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '');
-      }
-      const inner = walk(n);
-      if (!inner && /^(span|b|strong|i|em|u|s|a)$/.test(name)) return;
-      html += '<' + name + attrs + (css.length ? ' style="' + css.join(';') + '"' : '') + '>' + inner + '</' + name + '>';
-    });
-    return html;
-  }
-  /* Nettoyage et rendu consolidés dans index.html : aucun remplacement global ici. */
 
   /* ---------- 3. Sélection de texte conservée quand on clique dans la barre d'outils ---------- */
   let saved = null, savedEditor = null;
