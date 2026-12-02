@@ -10,8 +10,8 @@ for (const [file, markers] of checks) {
   const html = readFileSync(file, "utf8");
   // Les contrats applicatifs peuvent se trouver dans des scripts locaux extraits
   // du HTML. Les inclure évite les faux échecs après séparation des assets.
-  const localScripts = [...html.matchAll(/<script\\b([^>]*)\\bsrc\s*=\\s*["']([^"']+)["'][^>]*>/gi)]
-    .map(([, , src]) => src)
+  const localScripts = [...html.matchAll(/<script[^>]*src\s*=\s*"([^"]+)"/gi)]
+    .map(([, src]) => src)
     .filter(src => !/^(?:[a-z]+:)?\/\//i.test(src) && !src.startsWith("data:"))
     .map(src => resolve(dirname(file), decodeURIComponent(src.split(/[?#]/, 1)[0])))
     .filter(path => existsSync(path))
