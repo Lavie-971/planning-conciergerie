@@ -26,6 +26,8 @@ Deno.serve(async (req: Request) => {
     const url = Deno.env.get("SUPABASE_URL");
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!url || !key) throw new Error("Configuration serveur incomplète.");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!anonKey) throw new Error("Clé publique Supabase manquante.");
     const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const body = await req.json();
     const slug = String(body?.site_slug || "").trim();
@@ -37,8 +39,22 @@ Deno.serve(async (req: Request) => {
     if (preview) {
       const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
       if (!token) return respond({ error: "Connexion requise." }, 401);
-      const { data: authData, error: authError } = await admin.auth.getUser(token);
+      const authClient = createClient(url, anonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: authData, error: authError } = await authClient.auth.getUser(token);
       if (authError || !authData.user) return respond({ error: "Session invalide." }, 401);
+
+      // Le mode preview modifie le site et ses images : AAL2 si le gérant a un facteur vérifié.
+      const { data: assurance, error: assuranceError } =
+        await authClient.auth.mfa.getAuthenticatorAssuranceLevel(token);
+      if (assuranceError || !assurance) {
+        return respond({ error: "Vérification multifacteur impossible." }, 403);
+      }
+      if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+        return respond({ error: "Veuillez confirmer votre authentification à deux facteurs." }, 403);
+      }
       ownerId = authData.user.id;
       const { data: profile, error: profileError } = await admin
         .from("user_profiles").select("status").eq("user_id", ownerId).maybeSingle();
