@@ -376,6 +376,11 @@ isOneToOne: false
             "admin_set_user_status":
 { Args: { "new_status": string,"target_user_id": string }; Returns: undefined
                            },
+"claim_calendar_sync_batch":
+{ Args: { "p_limit"?: number }; Returns: {
+              "user_id": string
+            }[]
+                           },
 "consume_guest_review_rate_limit":
 { Args: { "p_ip_hash": string }; Returns: Json
                            },
@@ -429,6 +434,9 @@ isOneToOne: false
                            },
 "sync_signature":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"try_parse_iso_date":
+{ Args: { "p_value": string }; Returns: string
                            }
           }
           Enums: {
