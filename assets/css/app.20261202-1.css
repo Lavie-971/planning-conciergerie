@@ -704,3 +704,7 @@ body.printing-doc #printPanel{
   .doc-footer{page-break-inside:avoid;}
   @page{size:A4;margin:2cm;}
 }
+
+
+/* Alerte financière visible directement dans le planning */
+.financial-warning{margin:12px 16px;padding:12px 14px;border:1px solid #e8c879;border-left:4px solid #c58a22;border-radius:10px;background:#fff8e8;color:#654817;font-size:13px;line-height:1.5;}
