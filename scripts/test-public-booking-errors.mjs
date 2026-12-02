@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const source = readFileSync("supabase/functions/public-booking-requests/index.ts", "utf8");
+const publicHtml = readFileSync("vacances-en-guadeloupe/index.html", "utf8");
+const publicJs = readFileSync("vacances-en-guadeloupe/site.20261202.js", "utf8");
+
 
 assert.match(source, /console\.error\("Lecture des disponibilités publiques impossible\.", error\)/);
 assert.match(source, /Impossible de vérifier les disponibilités pour le moment\./);
@@ -19,5 +22,14 @@ assert.match(source, /\.eq\("data->>apartmentId", String\(listing\.apartment_id\
 assert.match(source, /\.in\("data->>status", \["indisponible", "option", "arrhes", "paye"\]\)/, "L’aperçu doit filtrer les statuts dans Supabase");
 assert.match(source, /\.lt\("data->>checkin", String\(to\)\)/, "L’aperçu doit filtrer la date d’arrivée dans Supabase");
 assert.match(source, /\.gt\("data->>checkout", String\(from\)\)/, "L’aperçu doit filtrer la date de départ dans Supabase");
+
+
+assert.doesNotMatch(source, /form_started_at|formStartedAt|elapsedMs/, "Le serveur ne doit pas faire confiance à une horloge fournie par le navigateur");
+assert.match(source, /String\(body\.website \|\| ""\)\.trim\(\)/, "Le honeypot doit rester actif côté serveur");
+assert.match(source, /consume_public_booking_rate_limit|submit_public_booking_request/, "La limitation persistante côté serveur doit rester active");
+assert.doesNotMatch(publicHtml, /bookingFormStartedAt|form_started_at/, "Le formulaire ne doit plus contenir de champ de temps falsifiable");
+assert.doesNotMatch(publicJs, /bookingFormStartedAt|form_started_at/, "Le navigateur ne doit plus envoyer de temps de début falsifiable");
+assert.match(publicHtml, /id="bookingWebsite"/, "Le champ honeypot doit rester présent dans le formulaire");
+assert.match(publicJs, /website:\$\('bookingWebsite'\)\.value/, "Le formulaire doit continuer à transmettre le honeypot");
 
 console.log("Sécurité et filtrage des demandes publiques : OK");
