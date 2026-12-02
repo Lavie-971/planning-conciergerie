@@ -29,8 +29,8 @@ jobs:
         with:
           node-version: 24
 
-      - name: Check application and migration contracts
-        run: node scripts/check-core-contracts.mjs
+      - name: Run the complete project test suite
+        run: npm test
 
       - name: Test Supabase database URL normalization
         run: python scripts/prepare-supabase-db-url.py --self-test
