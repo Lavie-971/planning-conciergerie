@@ -429,6 +429,42 @@ async function syncUser(userId: string) {
 }
 
 
+
+function decodeVerifiedJwtClaims(token: string): Record<string, unknown> {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) throw new Error("JWT payload absent");
+    const b64 = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error("Session JWT invalide.");
+  }
+}
+
+// /auth/v1/user retourne les facteurs de l'utilisateur connecté.
+// L'appel est fait avec le JWT utilisateur, jamais avec la clé service.
+// Le JWT doit déjà avoir été vérifié par getUser() ou par la passerelle verify_jwt.
+async function mfaSessionAllowed(supabaseUrl: string, anonKey: string, token: string): Promise<boolean> {
+  const claims = decodeVerifiedJwtClaims(token);
+  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    method: "GET",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Impossible de vérifier les facteurs MFA.");
+  const user = await response.json();
+  const factors = Array.isArray(user?.factors) ? user.factors : [];
+  const hasVerifiedFactor = factors.some((factor: any) => factor?.status === "verified");
+  const aal = typeof claims.aal === "string" ? claims.aal : "aal1";
+  return !hasVerifiedFactor || aal === "aal2";
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
     return json({ error: "Méthode non autorisée." }, 405);
@@ -470,13 +506,12 @@ Deno.serve(async (req) => {
       }
 
       // Le cron secret reste autorisé. Une synchronisation demandée par un gérant exige AAL2 si MFA est vérifié.
-      const { data: assurance, error: assuranceError } =
-        await authClient.auth.mfa.getAuthenticatorAssuranceLevel(token);
-      if (assuranceError || !assurance) {
-        return json({ error: "Vérification multifacteur impossible." }, 403);
-      }
-      if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
-        return json({ error: "Veuillez confirmer votre authentification à deux facteurs." }, 403);
+      try {
+        if (!await mfaSessionAllowed(SUPABASE_URL, anonKey, token)) {
+          return json({ error: "Veuillez confirmer votre authentification à deux facteurs." }, 403);
+        }
+      } catch {
+        return json({ error: "Vérification multifacteur impossible." }, 503);
       }
 
       userIds = [data.user.id];
