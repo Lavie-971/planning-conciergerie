@@ -25,7 +25,7 @@ const HEDGE_DELAY_MS = 2500;
 const GEMINI_ATTEMPT_TIMEOUT_MS = 9000;
 const GEMINI_TOTAL_BUDGET_MS = 10000;
 const GROQ_TIMEOUT_MS = 8000;
-const GROQ_MAX_CONTEXT_CHARS = 9000; // ~3 000 jetons : le prompt Groq reste sous 8 000 jetons/min
+const GROQ_MAX_CONTEXT_CHARS = 14000; // Conserve davantage de données sans dépasser le budget Groq.
 const PERMANENT_STATUSES = new Set([401, 403]);
 
 type Json = Record<string, unknown>;
@@ -414,19 +414,47 @@ export function buildGroqContext(contexte: Json): string {
     statuts: contexte.statuts,
     origines: contexte.origines,
   };
-  // Les listes arrivent triées par pertinence (les plus proches d'aujourd'hui d'abord) :
-  // on retire les éléments de fin de liste jusqu'à tenir dans le quota de jetons.
+  const totals = {
+    logements: (ctx.logements as unknown[]).length,
+    reservations: (ctx.reservations as unknown[]).length,
+    agenda: (ctx.agenda as unknown[]).length,
+  };
+  // Si une réduction est indispensable, échantillonne toute la liste :
+  // ne conserve pas seulement le début (souvent les séjours proches d'aujourd'hui).
+  const sampleEvenly = (items: unknown[], count: number): unknown[] => {
+    if (count >= items.length) return items;
+    if (count <= 1) return items.length ? [items[0]] : [];
+    const selected = new Set<number>();
+    for (let i = 0; i < count; i++) {
+      selected.add(Math.round(i * (items.length - 1) / (count - 1)));
+    }
+    return [...selected].sort((a, b) => a - b).map((index) => items[index]);
+  };
   let json = JSON.stringify(ctx);
   while (json.length > GROQ_MAX_CONTEXT_CHARS) {
-    const key = (["reservations", "agenda", "logements"] as const)
+    const key = (["agenda", "logements", "reservations"] as const)
       .filter((k) => (ctx[k] as unknown[]).length > 1)
       .sort((a, b) => (ctx[b] as unknown[]).length - (ctx[a] as unknown[]).length)[0];
     if (!key) break;
     const items = ctx[key] as unknown[];
-    ctx[key] = items.slice(0, Math.max(1, Math.floor(items.length * 0.7)));
+    const nextCount = Math.max(1, Math.floor(items.length * 0.8));
+    if (nextCount === items.length) break;
+    ctx[key] = sampleEvenly(items, nextCount);
     json = JSON.stringify(ctx);
   }
-  return json;
+  const included = {
+    logements: (ctx.logements as unknown[]).length,
+    reservations: (ctx.reservations as unknown[]).length,
+    agenda: (ctx.agenda as unknown[]).length,
+  };
+  ctx.couverture = Object.fromEntries(
+    Object.keys(totals).map((key) => [key, {
+      total: totals[key as keyof typeof totals],
+      inclus: included[key as keyof typeof included],
+      tronque: totals[key as keyof typeof totals] > included[key as keyof typeof included],
+    }]),
+  );
+  return JSON.stringify(ctx);
 }
 
 async function callGroq(groqApiKey: string, contexte: Json, phrase: string, readOnly = false): Promise<Json | null> {
