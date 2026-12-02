@@ -10,7 +10,7 @@ const sitemap = readFileSync("sitemap.xml", "utf8");
 const robots = readFileSync("robots.txt", "utf8");
 const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
 const mainIndex = readFileSync("index.html", "utf8");
-const appPath = mainIndex.match(/(app\.accessibility-[^"]+\.js)/)?.[1];
+const appPath = mainIndex.match(/(app\.(?:accessibility-[^"]+|bundle\.[a-f0-9]{12})\.js)/)?.[1];
 assert.ok(appPath, "Script principal versionné absent");
 const mainApp = readFileSync("assets/js/" + appPath, "utf8");
 const mainCssPath = mainIndex.match(/(app\.accessibility-[^"]+\.css)/)?.[1];
