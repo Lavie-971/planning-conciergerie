@@ -15,4 +15,9 @@ assert.doesNotMatch(source, /respond\(\{\s*error:\s*error\.message/);
 assert.doesNotMatch(source, /respond\(\{\s*error:\s*data\.error/);
 assert.doesNotMatch(source, /error:\s*error instanceof Error\s*\?\s*error\.message/);
 
-console.log("Sécurité des erreurs publiques : OK");
+assert.match(source, /\.eq\("data->>apartmentId", String\(listing\.apartment_id\)\)/, "L’aperçu doit filtrer le logement dans Supabase");
+assert.match(source, /\.in\("data->>status", \["indisponible", "option", "arrhes", "paye"\]\)/, "L’aperçu doit filtrer les statuts dans Supabase");
+assert.match(source, /\.lt\("data->>checkin", String\(to\)\)/, "L’aperçu doit filtrer la date d’arrivée dans Supabase");
+assert.match(source, /\.gt\("data->>checkout", String\(from\)\)/, "L’aperçu doit filtrer la date de départ dans Supabase");
+
+console.log("Sécurité et filtrage des demandes publiques : OK");
