@@ -7518,7 +7518,7 @@ function recalcCommission(){
     const percent = parseFloat(percentEl.value);
     if(!isNaN(percent)) amountEl.value = (total*percent/100).toFixed(2);
   } else {
-    const amount = parseFloat(amountEl.value);
+    const amount = FinancialCalculations.parseDecimal(amountEl.value);
     if(!isNaN(amount) && total>0) percentEl.value = Math.round((amount/total)*1000)/10;
   }
   updateCommissionHint();
@@ -7529,7 +7529,7 @@ function updateCommissionHint(){
   const percent = parseFloat(document.getElementById('bkCommissionPercent').value);
   const hint = document.getElementById('commissionHint');
   if(!isNaN(total) && total>0 && commissionEditMode==='amount'){
-    const amount=parseFloat(document.getElementById('bkCommissionAmount').value);
+    const amount=FinancialCalculations.parseDecimal(document.getElementById('bkCommissionAmount').value);
     hint.textContent = !isNaN(amount) ? `${fmtEuro(amount)} saisis${!isNaN(percent)?' ('+percent+'% du total)':''} — montant personnalisé` : 'Saisis directement ta commission en euros.';
   } else if(!isNaN(total) && !isNaN(percent) && total>0){
     hint.textContent = `${percent}% de ${fmtEuro(total)} = ${fmtEuro(Math.round(total*percent)/100)} — calcul automatique`;
@@ -7593,7 +7593,7 @@ function saveBookingCore(){
   const pricePerNight = document.getElementById('bkPricePerNight').value === '' ? null : parseFloat(document.getElementById('bkPricePerNight').value);
   const total = document.getElementById('bkTotal').value === '' ? null : parseFloat(document.getElementById('bkTotal').value);
   const commissionPercent = document.getElementById('bkCommissionPercent').value === '' ? null : parseFloat(document.getElementById('bkCommissionPercent').value);
-  const commissionAmount = document.getElementById('bkCommissionAmount').value === '' ? null : parseFloat(document.getElementById('bkCommissionAmount').value);
+  const commissionAmount = FinancialCalculations.parseDecimal(document.getElementById('bkCommissionAmount').value);
   const trackDeposit = document.getElementById('bkTrackDeposit').checked;
   const depositAmount = (!trackDeposit || document.getElementById('bkDeposit').value === '') ? null : parseFloat(document.getElementById('bkDeposit').value);
   const trackTimes = document.getElementById('bkTrackTimes').checked;
