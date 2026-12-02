@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://lavie-971.github.io/planning-conciergerie/sitemap.xml
