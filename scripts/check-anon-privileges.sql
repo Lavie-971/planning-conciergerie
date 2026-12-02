@@ -1,6 +1,7 @@
 -- Run with psql against the production project after migrations.
 -- Anonymous access is intentionally limited to the public owner portal token
--- endpoint and two SECURITY DEFINER helpers used by RLS policies.
+-- endpoint, two SECURITY DEFINER helpers used by RLS policies, and three
+-- narrowly projected SECURITY DEFINER readers backing SECURITY INVOKER public views.
 DO $$
 DECLARE
   unexpected_functions text;
@@ -20,7 +21,10 @@ BEGIN
       'public.owner_portal_get(text,integer)',
       'private.owner_portal_get(text,integer)',
       'private.is_public_listing_active(uuid,text)',
-      'private.is_user_approved(uuid)'
+      'private.is_user_approved(uuid)',
+      'private.public_listings_public_rows()',
+      'private.public_owner_sites_public_rows()',
+      'private.public_guest_reviews_public_rows()'
     );
 
   IF unexpected_functions IS NOT NULL THEN
