@@ -5,6 +5,8 @@ assert.equal(financial.getNights({checkin:"2024-02-28",checkout:"2024-03-01"}),2
 assert.equal(financial.getNights({checkin:"2024-02-30",checkout:"2024-03-01"}),0);
 assert.equal(financial.getCommissionAmount({total:123.45,commissionPercent:20}),24.69);
 assert.equal(financial.getCommissionAmount({total:123.45,commissionPercent:20,commissionAmount:15}),15);
+assert.equal(financial.getCommissionAmount({total:123.45,commissionPercent:20,commissionAmount:15,commissionMode:"amount"}),15);
+assert.equal(financial.getCommissionAmount({total:123.45,commissionPercent:20,commissionAmount:15,commissionMode:"percent"}),24.69);
 assert.equal(financial.getCommissionAmount({total:100,commissionPercent:-10}),0);
 assert.equal(financial.getCommissionAmount({total:100}),null);
 const stay={checkin:"2024-01-30",checkout:"2024-02-02",total:300,commissionAmount:30,status:"arrhes"};
