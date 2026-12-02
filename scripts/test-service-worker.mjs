@@ -20,8 +20,8 @@ for (const asset of localAssets(ownerHtml)) {
   assert.ok(shell.includes(asset), `le shell doit précacher la ressource de l'espace propriétaire : ${asset}`);
 }
 assert.ok(!shell.some((asset) => /app\.(?:245105cfd675|e854cd6aff72)\./.test(asset)), "aucun ancien bundle principal ne doit rester dans le shell");
-assert.ok(source.includes("const isVersionedAsset = /\\\\/assets\\\\/(?:css|js)\\\\/(?:app(?:\\\\.[a-z-]+)?|owner)\\\\.[a-f0-9]{12}\\\\.(?:css|js)$/i.test(url.pathname);"), "le cache-first doit être réservé aux vrais noms hashés");
-assert.ok(!source.includes("app\\\\.[A-Za-z0-9._-]+"), "un nom daté ne doit pas être considéré comme immuable");
+assert.ok(source.includes("const isVersionedAsset = url.pathname.startsWith('/assets/') && /(?:app(?:\\.[a-z-]+)?|owner)\\.[a-f0-9]{12}\\.(?:css|js)$/i.test(url.pathname);"), "le cache-first doit être réservé aux vrais noms hashés");
+assert.ok(!source.includes("app\\.[A-Za-z0-9._-]+"), "un nom daté ne doit pas être considéré comme immuable");
 const handlers = {};
 const deleted = [];
 const cached = [];
