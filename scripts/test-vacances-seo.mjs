@@ -43,6 +43,10 @@ assert.match(sitemap, /<urlset[\s>]/i, "sitemap.xml invalide ou vide");
 assert.equal(manifest.lang, "fr", "Langue du manifest absente");
 assert.equal(manifest.id, "./", "Identifiant stable du manifest absent");
 assert.ok(Array.isArray(manifest.shortcuts) && manifest.shortcuts.length >= 2, "Raccourcis PWA absents");
+const maskableIcons = (manifest.icons || []).filter(icon => String(icon.purpose || "").split(/\\s+/).includes("maskable"));
+for (const icon of maskableIcons) {
+  assert.ok(!(manifest.icons || []).some(other => other !== icon && other.src === icon.src && String(other.purpose || "").split(/\\s+/).includes("any")), "Une icône maskable doit être un fichier dédié, pas le logo any recadré");
+}
 assert.doesNotMatch(mainApp, /execCommand\s*\(/, "execCommand obsolète encore utilisé dans l’application");
 assert.equal((app.match(/function applySiteTextCommand\(/g) || []).length, 1, "La fonction de mise en forme doit être définie une seule fois");
 assert.doesNotMatch(editor, /const TAGS = new Set|function walk\(/, "Nettoyeur HTML redondant encore présent dans le correctif éditeur");
