@@ -63,6 +63,16 @@ async function getManager(req: Request) {
   const { data, error } = await authClient.auth.getUser(token);
   if (error || !data.user) return { error: "Session invalide", user: null };
 
+  // Vérifie les facteurs réellement enrôlés côté Auth, puis exige AAL2 si l'un d'eux est vérifié.
+  const { data: assurance, error: assuranceError } =
+    await authClient.auth.mfa.getAuthenticatorAssuranceLevel(token);
+  if (assuranceError || !assurance) {
+    return { error: "Vérification multifacteur impossible", user: null };
+  }
+  if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+    return { error: "Vérification multifacteur requise", user: null };
+  }
+
   const { data: profile, error: profileError } = await service
     .from("user_profiles")
     .select("status,role")
