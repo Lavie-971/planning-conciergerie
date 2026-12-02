@@ -2,20 +2,20 @@
  * One-shot migration: legacy public site-images -> private site-images-private.
  *
  * Run from the repository root:
- *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node --experimental-strip-types scripts/migrate-legacy-site-images.ts
+ *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... deno run --allow-net --allow-env scripts/migrate-legacy-site-images.ts
  * Add --apply to write changes. Without --apply this is a dry run.
  *
  * The script never deletes source files. It changes the legacy bucket to private
  * only after every database reference has been copied and updated successfully.
  */
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseUrl = Deno.env.get("SUPABASE_URL");
+const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 if (!supabaseUrl || !serviceKey) {
   throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment.");
 }
-const apply = process.argv.includes("--apply");
+const apply = Deno.args.includes("--apply");
 const supabase = createClient(supabaseUrl, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
