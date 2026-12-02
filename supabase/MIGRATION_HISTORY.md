@@ -81,7 +81,7 @@ La stratégie de baseline doit être validée avant toute modification : reconst
 
 ## Migrations actives après la baseline
 
-La baseline `20261130150000` est suivie de vingt migrations correctives actives, enregistrées en production :
+La baseline `20261130150000` est suivie de vingt-deux migrations correctives actives, enregistrées en production :
 
 - `20261202082355_owner_portal_commission_mode.sql`
 - `20261202093114_restrict_anon_admin_predicate_and_public_booking_cors.sql`
@@ -105,3 +105,6 @@ La baseline `20261130150000` est suivie de vingt migrations correctives actives,
 La migration `20261202222849` rétablit aussi le trigger `on_auth_user_created` si nécessaire lors d'un rejeu complet de la chaîne. Elle provisionne le secret dédié `cron_sync_calendars_secret` dans Vault et le job `sync-calendars-hourly`. La migration suivante ajoute l'en-tête de clé publique de passerelle sans réintroduire de secret de projet dans l'authentification du cron.
 - `20261202224347_require_verified_completed_booking_for_guest_reviews.sql`
 - `20261202224843_remove_legacy_calendar_cron_project_secret.sql`
+
+- `20261202225555_make_public_views_security_invoker.sql`
+- `20261202225700_project_public_views_through_invoker_functions.sql`
