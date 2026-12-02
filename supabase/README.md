@@ -31,7 +31,7 @@ Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les version
 ## Migrations
 
 - Le dossier actif contient 24 migrations : la baseline `20261130150000` et les 23 migrations correctives jusqu'à `20261202225845`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
-- La production référence les 23 versions actives dans `supabase_migrations.schema_migrations`.
+- La production référence les 24 versions actives dans `supabase_migrations.schema_migrations`.
 - Les fichiers historiques ont été récupérés depuis les tableaux `statements` de l'ancien registre et conservés sans modification ; ils ne sont pas rejoués.
 - Une migration historique porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Le fichier est conservé tel quel dans l'archive.
 - Le détail figure dans [MIGRATION_HISTORY.md](MIGRATION_HISTORY.md).
