@@ -1,5 +1,6 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { constantTimeSecretEqual } from "./auth.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -438,7 +439,7 @@ Deno.serve(async (req) => {
     const authorization = req.headers.get("Authorization") || "";
     const token = authorization.replace(/^Bearer\s+/i, "");
 
-    const isCron = !!CRON_SECRET_KEY && apiKey === CRON_SECRET_KEY;
+    const isCron = await constantTimeSecretEqual(apiKey, CRON_SECRET_KEY);
 
     let userIds: string[] = [];
 
