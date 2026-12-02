@@ -5,6 +5,7 @@ on:
     paths:
       - "index.html"
       - "owner.html"
+      - "assets/js/owner.*.js"
       - "vacances-en-guadeloupe/**"
       - "avis/**"
       - "supabase/**"
@@ -15,6 +16,7 @@ on:
     paths:
       - "index.html"
       - "owner.html"
+      - "assets/js/owner.*.js"
       - "vacances-en-guadeloupe/**"
       - "avis/**"
       - "supabase/**"
