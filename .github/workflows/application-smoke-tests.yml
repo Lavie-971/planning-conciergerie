@@ -38,6 +38,12 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22"
+      - name: Installer Playwright (version épinglée)
+        run: npm install --no-save --package-lock=false playwright@1.56.1
+      - name: Installer Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Tester la création et les chevauchements de réservations dans Chromium
+        run: npm run test:browser-bookings
       - name: Vérifier la syntaxe des scripts HTML et de l'espace propriétaire
         run: |
           node scripts/check-inline-scripts.mjs index.html owner.html vacances-en-guadeloupe/index.html avis/index.html
