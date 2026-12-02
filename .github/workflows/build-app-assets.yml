@@ -6,11 +6,13 @@ on:
     paths:
       - "assets/js/app.accessibility-*.js"
       - "scripts/build-app.mjs"
+      - "scripts/test-browser-bookings.mjs"
       - ".github/workflows/build-app-assets.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: build-app-assets-main
@@ -18,18 +20,43 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
-      - name: Installer esbuild (version épinglée)
-        run: npm install --no-save --package-lock=false esbuild@0.25.12
+      - name: Installer esbuild et Playwright (versions épinglées)
+        run: npm install --no-save --package-lock=false esbuild@0.25.12 playwright@1.56.1
+      - name: Installer Chromium
+        run: npx playwright install --with-deps chromium
       - name: Générer le bundle minifié et le shell du service worker
         run: node scripts/build-app.mjs
-      - name: Publier le build prêt à déployer
+      - name: Vérifier tous les contrats du projet
+        run: npm test
+      - name: Tester la création et les chevauchements de réservations
+        run: npm run test:browser-bookings
+      - name: Publier les fichiers générés sur une branche protégée par PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="build/app-assets-${GITHUB_SHA:0:12}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- index.html sw.js assets/js/app.bundle.*.js
+          if git diff --cached --quiet; then
+            echo "Les ressources générées sont déjà à jour."
+            exit 0
+          fi
+          git checkout -b "$branch"
+          git commit -m "Build versioned application assets"
+          git push --set-upstream origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Build versioned application assets" \
+            --body "Build esbuild reproductible. Les tests du projet et le smoke test Playwright ont été exécutés avant l'ouverture de cette PR."
+      - name: Archiver le build produit
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: planning-conciergerie-build-${{ github.sha }}
