@@ -19,9 +19,20 @@ const hash = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
 };
+const hashClientIp = async (ip: string, secret: string) => {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ip));
+  return Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+};
 
 Deno.serve(async (req: Request) => {
-  const respond = (body: unknown, status = 200) => respond(body, status, req);
+  const respond = (body: unknown, status = 200) => json(body, status, req);
   const origin = req.headers.get("Origin") || "";
   if (origin && !allowedOrigins.has(origin)) return respond({ error: "Origine non autorisée." }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
@@ -37,13 +48,11 @@ Deno.serve(async (req: Request) => {
       || req.headers.get("x-real-ip")
       || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim()
       || "unknown";
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(serviceKey + ":" + clientIp),
-    );
-    const ipHash = Array.from(new Uint8Array(digest))
-      .map((value) => value.toString(16).padStart(2, "0"))
-      .join("");
+    const rateLimitSecret = Deno.env.get("RATE_LIMIT_HMAC_SECRET") || serviceKey;
+    if (!Deno.env.get("RATE_LIMIT_HMAC_SECRET")) {
+      console.warn("RATE_LIMIT_HMAC_SECRET absent : repli temporaire sur la clé service-role.");
+    }
+    const ipHash = await hashClientIp(clientIp, rateLimitSecret);
     const { data: rateLimit, error: rateLimitError } = await admin.rpc(
       "consume_guest_review_rate_limit",
       { p_ip_hash: ipHash },
@@ -60,7 +69,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const body = await req.respond();
+    const body = await req.json();
     const token = String(body.token || "").trim();
     const rating = Number(body.rating);
     const comment = String(body.comment || "").trim();
