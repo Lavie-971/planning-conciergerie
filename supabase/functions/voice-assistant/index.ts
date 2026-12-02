@@ -563,7 +563,7 @@ export async function handler(req: Request): Promise<Response> {
     return json({ error: "Authentification requise." }, 401);
   }
   const userId = jwtSubject(authorization);
-  const token = authorization.replace(/^Bearer\\s+/i, "");
+  const token = authorization.replace(/^Bearer\s+/i, "");
   if (!userId) {
     return json({ error: "Session invalide. Reconnecte-toi." }, 401);
   }
