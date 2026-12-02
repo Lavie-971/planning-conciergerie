@@ -7,6 +7,7 @@ on:
       - "assets/js/app.accessibility-*.js"
       - "scripts/build-app.mjs"
       - "scripts/test-browser-bookings.mjs"
+      - "scripts/test-service-worker.mjs"
       - ".github/workflows/build-app-assets.yml"
   workflow_dispatch:
 
