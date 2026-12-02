@@ -3,6 +3,8 @@ const SB_URL='https://pezxvjollptmwmadykfk.supabase.co';
 const SB_KEY='sb_publishable_18iXDJZ_uUphC2DeZA60wQ__cZTIiC_';
 const BASE_URL='https://lavie-971.github.io/planning-conciergerie/vacances-en-guadeloupe/';
 const BOOKING_API=SB_URL+'/functions/v1/public-booking-requests';
+// Cloudflare Turnstile public site key. Fill after creating the free widget in Cloudflare.
+const TURNSTILE_SITE_KEY='';
 const $=id=>document.getElementById(id);
 // Initialisation prioritaire de l’espace propriétaire : ne dépend pas du routeur exécuté en fin de fichier.
 if(/^#admin(?:\/|$)/i.test(location.hash||'')||new URLSearchParams(location.search).get('espace')==='proprietaire'){
@@ -1513,7 +1515,7 @@ async function openBooking(id,title){
  $('calendarHint').textContent='Sélectionnez d’abord votre jour d’arrivée, puis votre jour de départ.';
  $('bookingResult').textContent='';$('bookingSubmit').disabled=true;
  bookingDatesAvailable=false;bookingAvailabilityRanges=[];bookingCalendarLoading=true;
- $('bookingModal').style.display='flex';renderBookingCalendar();
+ $('bookingModal').style.display='flex';renderBookingCalendar();loadBookingTurnstile();
  try{
   const from=isoLocalDate(today),to=isoLocalDate(new Date(today.getFullYear()+1,today.getMonth(),today.getDate()));
   const result=await bookingService({action:'availability',listing_id:id,from,to},new URLSearchParams(location.search).get('preview')==='1'?session?.access_token||'':'');
@@ -1549,8 +1551,33 @@ $('closeBookingModal').addEventListener('click',closeBooking);
 $('bookingModal').addEventListener('click',e=>{if(e.target.id==='bookingModal')closeBooking();});
 $('bookingCheckin').addEventListener('change',()=>{if($('bookingCheckin').value)$('bookingCheckout').min=$('bookingCheckin').value;renderBookingCalendar();refreshBookingAvailability();});
 $('bookingCheckout').addEventListener('change',()=>{renderBookingCalendar();refreshBookingAvailability();});
+let bookingTurnstileWidget=null,bookingTurnstileToken='';
+function loadBookingTurnstile(){
+ if(!TURNSTILE_SITE_KEY)return;
+ const container=$('bookingTurnstile');if(!container)return;
+ container.style.display='block';
+ const render=()=>{
+  if(!window.turnstile||bookingTurnstileWidget!==null)return;
+  bookingTurnstileWidget=window.turnstile.render(container,{
+   sitekey:TURNSTILE_SITE_KEY,
+   callback:token=>{bookingTurnstileToken=token;},
+   'expired-callback':()=>{bookingTurnstileToken='';},
+   'error-callback':()=>{bookingTurnstileToken='';}
+  });
+ };
+ if(window.turnstile){render();return;}
+ if(!document.querySelector('script[data-turnstile-loader]')){
+  const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.defer=true;script.dataset.turnstileLoader='1';script.onload=render;document.head.appendChild(script);
+ }else{
+  const wait=()=>{if(window.turnstile)render();else setTimeout(wait,100);};wait();
+ }
+}
+function resetBookingTurnstile(){
+ bookingTurnstileToken='';
+ if(window.turnstile&&bookingTurnstileWidget!==null)window.turnstile.reset(bookingTurnstileWidget);
+}
 $('bookingForm').addEventListener('submit',async e=>{
- e.preventDefault();const guestEmail=$('bookingGuestEmail').value.trim(),guestPhone=$('bookingGuestPhone').value.trim();if(!guestEmail&&!guestPhone){$('bookingResult').textContent='Veuillez renseigner au moins une adresse e-mail ou un numéro de téléphone.';return;}if(guestEmail&&!/^\S+@\S+\.\S+$/.test(guestEmail)){$('bookingResult').textContent='Veuillez vérifier votre adresse e-mail.';return;}if(new URLSearchParams(location.search).get('preview')==='1'){$('bookingResult').textContent='Aperçu privé : aucun envoi de demande n’est effectué.';return;}$('bookingResult').textContent='Envoi de votre demande…';$('bookingSubmit').disabled=true;
+ e.preventDefault();if(TURNSTILE_SITE_KEY&&!bookingTurnstileToken){$('bookingResult').textContent='Veuillez confirmer que vous n’êtes pas un robot.';return;}const guestEmail=$('bookingGuestEmail').value.trim(),guestPhone=$('bookingGuestPhone').value.trim();if(!guestEmail&&!guestPhone){$('bookingResult').textContent='Veuillez renseigner au moins une adresse e-mail ou un numéro de téléphone.';return;}if(guestEmail&&!/^\S+@\S+\.\S+$/.test(guestEmail)){$('bookingResult').textContent='Veuillez vérifier votre adresse e-mail.';return;}if(new URLSearchParams(location.search).get('preview')==='1'){$('bookingResult').textContent='Aperçu privé : aucun envoi de demande n’est effectué.';return;}$('bookingResult').textContent='Envoi de votre demande…';$('bookingSubmit').disabled=true;
  try{
   if(!bookingDatesAvailable && !(await refreshBookingAvailability()))throw new Error('Veuillez choisir des dates disponibles.');
   const result=await bookingService({
@@ -1559,7 +1586,7 @@ $('bookingForm').addEventListener('submit',async e=>{
    guest_phone:$('bookingGuestPhone').value,checkin:$('bookingCheckin').value,
    checkout:$('bookingCheckout').value,adults:Number($('bookingAdults').value||1),
    children:Number($('bookingChildren').value||0),babies:Number($('bookingBabies').value||0),
-   message:$('bookingMessage').value,website:$('bookingWebsite').value,
+   message:$('bookingMessage').value,website:$('bookingWebsite').value,turnstile_token:bookingTurnstileToken,
   });
   if(!result||result.ok!==true)throw new Error(result?.error||'La demande n’a pas été enregistrée. Merci de réessayer.');
   $('bookingResult').textContent='Votre demande a bien été reçue et elle est actuellement en cours de traitement. Le propriétaire vérifie les disponibilités et les modalités du séjour. Il reviendra vers vous dès que possible.';
