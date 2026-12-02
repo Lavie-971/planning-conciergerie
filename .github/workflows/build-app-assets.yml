@@ -43,4 +43,15 @@ jobs:
             exit 0
           fi
           git commit -m "Build versioned application assets"
-          git push
+          # Des commits manuels peuvent arriver pendant le build : réappliquer
+          # notre commit généré au sommet de main plutôt que perdre les changements.
+          for attempt in 1 2 3; do
+            git fetch origin main
+            if git rebase origin/main && git push; then
+              exit 0
+            fi
+            git rebase --abort || true
+            sleep 2
+          done
+          echo "::error::Impossible de publier le build après trois tentatives."
+          exit 1
