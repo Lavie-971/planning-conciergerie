@@ -139,6 +139,7 @@ jobs:
           retention-days: 30
 
       - name: Check Cloudflare R2 credentials
+        if: ${{ secrets.R2_ENDPOINT != '' || secrets.R2_ACCESS_KEY_ID != '' || secrets.R2_SECRET_ACCESS_KEY != '' || secrets.R2_BUCKET != '' }}
         shell: bash
         env:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
@@ -155,6 +156,7 @@ jobs:
           done
 
       - name: Upload encrypted backup to Cloudflare R2 and verify it
+        if: ${{ secrets.R2_ENDPOINT != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' && secrets.R2_BUCKET != '' }}
         shell: bash
         env:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
