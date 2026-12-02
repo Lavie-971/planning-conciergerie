@@ -57,7 +57,7 @@ self.addEventListener('fetch', e => {
   if (url.origin === self.location.origin) {
     // Seuls les noms contenant un hash hexadécimal de 12 caractères sont immuables.
     // Les suffixes datés restent réseau-d'abord pour récupérer les corrections.
-    const isVersionedAsset = /\\/assets\\/(?:css|js)\\/(?:app(?:\\.[a-z-]+)?|owner)\\.[a-f0-9]{12}\\.(?:css|js)$/i.test(url.pathname);
+    const isVersionedAsset = url.pathname.startsWith('/assets/') && /(?:app(?:\.[a-z-]+)?|owner)\.[a-f0-9]{12}\.(?:css|js)$/i.test(url.pathname);
     if (isVersionedAsset) {
       e.respondWith(caches.open(CACHE).then(async cache => {
         const cached = await cache.match(req);
