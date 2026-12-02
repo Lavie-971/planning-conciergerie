@@ -1,10 +1,10 @@
 name: Encrypted Supabase backup
 
-# Fresh end-to-end backup verification after the baseline rehearsal; PostgreSQL APT keyring path is aligned with the key installation. A push triggers a fresh encrypted backup.
+# Daily encrypted Supabase backup to GitHub Actions artifacts and an independent Cloudflare R2 bucket.
 
 on:
   schedule:
-    - cron: "17 4 * * 0"
+    - cron: "17 4 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -132,7 +132,7 @@ jobs:
           test -s supabase-backup.tar.gz.gpg
           echo "Encrypted backup verified; plaintext files removed from the runner."
 
-      - name: Store encrypted backup for 30 days
+      - name: Store encrypted backup on GitHub for 30 days
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: supabase-backup-${{ github.run_id }}
@@ -141,3 +141,89 @@ jobs:
             supabase-backup.tar.gz.gpg.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Check Cloudflare R2 credentials
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name. GitHub copy is already stored, but the off-site copy is not complete."
+              exit 1
+            fi
+          done
+          if ! [[ "$R2_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "::error::R2_ACCOUNT_ID must be the 32-character Cloudflare account ID."
+            exit 1
+          fi
+
+      - name: Upload encrypted backup to Cloudflare R2 and verify it
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: |
+          set -euo pipefail
+          command -v aws >/dev/null || { echo "::error::AWS CLI is unavailable on the runner."; exit 1; }
+          aws --version
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          date_path="$(date -u +'%Y/%m/%d')"
+          prefix="planning-conciergerie"
+          key="${prefix}/${date_path}/supabase-backup-${GITHUB_RUN_ID}.tar.gz.gpg"
+          checksum_key="${key}.sha256"
+
+          aws s3 cp supabase-backup.tar.gz.gpg "s3://${R2_BUCKET}/${key}" \
+            --endpoint-url "$endpoint" --no-progress --only-show-errors
+          aws s3 cp supabase-backup.tar.gz.gpg.sha256 "s3://${R2_BUCKET}/${checksum_key}" \
+            --endpoint-url "$endpoint" --no-progress --only-show-errors
+
+          remote_size="$(aws s3api head-object --bucket "$R2_BUCKET" --key "$key" \
+            --endpoint-url "$endpoint" --query ContentLength --output text)"
+          local_size="$(stat -c '%s' supabase-backup.tar.gz.gpg)"
+          if [ "$remote_size" != "$local_size" ]; then
+            echo "::error::R2 verification failed: uploaded object size differs from local encrypted archive."
+            exit 1
+          fi
+          echo "Encrypted backup uploaded and verified in Cloudflare R2 ($remote_size bytes)."
+
+          # Keep the independent off-site copy for 30 days, matching GitHub artifact retention.
+          export R2_ENDPOINT="$endpoint"
+          python - <<'PY'
+          import datetime
+          import json
+          import os
+          import subprocess
+
+          bucket = os.environ["R2_BUCKET"]
+          endpoint = os.environ["R2_ENDPOINT"]
+          cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=30)
+          result = subprocess.run(
+              ["aws", "s3api", "list-objects-v2", "--bucket", bucket,
+               "--prefix", "planning-conciergerie/", "--endpoint-url", endpoint,
+               "--output", "json"],
+              check=True, capture_output=True, text=True,
+          )
+          objects = json.loads(result.stdout).get("Contents", [])
+          removed = 0
+          for item in objects:
+              modified = datetime.datetime.fromisoformat(item["LastModified"].replace("Z", "+00:00"))
+              if modified < cutoff:
+                  subprocess.run(
+                      ["aws", "s3api", "delete-object", "--bucket", bucket,
+                       "--key", item["Key"], "--endpoint-url", endpoint],
+                      check=True, stdout=subprocess.DEVNULL,
+                  )
+                  removed += 1
+          print(f"R2 retention cleanup complete: {removed} object(s) older than 30 days removed.")
+          PY
