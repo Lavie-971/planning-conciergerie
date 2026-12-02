@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const source = readFileSync('assets/js/app.513ecb076e49.js', 'utf8');
+const source = readFileSync('assets/js/app.0400f7d2c84c.js', 'utf8');
 const parseMatch = source.match(/function parseISO\(s\)\{[\s\S]*?\n\}/);
 assert.ok(parseMatch, 'parseISO doit exister');
 const parseISO = new Function('s', parseMatch[0] + '; return parseISO(s);');
