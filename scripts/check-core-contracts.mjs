@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 const checks = [
   ["index.html", ["voiceCommandBtn", "agendaBtn", "addBookingBtn", "owner_portal_create_link", "owner_portal_revoke_link", "ownerSiteShareBackdrop"]],
@@ -6,11 +7,20 @@ const checks = [
   ["vacances-en-guadeloupe/index.html", ["public_listings_public", "public-booking-requests", "site="]],
 ];
 for (const [file, markers] of checks) {
-  const source = readFileSync(file, "utf8");
+  const html = readFileSync(file, "utf8");
+  // Les contrats applicatifs peuvent se trouver dans des scripts locaux extraits
+  // du HTML. Les inclure évite les faux échecs après séparation des assets.
+  const localScripts = [...html.matchAll(/<script\\b([^>]*)\\bsrc\\s*=\\s*["']([^"']+)["'][^>]*>/gi)]
+    .map(([, , src]) => src)
+    .filter(src => !/^(?:[a-z]+:)?\\/\\//i.test(src) && !src.startsWith("data:"))
+    .map(src => resolve(dirname(file), decodeURIComponent(src.split(/[?#]/, 1)[0])))
+    .filter(path => existsSync(path))
+    .map(path => readFileSync(path, "utf8"));
+  const source = [html, ...localScripts].join("\\n");
   for (const marker of markers) {
     if (!source.includes(marker)) throw new Error(file + ": élément d’intégration absent: " + marker);
   }
-  console.log("OK " + file + ": " + markers.length + " contrats d’intégration vérifiés");
+  console.log("OK " + file + ": " + markers.length + " contrats d’intégration vérifiés (HTML + scripts locaux)");
 }
 
 const listSqlFiles = directory => readdirSync(directory).filter(file => {
