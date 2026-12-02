@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync('assets/js/app.31880616c6d7.js', 'utf8');
-const parseMatch = source.match(/function parseISO\\(s\\)\\{[\\s\\S]*?\\n\\}/);
+const parseMatch = source.match(/function parseISO\(s\)\{[\s\S]*?\n\}/);
 assert.ok(parseMatch, 'parseISO doit exister');
 const parseISO = new Function('s', parseMatch[0] + '; return parseISO(s);');
-const validMatch = source.match(/function isValidISODate\\(s\\)\\{[\\s\\S]*?\\n\\}/);
+const validMatch = source.match(/function isValidISODate\(s\)\{[\s\S]*?\n\}/);
 assert.ok(validMatch, 'isValidISODate doit exister');
 const isValidISODate = new Function('parseISO', 's', validMatch[0] + '; return isValidISODate(s);').bind(null, parseISO);
 
@@ -17,11 +17,11 @@ assert.equal(isValidISODate(''), false);
 assert.equal(isValidISODate('01/12/2026'), false);
 assert.ok(Number.isNaN(parseISO('not-a-date').y), 'une date invalide ne doit jamais devenir 01/01/2000');
 
-const tzMatch = source.match(/function dateInTimeZoneISO\\(date, timeZone\\)\\{[\\s\\S]*?\\n\\}/);
+const tzMatch = source.match(/function dateInTimeZoneISO\(date, timeZone\)\{[\s\S]*?\n\}/);
 assert.ok(tzMatch, 'dateInTimeZoneISO doit exister');
 const dateInTimeZoneISO = new Function('date', 'timeZone', tzMatch[0] + '; return dateInTimeZoneISO(date,timeZone);');
 assert.equal(dateInTimeZoneISO(new Date('2026-12-02T02:30:00Z'), 'America/Guadeloupe'), '2026-12-01');
 assert.equal(dateInTimeZoneISO(new Date('2026-12-02T06:30:00Z'), 'America/Guadeloupe'), '2026-12-02');
 
-assert.match(source, /function voiceContextAgenda[\\s\\S]*?dateInTimeZoneISO\\(new Date\\(\\),'America\\/Guadeloupe'\\)/);
+assert.match(source, /function voiceContextAgenda[\s\S]*?dateInTimeZoneISO\(new Date\(\),'America\/Guadeloupe'\)/);
 console.log('Tests robustesse dates/fuseau : OK');
