@@ -13,6 +13,13 @@ const mainIndex = readFileSync("index.html", "utf8");
 const appPath = mainIndex.match(/(app\.accessibility-[^"]+\.js)/)?.[1];
 assert.ok(appPath, "Script principal versionné absent");
 const mainApp = readFileSync("assets/js/" + appPath, "utf8");
+const mainCssPath = mainIndex.match(/assets\\/css\\/(app\\.accessibility-[^"]+\\.css)/)?.[1];
+assert.ok(mainCssPath, "Feuille de style accessible absente");
+const mainCss = readFileSync("assets/css/" + mainCssPath, "utf8");
+const modalCount = (mainIndex.match(/<div class="modal-backdrop"/g) || []).length;
+const dialogCount = (mainIndex.match(/<div class="modal"[^>]*role="dialog"[^>]*aria-modal="true"/g) || []).length;
+assert.equal(dialogCount, modalCount, "Toutes les modales doivent être identifiables par les lecteurs d’écran");
+assert.match(mainCss, /focus-visible/, "Focus clavier global absent de l’application");
 
 assert.match(html, /<link rel="canonical"/i, "Lien canonical absent");
 assert.match(html, /property="og:image"/i, "og:image absent");
