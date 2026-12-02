@@ -165,14 +165,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "create_request") {
-      // Piège invisible + délai minimum de remplissage vérifiés côté serveur.
-      // Les robots reçoivent une fausse confirmation, sans créer de demande ni consommer de quota.
+      // Honeypot : les robots reçoivent une fausse confirmation sans créer de demande ni consommer de quota.
       if (String(body.website || "").trim()) return respond({ ok: true, status: "pending" });
-      const formStartedAt = Number(body.form_started_at);
-      const elapsedMs = Date.now() - formStartedAt;
-      if (!Number.isFinite(formStartedAt) || formStartedAt <= 0 || elapsedMs < 2500) {
-        return respond({ ok: true, status: "pending" });
-      }
       const listingId = String(body.listing_id || "");
       const checkin = body.checkin;
       const checkout = body.checkout;
