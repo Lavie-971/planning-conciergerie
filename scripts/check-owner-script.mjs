@@ -19,10 +19,8 @@ assert.match(ownerSource, /rounded=Math\.round\(\(Number\(value\|\|0\)\+Number\.
 assert.match(ownerSource, /ownerHashParams\.get\('token'\)/, "Le jeton propriétaire doit être lu depuis le fragment URL");
 assert.match(ownerSource, /days\.filter\(value=>value>=0\)\.length/, "Le taux d'occupation doit exclure les jours hors contrat");
 
-assert.match(ownerSource, /ownerHashParams\\.get\\('token'\\)/, "Owner portal token must come from the URL fragment");
-assert.match(ownerSource, /days\\.filter\\(value=>value>=0\\)\\.length/, "Occupancy denominator must exclude days outside contract");
-assert.match(ownerSource, /monthAvailable=arr\\.filter\\(v=>v>=0\\)\\.length/, "Heatmap denominator must exclude days outside contract");
-assert.match(ownerSource, /arr\\[d\\]===-1\\?'hors contrat'/, "Days outside contract must not be labelled free");
+assert.ok(ownerSource.includes("monthAvailable=arr.filter(v=>v>=0).length"), "Heatmap denominator must exclude days outside contract");
+assert.ok(ownerSource.includes("arr[d]===-1?'hors contrat'"), "Days outside contract must not be labelled free");
 
 const syntax = spawnSync(process.execPath, ["--check", scriptPath], { encoding: "utf8" });
 assert.equal(syntax.status, 0, "Syntaxe du script propriétaire invalide : " + syntax.stderr);
