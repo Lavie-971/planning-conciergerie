@@ -8,29 +8,29 @@ Dernière vérification : **2 décembre 2026**.
 - Les 58 migrations historiques ont été récupérées depuis la base et sont conservées sans modification dans `supabase/migrations-archive/legacy/`.
 - La baseline consolidée a été rejouée avec succès dans Supabase PostgreSQL 17.12 isolé. Le test [46524965819](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524965819) a validé le schéma public/private, les ACL, les politiques Storage séparées, l'audit des DML historiques et la simulation Supabase CLI v3.4.0 du passage de 58 versions à une baseline `20261130150000`.
 - Une sauvegarde chiffrée fraîche ([46524841320](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46524841320)) et sa restauration réelle ([46525376785](https://github.com/Lavie-971/planning-conciergerie/actions/runs/46525376785)) ont réussi.
-- La baseline et dix-huit migrations de suivi sont enregistrées en production. Le registre de production contient dix-neuf versions actives.
+- La baseline et dix-neuf migrations de suivi sont enregistrées en production. Le registre de production contient vingt versions actives.
 - Le workflow `Supabase production baseline verification` compare le registre distant aux migrations actives et lance `db push --dry-run` pour détecter les écarts.
 - La baseline est intégrée dans `main` ; les 58 migrations historiques restent archivées et les migrations correctives postérieures sont conservées dans le dossier actif.
 - Les politiques Storage à appliquer avec le rôle administrateur approprié et le backfill optionnel de `public_listings` sont conservés dans `supabase/operations/`.
 
 ## Fonctions Edge
 
-Les six fonctions déployées ont été comparées au contenu de leurs sources GitHub le 30 novembre 2026 : les six fichiers `index.ts` étaient identiques.
+Les six fonctions déployées ont été comparées au contenu de leurs sources GitHub le 2 décembre 2026 pour les fonctions modifiées. Les versions ci-dessous sont celles vérifiées après les corrections.
 
-Versions observées à cette date :
+Versions actuellement observées :
 
 - `voice-assistant` : v48. Vérification JWT activée.
-- `sync-calendars` : vérification JWT désactivée ; le cron utilise le secret dédié `cron_sync_calendars_secret` stocké dans Vault et vérifié par RPC serveur. Les synchronisations manuelles sont limitées à une demande par compte toutes les 10 minutes.
+- `sync-calendars` : v17. Vérification JWT désactivée ; le cron utilise le secret dédié `cron_sync_calendars_secret` stocké dans Vault et vérifié par RPC serveur. Les synchronisations manuelles sont limitées à une demande par compte toutes les 10 minutes.
 - `resolve-site-images` : v18. Vérification JWT désactivée ; les accès sont contrôlés par la fonction.
 - `public-booking-requests` : v14. Vérification JWT désactivée ; les accès publics sont contrôlés par les règles métier et la limitation HMAC des IP.
-- `issue-guest-review` : v9. Vérification JWT activée.
+- `issue-guest-review` : v14. Vérification JWT activée.
 - `submit-guest-review` : v8. Vérification JWT désactivée ; la validation repose sur le jeton d'avis et la limitation HMAC des IP.
 
 Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les versions sont un instantané au 2 décembre 2026, après les derniers déploiements. Les numéros de version ci-dessus sont un instantané daté, pas une source de vérité permanente. Après chaque déploiement, vérifier la version dans le tableau de bord Supabase et comparer le fichier déployé à la source.
 
 ## Migrations
 
-- Le dossier actif contient 20 migrations : la baseline `20261130150000` et les 18 migrations correctives jusqu'à `20261202224347`. Les 58 migrations historiques restent archivées dans `migrations-archive/legacy/`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
+- Le dossier actif contient 20 migrations : la baseline `20261130150000` et les 18 migrations correctives jusqu'à `20261202224347`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
 - La production référence les 20 versions actives dans `supabase_migrations.schema_migrations`.
 - Les fichiers historiques ont été récupérés depuis les tableaux `statements` de l'ancien registre et conservés sans modification ; ils ne sont pas rejoués.
 - Une migration historique porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Le fichier est conservé tel quel dans l'archive.
