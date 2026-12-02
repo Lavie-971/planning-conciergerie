@@ -97,6 +97,25 @@ Deno.serve(async (req: Request) => {
 
     const apartmentId = String(booking.data.apartmentId || "");
     if (!apartmentId) return respond({ error: "Logement introuvable sur cette réservation." }, 400);
+
+    const checkout = String(booking.data.checkout || "");
+    const status = String(booking.data.status || "").trim().toLowerCase();
+    const source = String(booking.data.source || "").trim().toLowerCase();
+    const guadeloupeParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Guadeloupe", year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(new Date());
+    const today = ["year", "month", "day"].map((part) =>
+      guadeloupeParts.find((item) => item.type === part)?.value || ""
+    ).join("-");
+    const excludedStatuses = new Set([
+      "annulation", "annule", "annulé", "option", "indisponible",
+      "nemeconcerne", "ne me concerne pas"
+    ]);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(checkout) || checkout > today
+        || String(booking.data.icalManaged || "").toLowerCase() === "true"
+        || source.includes("ical") || excludedStatuses.has(status)) {
+      return respond({ error: "Un avis ne peut être demandé qu'après un séjour réellement terminé." }, 409);
+    }
     const { data: listing, error: listingError } = await admin.from("public_listings")
       .select("id").eq("user_id", authData.user.id).eq("apartment_id", apartmentId).maybeSingle();
     if (listingError || !listing) return respond({ error: "Aucune fiche publique n'est associée à ce logement." }, 404);
@@ -129,7 +148,7 @@ Deno.serve(async (req: Request) => {
     if (reviewUrl.protocol !== "https:" || reviewUrl.search || reviewUrl.hash) {
       throw new Error("GUEST_REVIEW_PAGE_URL doit être une URL HTTPS sans paramètres.");
     }
-    reviewUrl.searchParams.set("token", token);
+    reviewUrl.hash = "token=" + encodeURIComponent(token);
     return respond({ url: reviewUrl.toString() });
   } catch (error) {
     console.error("issue-guest-review:", error);
