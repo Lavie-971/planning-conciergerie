@@ -5215,11 +5215,15 @@ function renderSummary(){
     <div class="card" style="border-color:var(--accent);"><div class="label">Avances restantes</div><div class="value" style="color:var(--accent);">${maskEuro(Math.round(advancesTotal*100)/100)}</div></div>
     <div class="card" style="border-color:var(--accent);background:var(--accent-soft);"><div class="label">💰 Total gagné (mois)</div><div class="value" style="color:var(--accent-dark);font-size:22px;">${maskEuro(Math.round((myCommission+myServices)*100)/100)}</div></div>
   `;
+  const incompleteBookings = bookings.filter(b =>
+    window.FinancialCalculations.isFinancial(b) &&
+    !window.FinancialCalculations.hasTotal(b)
+  );
   const financialWarning = document.getElementById("financialWarning");
   if(financialWarning){
-    financialWarning.hidden = periodFinancials.incomplete === 0;
-    financialWarning.textContent = periodFinancials.incomplete
-      ? `⚠️ ${periodFinancials.incomplete} réservation(s) confirmée(s) sans montant total renseigné sur la période affichée. Elles sont exclues des revenus calculés. Ouvrez ces réservations pour compléter leur montant.`
+    financialWarning.hidden = incompleteBookings.length === 0;
+    financialWarning.textContent = incompleteBookings.length
+      ? `⚠️ ${incompleteBookings.length} réservation(s) confirmée(s) sans montant total renseigné dans le planning. Elles sont exclues des revenus calculés. Ouvrez ces réservations pour compléter leur montant.`
       : "";
   }
 }
