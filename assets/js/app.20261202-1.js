@@ -7530,7 +7530,7 @@ function updateCommissionHint(){
   const hint = document.getElementById('commissionHint');
   if(!isNaN(total) && total>0 && commissionEditMode==='amount'){
     const amount=parseFloat(document.getElementById('bkCommissionAmount').value);
-    hint.textContent = !isNaN(amount) ? `${fmtEuro(amount)} saisis (${percent}% du total) — montant personnalisé` : 'Saisis directement ta commission en euros.';
+    hint.textContent = !isNaN(amount) ? `${fmtEuro(amount)} saisis${!isNaN(percent)?' ('+percent+'% du total)':''} — montant personnalisé` : 'Saisis directement ta commission en euros.';
   } else if(!isNaN(total) && !isNaN(percent) && total>0){
     hint.textContent = `${percent}% de ${fmtEuro(total)} = ${fmtEuro(Math.round(total*percent)/100)} — calcul automatique`;
   } else {
