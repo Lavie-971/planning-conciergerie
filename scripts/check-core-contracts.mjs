@@ -49,7 +49,7 @@ if (historicalFiles.length !== ledgerRows.length) {
   throw new Error("Le nombre de migrations historiques ne correspond pas au registre Supabase.");
 }
 if (isBaselineCandidate) {
-  const baseline = migrationFiles.find(file => /^20261130150000_baseline_current_application_schema\\.sql$/.test(file));
+  const baseline = migrationFiles.find(file => /^20261130150000_baseline_current_application_schema\.sql$/.test(file));
   if (!baseline) {
     throw new Error("La baseline active 20261130150000 est absente.");
   }
@@ -62,7 +62,7 @@ if (isBaselineCandidate) {
       throw new Error("Une migration complémentaire doit être postérieure à la baseline : " + file);
     }
   }
-  const commissionMigration = followUpMigrations.find(file => /_owner_portal_commission_mode\\.sql$/.test(file));
+  const commissionMigration = followUpMigrations.find(file => /_owner_portal_commission_mode\.sql$/.test(file));
   if (!commissionMigration) {
     throw new Error("Migration de transmission du mode de commission au portail propriétaire absente.");
   }
