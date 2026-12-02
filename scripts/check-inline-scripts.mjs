@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 const files = process.argv.slice(2);
 if (!files.length) throw new Error("Indique au moins un fichier HTML.");
 
-const scriptTagPattern = new RegExp(String.raw`<script\\b([^>]*)>([\\s\\S]*?)</script\\s*>`, "gi");
+const scriptTagPattern = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi;
 const srcPattern = /\\bsrc\\s*=\\s*(?:"([^"]+)"|'([^']+)')/i;
 const typePattern = /\\btype\\s*=\\s*([^\\s>]+)/i;
 
