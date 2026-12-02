@@ -13,7 +13,7 @@ const mainIndex = readFileSync("index.html", "utf8");
 const appPath = mainIndex.match(/(app\.accessibility-[^"]+\.js)/)?.[1];
 assert.ok(appPath, "Script principal versionné absent");
 const mainApp = readFileSync("assets/js/" + appPath, "utf8");
-const mainCssPath = mainIndex.match(/assets\\/css\\/(app\\.accessibility-[^"]+\\.css)/)?.[1];
+const mainCssPath = mainIndex.match(/(app\.accessibility-[^"]+\.css)/)?.[1];
 assert.ok(mainCssPath, "Feuille de style accessible absente");
 const mainCss = readFileSync("assets/css/" + mainCssPath, "utf8");
 const modalCount = (mainIndex.match(/<div class="modal-backdrop"/g) || []).length;
