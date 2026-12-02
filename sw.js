@@ -1,6 +1,6 @@
 // Service worker : permet d'ouvrir l'app sans connexion (fichiers mis en cache).
 // Les données, elles, sont gardées par l'app dans le navigateur et synchronisées au retour du réseau.
-const CACHE = 'conciergerie-v63';
+const CACHE = 'conciergerie-v64';
 const SHELL = ['./', './index.html', './assets/css/app.20261202-1.css', './assets/js/app.20261202-2.js', './assets/js/app.financial-calculations.20261202-1.js', './assets/js/app.bootstrap.20261202-1.js', './assets/js/owner.20261202-2.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 function isSensitiveRequest(req, url) {
