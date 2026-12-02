@@ -44,4 +44,4 @@ assert.match(pkg.scripts.test, /test:owner-script/);
 assert.match(readme, /test:voice/);
 assert.match(readme, /test:owner-script/);
 
-console.log("Contrats qualité/sécurité : aperçu SQL filtré, HMAC, secret cron constant-time, droits anon et tests dynamiques OK.");
+console.log("Contrats qualité/sécurité : aperçu SQL filtré, HMAC, secret cron Vault, droits anon et tests dynamiques OK.");
