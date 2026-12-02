@@ -1080,6 +1080,24 @@ function enableIndividualTextEditing(site){
  document.querySelectorAll('[data-site-edit-key]').forEach(applyOriginalElementLayout);
 }
 let individualTextEdit=null;
+function applySiteTextCommand(command,value,rangeOverride,rootOverride){
+ const selection=window.getSelection();
+ const range=rangeOverride&&rangeOverride.cloneRange?rangeOverride.cloneRange():(selection&&selection.rangeCount?selection.getRangeAt(0).cloneRange():null);
+ let root=rootOverride;
+ if(!root&&range){let node=range.commonAncestorContainer;root=node.nodeType===1?node:node.parentElement;root=root?.closest?.('[contenteditable="true"]');}
+ if(command==='styleWithCSS'||command==='defaultParagraphSeparator')return true;
+ if(!range||!root||!root.contains(range.commonAncestorContainer))return false;
+ const select=r=>{if(selection){selection.removeAllRanges();selection.addRange(r);}};
+ const block=()=>{let n=range.commonAncestorContainer.nodeType===1?range.commonAncestorContainer:range.commonAncestorContainer.parentElement;while(n&&n!==root&&!/^(P|DIV|H1|H2|H3|H4|LI|BLOCKQUOTE)$/.test(n.tagName))n=n.parentElement;return n&&n!==root?n:root;};
+ const wrap=(tag,styles={},attrs={})=>{const el=document.createElement(tag);Object.entries(styles).forEach(([k,v])=>el.style[k]=v);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));if(range.collapsed){el.textContent='\u200b';range.insertNode(el);const next=document.createRange();next.setStart(el.firstChild,1);next.collapse(true);select(next);return;}el.appendChild(range.extractContents());range.insertNode(el);const next=document.createRange();next.selectNodeContents(el);select(next);};
+ if(/^justify(Left|Center|Right|Full)$/.test(command)){block().style.textAlign=({justifyLeft:'left',justifyCenter:'center',justifyRight:'right',justifyFull:'justify'})[command];return true;}
+ if(command==='createLink'){const href=String(value||'').trim();if(!/^(https?:\/\/|mailto:|tel:|#)/i.test(href))return false;wrap('a',{}, {href,...(/^https?:/i.test(href)?{target:'_blank',rel:'noopener noreferrer'}:{})});return true;}
+ if(command==='bold'){wrap('strong');return true;}if(command==='italic'){wrap('em');return true;}if(command==='underline'){wrap('u');return true;}
+ if(command==='fontSize'){wrap('span',{fontSize:String(value||'16px')});return true;}
+ if(command==='fontName'){wrap('span',{fontFamily:String(value||'Arial')});return true;}
+ if(command==='foreColor'){const c=String(value||'');if(!/^#[0-9a-f]{3,8}$/i.test(c))return false;wrap('span',{color:c});return true;}
+ return false;
+}
 function individualTextToolbar(){
  let bar=$('individualTextToolbar');if(bar)return bar;
  bar=document.createElement('div');bar.id='individualTextToolbar';bar.className='cit-bar';bar.hidden=true;
@@ -1093,12 +1111,12 @@ function individualTextToolbar(){
  bar.addEventListener('pointerdown',e=>{if(e.target.closest('select,input'))capture();},true);
  bar.addEventListener('click',e=>{
   const cmd=e.target.closest('[data-inline-command]')?.dataset.inlineCommand;
-  if(cmd){restore();document.execCommand('styleWithCSS',false,true);document.execCommand(cmd,false);capture();return;}
+  if(cmd){restore();applySiteTextCommand(cmd,undefined,savedRange,individualTextEdit?.element);capture();return;}
   if(e.target.closest('[data-text-link]')){
    let u=(prompt('Adresse du lien (https://…, mailto:, tel:)')||'').trim();if(!u)return;
    if(/^www\./i.test(u))u='https://'+u;
    if(!/^(https?:\/\/|mailto:|tel:|#)/i.test(u)){alert('Adresse de lien invalide.');return;}
-   bar.querySelector('[data-it-href]').value=u;restore();document.execCommand('createLink',false,u);capture();return;
+   bar.querySelector('[data-it-href]').value=u;restore();applySiteTextCommand('createLink',u,savedRange,individualTextEdit?.element);capture();return;
   }
   if(e.target.closest('[data-inline-save]'))individualTextEdit?.finish(true);
   if(e.target.closest('[data-inline-delete]'))individualTextEdit?.remove();
@@ -1784,8 +1802,8 @@ function customInlineToolbar(){
  document.body.appendChild(bar);
  bar.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault();});
  bar.addEventListener('click',e=>{
-  const cmd=e.target.closest('[data-inline-command]')?.dataset.inlineCommand;if(cmd){document.execCommand('styleWithCSS',false,true);document.execCommand(cmd,false);customInlineMarkDirty();return;}
-  const align=e.target.closest('[data-inline-align]')?.dataset.inlineAlign;if(align){document.execCommand('styleWithCSS',false,true);document.execCommand('justify'+align,false);customInlineMarkDirty();return;}
+  const cmd=e.target.closest('[data-inline-command]')?.dataset.inlineCommand;if(cmd){applySiteTextCommand(cmd);customInlineMarkDirty();return;}
+  const align=e.target.closest('[data-inline-align]')?.dataset.inlineAlign;if(align){applySiteTextCommand('justify'+align);customInlineMarkDirty();return;}
   const add=e.target.closest('[data-inline-add]')?.dataset.inlineAdd;if(add){customInlineAdd(add);return;}
   if(e.target.closest('[data-inline-delete]')){customInlineDeleteSelected();return;}
   if(e.target.closest('[data-inline-save]'))customInlineSave();
@@ -1794,9 +1812,9 @@ function customInlineToolbar(){
  bar.addEventListener('change',e=>{
   const target=customInlineSelectedText();
   if(!target)return;
-  if(e.target.matches('[data-inline-font-size]')){document.execCommand('styleWithCSS',false,true);document.execCommand('fontSize',false,'7');target.querySelectorAll('font[size="7"]').forEach(n=>{n.removeAttribute('size');n.style.fontSize=e.target.value;});customInlineMarkDirty();}
-  if(e.target.matches('[data-inline-font]')){document.execCommand('styleWithCSS',false,true);document.execCommand('fontName',false,e.target.value);customInlineMarkDirty();}
-  if(e.target.matches('[data-inline-color]')){document.execCommand('styleWithCSS',false,true);document.execCommand('foreColor',false,e.target.value);customInlineMarkDirty();}
+  if(e.target.matches('[data-inline-font-size]')){applySiteTextCommand('fontSize',e.target.value);customInlineMarkDirty();}
+  if(e.target.matches('[data-inline-font]')){applySiteTextCommand('fontName',e.target.value);customInlineMarkDirty();}
+  if(e.target.matches('[data-inline-color]')){applySiteTextCommand('foreColor',e.target.value);customInlineMarkDirty();}
  });
  return bar;
 }
