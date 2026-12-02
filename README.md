@@ -38,6 +38,10 @@ Le contrôle des droits SQL de `anon` et du registre des migrations sur la base 
 
 Les tests automatisés ne remplacent pas une validation fonctionnelle réelle dans un navigateur. Un smoke test navigateur complet (création de réservation et chevauchement) reste à ajouter.
 
+## Données personnelles et assistant vocal
+
+Le registre technique des données envoyées par l'assistant vocal, des fournisseurs IA et des vérifications RGPD à terminer avant commercialisation est dans [docs/voice-assistant-data-map.md](docs/voice-assistant-data-map.md). Ce registre n'est pas une politique de confidentialité destinée aux utilisateurs.
+
 ## Déploiement
 
 Les changements poussés sur `main` déclenchent les workflows GitHub Actions configurés dans `.github/workflows/`. Le site principal est publié par GitHub Pages.
