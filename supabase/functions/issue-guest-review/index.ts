@@ -111,7 +111,7 @@ Deno.serve(async (req: Request) => {
       "annulation", "annule", "annulé", "option", "indisponible",
       "nemeconcerne", "ne me concerne pas"
     ]);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(checkout) || checkout > today
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkout) || checkout > today
         || String(booking.data.icalManaged || "").toLowerCase() === "true"
         || source.includes("ical") || excludedStatuses.has(status)) {
       return respond({ error: "Un avis ne peut être demandé qu'après un séjour réellement terminé." }, 409);
