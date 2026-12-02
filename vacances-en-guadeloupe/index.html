@@ -1680,6 +1680,8 @@ function renderCustomSiteBlocks(site){
    },true);
   });
  }
+ const editing=document.body.classList.contains('custom-inline-editing');
+ host.querySelectorAll('.custom-site-block-canvas').forEach(box=>{const txt=box.querySelector('[data-custom-text]');if(txt&&!editing)txt.removeAttribute('contenteditable');box.classList.toggle('custom-image-only',!!box.querySelector('.custom-site-block-image')&&(!txt||!txt.textContent.trim()));});
 }
 let customCanvasSelecting=false,customCanvasStart=null,customCanvasOverlay=null,customCanvasSelectionHandled=false;
 function openExistingCustomBlockInEditor(id,element){
@@ -1754,17 +1756,26 @@ function openCustomBlocksPreviewEditor(){customCanvasSelecting=true;document.bod
 let customInlineEditor={blocks:[],status:null,selectedId:null,dirty:false};
 function sanitizeCustomTextHtml(value){
  const doc=new DOMParser().parseFromString(String(value||''),'text/html');
- const allowed=new Set(['P','BR','B','STRONG','I','EM','U','S','UL','OL','LI','SPAN','H2','H3','H4','BLOCKQUOTE']);
+ const allowed=new Set(['P','BR','B','STRONG','I','EM','U','S','STRIKE','UL','OL','LI','SPAN','H2','H3','H4','BLOCKQUOTE','A','DIV','FONT']);
+ const fonts=new Set(['Arial','Georgia','Verdana','Tahoma','Times New Roman','Courier New']);
+ const color=v=>/^#[0-9a-f]{3,8}$/i.test(String(v||'').trim())?String(v).trim().toLowerCase():'';
  const clean=node=>Array.from(node.childNodes).map(n=>{
-  if(n.nodeType===3)return esc(n.nodeValue||'');
-  if(n.nodeType!==1)return '';
-  if(!allowed.has(n.tagName))return clean(n);
-  const style=n.getAttribute('style')||'',safeStyle=[];
-  for(const [prop,rx] of [['color',/^#[0-9a-f]{3,8}$/i],['font-size',/^(?:[8-9]|[1-7][0-9]|8[0-0])px$/],['font-family',/^(Arial|Georgia|Verdana|Tahoma|Times New Roman|Courier New)$/i],['text-align',/^(left|center|right|justify)$/]]){const m=style.match(new RegExp('(?:^|;)\\s*'+prop+'\\s*:\\s*([^;]+)','i'));if(m&&rx.test(m[1].trim()))safeStyle.push(prop+':'+m[1].trim());}
-  if(n.tagName==='BR')return '<br>';
-  return '<'+n.tagName.toLowerCase()+(safeStyle.length?' style="'+safeStyle.join(';')+'"':'')+'>'+clean(n)+'</'+n.tagName.toLowerCase()+'>';
- }).join('');
- return clean(doc.body);
+  if(n.nodeType===3)return esc(n.nodeValue||'');if(n.nodeType!==1)return '';
+  const tag=n.tagName;if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH'].includes(tag))return '';
+  if(!allowed.has(tag))return clean(n);if(tag==='BR')return '<br>';
+  const styles=[],s=n.style||{},c=color(s.color||n.getAttribute('color'));if(c)styles.push('color:'+c);
+  const size=String(s.fontSize||'').trim().match(/^(\d{1,2})px$/i);if(size&&+size[1]>=8&&+size[1]<=80)styles.push('font-size:'+Number(size[1])+'px');
+  const family=String(s.fontFamily||n.getAttribute('face')||'').replace(/["']/g,'').split(',')[0].trim();if(fonts.has(family))styles.push('font-family:'+family);
+  const align=String(s.textAlign||'').toLowerCase();if(/^(left|center|right|justify)$/.test(align))styles.push('text-align:'+align);
+  const weight=String(s.fontWeight||'').toLowerCase();if(weight==='bold'||weight==='bolder'||Number(weight)>=600)styles.push('font-weight:700');
+  if(s.fontStyle==='italic'||s.fontStyle==='oblique')styles.push('font-style:italic');
+  const dec=String(s.textDecorationLine||s.textDecoration||'').toLowerCase(),decorations=[];if(dec.includes('underline'))decorations.push('underline');if(dec.includes('line-through'))decorations.push('line-through');if(decorations.length)styles.push('text-decoration:'+decorations.join(' '));
+  const name=tag==='DIV'?'p':tag==='STRIKE'?'s':tag==='FONT'?'span':tag.toLowerCase();let attrs='';
+  if(tag==='A'){const href=String(n.getAttribute('href')||'').trim();if(!/^(https?:\/\/|mailto:|tel:)/i.test(href))return clean(n);attrs=' href="'+esc(href)+'"'+(/^https?:/i.test(href)?' target="_blank" rel="noopener noreferrer"':'');}
+  if(tag==='FONT'){const fc=color(n.getAttribute('color'));if(fc&&!styles.some(x=>x.startsWith('color:')))styles.push('color:'+fc);const ff=String(n.getAttribute('face')||'').trim();if(fonts.has(ff)&&!styles.some(x=>x.startsWith('font-family:')))styles.push('font-family:'+ff);const z={'1':10,'2':13,'3':16,'4':18,'5':24,'6':32,'7':48}[n.getAttribute('size')];if(z&&!styles.some(x=>x.startsWith('font-size:')))styles.push('font-size:'+z+'px');}
+  const inner=clean(n);if(!inner&&/^(span|b|strong|i|em|u|s|a)$/.test(name))return '';
+  return '<'+name+attrs+(styles.length?' style="'+styles.join(';')+'"':'')+'>'+inner+'</'+name+'>';
+ }).join('');return clean(doc.body);
 }
 function customInlineToolbar(){
  let bar=$('customInlineToolbar');if(bar)return bar;
