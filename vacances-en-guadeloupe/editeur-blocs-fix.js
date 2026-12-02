@@ -5,6 +5,10 @@
   if (window.__editeurBlocsFix) return;
   window.__editeurBlocsFix = true;
 
+  // Cet éditeur est réservé à l’aperçu privé du gestionnaire.
+  // Sur le site public, ne pas installer ses interactions ni ses outils de saisie.
+  if (new URLSearchParams(window.location.search).get('preview') !== '1') return;
+
   const SECTIONS = { hero: '.hero', intro: '.intro', listings: '.listings', destination: '.experience', contact: '.contact', footer: 'footer' };
   const FONTS = ['Arial', 'Georgia', 'Verdana', 'Tahoma', 'Times New Roman', 'Courier New'];
   const status = m => { const el = document.querySelector('#customInlineToolbar [data-inline-status]'); if (el) el.textContent = m; };
