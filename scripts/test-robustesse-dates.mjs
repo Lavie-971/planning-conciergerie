@@ -23,6 +23,6 @@ const dateInTimeZoneISO = new Function('date', 'timeZone', tzMatch[0] + '; retur
 assert.equal(dateInTimeZoneISO(new Date('2026-12-02T02:30:00Z'), 'America/Guadeloupe'), '2026-12-01');
 assert.equal(dateInTimeZoneISO(new Date('2026-12-02T06:30:00Z'), 'America/Guadeloupe'), '2026-12-02');
 
-assert.match(source, /function alert\\(message\\)\\{ showNotice\\(message\\); \\}/, 'les alertes natives sont remplacées par une modale PWA');
+assert.ok(source.includes('function alert(message){ showNotice(message); }'), 'les alertes natives sont remplacées par une modale PWA');
 assert.match(source, /function voiceContextAgenda[\s\S]*?dateInTimeZoneISO\(new Date\(\),'America\/Guadeloupe'\)/);
 console.log('Tests robustesse dates/fuseau : OK');
