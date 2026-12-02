@@ -32,3 +32,5 @@ assert.ok(
 console.log("Backup policy tests passed: daily schedule, 30-day retention, AES-256 encryption, GitHub + R2 copy, remote verification, and expiry cleanup.");
 
 assert.ok(!/^  push:/m.test(workflow), "editing the workflow must not launch an unnecessary production backup");
+assert.ok(workflow.includes("if: ${{ secrets.R2_ENDPOINT != '' ||"), "R2 validation must be skipped when no R2 secret is configured");
+assert.ok(workflow.includes("if: ${{ secrets.R2_ENDPOINT != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' && secrets.R2_BUCKET != '' }}"), "R2 upload must run only when every R2 secret is configured");
