@@ -8,6 +8,10 @@ const editor = readFileSync("vacances-en-guadeloupe/editeur-blocs-fix.js", "utf8
 const source = html + "\n" + app;
 const sitemap = readFileSync("sitemap.xml", "utf8");
 const robots = readFileSync("robots.txt", "utf8");
+const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
+const appPath = html.match(/src="\.\/assets\/js\/(app\.[^"]+\.js)"/)?.[1];
+assert.ok(appPath, "Script principal versionné absent");
+const mainApp = readFileSync("assets/js/" + appPath, "utf8");
 
 assert.match(html, /<link rel="canonical"/i, "Lien canonical absent");
 assert.match(html, /property="og:image"/i, "og:image absent");
@@ -27,6 +31,12 @@ for (const image of images) {
   assert.match(image, /\balt=/i, "Texte alternatif manquant sur une image : " + image.slice(0, 120));
 }
 assert.match(sitemap, /<urlset[\s>]/i, "sitemap.xml invalide ou vide");
+assert.equal(manifest.lang, "fr", "Langue du manifest absente");
+assert.equal(manifest.id, "./", "Identifiant stable du manifest absent");
+assert.ok(Array.isArray(manifest.shortcuts) && manifest.shortcuts.length >= 2, "Raccourcis PWA absents");
+assert.doesNotMatch(mainApp, /execCommand\s*\(/, "execCommand obsolète encore utilisé dans l’application");
+assert.equal((app.match(/function applySiteTextCommand\(/g) || []).length, 1, "La fonction de mise en forme doit être définie une seule fois");
+assert.doesNotMatch(editor, /const TAGS = new Set|function walk\(/, "Nettoyeur HTML redondant encore présent dans le correctif éditeur");
 assert.match(sitemap, /vacances-en-guadeloupe/i, "URL du site absente du sitemap");
 assert.match(robots, /Sitemap:\s*https:\/\/lavie-971\.github\.io\/planning-conciergerie\/sitemap\.xml/i, "Référence sitemap absente de robots.txt");
 
