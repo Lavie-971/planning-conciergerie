@@ -50,7 +50,7 @@ Ne jamais rejouer la baseline sur la base de production existante : elle représ
 
 ## Actualisation opérationnelle — 2 décembre 2026
 
-Le document ci-dessus décrit la transition initiale vers la baseline. Depuis, la production a reçu dix-huit migrations correctives supplémentaires : la base contient maintenant **19 migrations actives** (baseline + 18 suivis), tandis que les 58 migrations historiques restent archivées.
+Le document ci-dessus décrit la transition initiale vers la baseline. Depuis, la production a reçu dix-neuf migrations correctives supplémentaires : la base contient maintenant **20 migrations actives** (baseline + 18 suivis), tandis que les 58 migrations historiques restent archivées.
 
 La chaîne de suivi inclut désormais :
 - la création idempotente du trigger `auth.users.on_auth_user_created` appelant `public.handle_new_user()` ;
