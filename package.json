@@ -17,7 +17,8 @@
     "test:voice": "node --experimental-strip-types supabase/functions/voice-assistant/index.test.mjs",
     "test:sync-calendar-auth": "node --experimental-strip-types supabase/functions/sync-calendars/auth.test.mjs",
     "test:rate-limit-security": "node scripts/test-rate-limit-security.mjs",
-    "test:quality-security": "node scripts/test-quality-security-contracts.mjs"
+    "test:quality-security": "node scripts/test-quality-security-contracts.mjs",
+    "test:browser-bookings": "node scripts/test-browser-bookings.mjs"
   },
   "engines": {
     "node": ">=22"
