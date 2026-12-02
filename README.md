@@ -44,7 +44,7 @@ Le registre technique des données envoyées par l'assistant vocal, des fourniss
 
 ## Build et déploiement
 
-Le code source principal reste `assets/js/app.accessibility-20261202.js`. Le workflow **Build versioned application assets** le transforme avec esbuild (minification, sans changer ses dépendances globales), calcule un nom SHA-256, puis régénère automatiquement le `SHELL` du service worker depuis les scripts et feuilles de style réellement référencés dans `index.html` et `owner.html`. Il ouvre une proposition de build pour respecter la règle GitHub qui protège `main` ; le build est testé avant publication. Le fichier source reste conservé pour les futures modifications.
+Le code source principal reste `assets/js/app.accessibility-20261202.js`. Le workflow **Build versioned application assets** le transforme avec esbuild (minification, sans changer ses dépendances globales), calcule un nom SHA-256, puis régénère automatiquement le `SHELL` du service worker depuis les scripts et feuilles de style réellement référencés dans `index.html` et `owner.html`. Il prépare une branche `build/app-assets-*` pour respecter la règle GitHub qui protège `main` ; le build est testé avant publication. Le paramètre GitHub qui autoriserait Actions à créer lui-même une PR est désactivé : la PR doit donc être ouverte via GitHub (ou l'intégration ChatGPT) avant fusion. Le fichier source reste conservé pour les futures modifications.
 
 Les changements validés sur `main` déclenchent GitHub Pages. Le build esbuild utilise une version épinglée et ne nécessite aucune dépendance ajoutée à l'application au runtime.
 
