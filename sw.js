@@ -1,7 +1,12 @@
 // Service worker : permet d'ouvrir l'app sans connexion (fichiers mis en cache).
 // Les données, elles, sont gardées par l'app dans le navigateur et synchronisées au retour du réseau.
-const CACHE = 'conciergerie-v67';
-const SHELL = ['./', './index.html', './assets/css/app.20261202-1.css', './assets/js/app.20261202-2.js', './assets/js/app.financial-calculations.20261202-1.js', './assets/js/app.bootstrap.20261202-1.js', './assets/js/owner.20261202-2.js', './manifest.json', './icon-192.png', './icon-512.png'];
+const SHELL = ['./', './index.html', './assets/css/app.e854cd6aff72.css', './assets/js/app.8ef87354646f.js', './assets/js/app.financial-calculations.37d331782b58.js', './assets/js/app.bootstrap.7bbaaefc9115.js', './assets/js/app.updates.00a947fd73d9.js', './assets/js/owner.20261202-2.js', './manifest.json', './icon-192.png', './icon-512.png'];
+function cacheFingerprint(){
+  let hash=2166136261;
+  for(const char of SHELL.join('|')){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}
+  return (hash>>>0).toString(36);
+}
+const CACHE = 'conciergerie-' + cacheFingerprint();
 
 function isSensitiveRequest(req, url) {
   if (url.pathname.includes('/avis/')) return true;
@@ -13,7 +18,11 @@ function isSensitiveRequest(req, url) {
 }
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Laisse l'ancienne version active jusqu'au choix explicite de l'utilisateur.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
+});
+self.addEventListener('message', e => {
+  if(e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 self.addEventListener('activate', e => {
   e.waitUntil(
