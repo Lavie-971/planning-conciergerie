@@ -27,12 +27,9 @@ await writeFile(outputPath, output);
 
 const indexPath = path.join(root, "index.html");
 let index = await readFile(indexPath, "utf8");
-const sourceTag = new RegExp(
-  `(<script\\s+src=["']\\./assets/js/)${sourceNames[0].replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}(["']\\s*>\\s*</script>)`,
-  "g",
-);
+const sourceTag = /<script\\s+src=["'](\\.\\/assets\\/js\\/app\\.accessibility-[^"']+\\.js)["']\\s*>\\s*<\\/script>/;
 assert.ok(sourceTag.test(index), "index.html doit référencer le fichier source principal avant build.");
-index = index.replace(sourceTag, `$1${outputName}$2`);
+index = index.replace(sourceTag, (tag, src) => tag.replace(src, `./assets/js/${outputName}`));
 await writeFile(indexPath, index);
 
 const ownerHtml = await readFile(path.join(root, "owner.html"), "utf8");
