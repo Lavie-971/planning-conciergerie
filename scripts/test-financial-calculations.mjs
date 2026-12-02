@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import financial from "../assets/js/app.financial-calculations.20261202-1.js";
+import financial from "../assets/js/app.financial-calculations.37d331782b58.js";
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+" !== "+b);
 assert.equal(financial.getNights({checkin:"2024-02-28",checkout:"2024-03-01"}),2);
 assert.equal(financial.getNights({checkin:"2024-02-30",checkout:"2024-03-01"}),0);
