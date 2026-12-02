@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const source = readFileSync('assets/js/app.94607a853abf.js', 'utf8');
+const source = readFileSync('assets/js/app.513ecb076e49.js', 'utf8');
 const parseMatch = source.match(/function parseISO\(s\)\{[\s\S]*?\n\}/);
 assert.ok(parseMatch, 'parseISO doit exister');
 const parseISO = new Function('s', parseMatch[0] + '; return parseISO(s);');
@@ -31,3 +31,5 @@ assert.ok(source.includes('function askConfirm(message)'), 'les confirmations ut
 assert.ok(source.includes('function askText(message'), 'les saisies utilisent la modale PWA');
 assert.equal(source.includes('window.prompt('), false, 'aucun prompt natif restant');
 assert.equal(source.includes('window.confirm('), false, 'aucun confirm natif restant');
+
+assert.ok(source.includes('function reportNonFatalError(error)'), 'les erreurs récupérées sont journalisées');
