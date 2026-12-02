@@ -1,53 +1,64 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const allowedOrigins = new Set([
+  "https://lavie-971.github.io",
+  ...(Deno.env.get("PUBLIC_SITE_ALLOWED_ORIGINS") || "")
+    .split(",").map((origin) => origin.trim()).filter(Boolean),
+]);
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") || "";
+  return {
+    ...(allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" } : {}),
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+}
+const json = (body: unknown, status = 200, req?: Request) =>
+  new Response(JSON.stringify(body), { status, headers: { ...(req ? corsHeaders(req) : {}), "Content-Type": "application/json" } });
 const hash = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
 };
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
+  const respond = (body: unknown, status = 200) => respond(body, status, req);
+  const origin = req.headers.get("Origin") || "";
+  if (origin && !allowedOrigins.has(origin)) return respond({ error: "Origine non autorisée." }, 403);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
+  if (req.method !== "POST") return respond({ error: "Méthode non autorisée." }, 405);
   try {
     const authHeader = req.headers.get("Authorization") || "";
     const jwt = authHeader.replace(/^Bearer\s+/i, "");
-    if (!jwt) return json({ error: "Connexion requise." }, 401);
+    if (!jwt) return respond({ error: "Connexion requise." }, 401);
     const url = Deno.env.get("SUPABASE_URL")!;
     const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const authClient = createClient(url, anon, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false } });
     const { data: authData, error: authError } = await authClient.auth.getUser(jwt);
-    if (authError || !authData.user) return json({ error: "Session invalide." }, 401);
-    const body = await req.json();
+    if (authError || !authData.user) return respond({ error: "Session invalide." }, 401);
+    const body = await req.respond();
     const bookingId = String(body.booking_id || "").trim();
-    if (!bookingId || bookingId.length > 200) return json({ error: "Réservation invalide." }, 400);
+    if (!bookingId || bookingId.length > 200) return respond({ error: "Réservation invalide." }, 400);
 
     const admin = createClient(url, service, { auth: { persistSession: false } });
     const { data: profile, error: profileError } = await admin.from("user_profiles")
       .select("status").eq("user_id", authData.user.id).maybeSingle();
     if (profileError) throw profileError;
-    if (!profile || profile.status !== "approved") return json({ error: "Compte non autorisé." }, 403);
+    if (!profile || profile.status !== "approved") return respond({ error: "Compte non autorisé." }, 403);
     const { data: booking, error: bookingError } = await admin.from("bookings")
       .select("id,data").eq("id", bookingId).eq("user_id", authData.user.id).eq("deleted", false).maybeSingle();
-    if (bookingError || !booking?.data) return json({ error: "Réservation introuvable pour ce compte." }, 404);
+    if (bookingError || !booking?.data) return respond({ error: "Réservation introuvable pour ce compte." }, 404);
 
     const apartmentId = String(booking.data.apartmentId || "");
-    if (!apartmentId) return json({ error: "Logement introuvable sur cette réservation." }, 400);
+    if (!apartmentId) return respond({ error: "Logement introuvable sur cette réservation." }, 400);
     const { data: listing, error: listingError } = await admin.from("public_listings")
       .select("id").eq("user_id", authData.user.id).eq("apartment_id", apartmentId).maybeSingle();
-    if (listingError || !listing) return json({ error: "Aucune fiche publique n'est associée à ce logement." }, 404);
+    if (listingError || !listing) return respond({ error: "Aucune fiche publique n'est associée à ce logement." }, 404);
 
     const { data: existingReview, error: existingReviewError } = await admin.from("guest_reviews")
       .select("id").eq("user_id", authData.user.id).eq("booking_id", bookingId).maybeSingle();
     if (existingReviewError) throw existingReviewError;
-    if (existingReview) return json({ error: "Un avis a déjà été enregistré pour ce séjour." }, 409);
+    if (existingReview) return respond({ error: "Un avis a déjà été enregistré pour ce séjour." }, 409);
 
     const random = new Uint8Array(32);
     crypto.getRandomValues(random);
@@ -66,9 +77,16 @@ Deno.serve(async (req: Request) => {
       booking_id: bookingId, guest_name: guestName, expires_at: expiresAt
     });
     if (insertError) throw insertError;
-    return json({ url: "https://lavie-971.github.io/planning-conciergerie/avis/?token=" + token });
+    const reviewPageUrl = Deno.env.get("GUEST_REVIEW_PAGE_URL")
+      || "https://lavie-971.github.io/planning-conciergerie/avis/";
+    const reviewUrl = new URL(reviewPageUrl);
+    if (reviewUrl.protocol !== "https:" || reviewUrl.search || reviewUrl.hash) {
+      throw new Error("GUEST_REVIEW_PAGE_URL doit être une URL HTTPS sans paramètres.");
+    }
+    reviewUrl.searchParams.set("token", token);
+    return respond({ url: reviewUrl.toString() });
   } catch (error) {
     console.error("issue-guest-review:", error);
-    return json({ error: "Impossible de préparer le lien d'avis pour le moment." }, 500);
+    return respond({ error: "Impossible de préparer le lien d'avis pour le moment." }, 500);
   }
 });
