@@ -1,6 +1,6 @@
 // Service worker : permet d'ouvrir l'app sans connexion (fichiers mis en cache).
 // Les données, elles, sont gardées par l'app dans le navigateur et synchronisées au retour du réseau.
-const SHELL = ["./","./index.html","./owner.html","./manifest.json","./icon-192.png","./icon-512.png","./assets/js/app.bootstrap.7bbaaefc9115.js","./assets/js/app.financial-calculations.37d331782b58.js","./assets/js/app.bundle.9add5af38437.js","./assets/js/app.updates.00a947fd73d9.js","./assets/js/app.mfa.20261202.js","./assets/css/app.accessibility-20261202.css","./assets/js/owner.20261202-2.js"];
+const SHELL = ["./","./index.html","./owner.html","./manifest.json","./icon-192.png","./icon-512.png","./assets/js/app.bootstrap.7bbaaefc9115.js","./assets/js/app.financial-calculations.37d331782b58.js","./assets/js/app.bundle.9add5af38437.js","./assets/js/app.updates.00a947fd73d9.js","./assets/js/app.mfa.20261202-v2.js","./assets/css/app.accessibility-20261202.css","./assets/js/owner.20261202-2.js"];
 function cacheFingerprint(){
   let hash=2166136261;
   for(const char of SHELL.join('|')){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}
