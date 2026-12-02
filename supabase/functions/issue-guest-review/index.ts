@@ -20,6 +20,42 @@ const hash = async (value: string) => {
   return Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
 };
 
+
+function decodeVerifiedJwtClaims(token: string): Record<string, unknown> {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) throw new Error("JWT payload absent");
+    const b64 = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error("Session JWT invalide.");
+  }
+}
+
+// /auth/v1/user retourne les facteurs de l'utilisateur connecté.
+// L'appel est fait avec le JWT utilisateur, jamais avec la clé service.
+// Le JWT doit déjà avoir été vérifié par getUser() ou par la passerelle verify_jwt.
+async function mfaSessionAllowed(supabaseUrl: string, anonKey: string, token: string): Promise<boolean> {
+  const claims = decodeVerifiedJwtClaims(token);
+  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    method: "GET",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Impossible de vérifier les facteurs MFA.");
+  const user = await response.json();
+  const factors = Array.isArray(user?.factors) ? user.factors : [];
+  const hasVerifiedFactor = factors.some((factor: any) => factor?.status === "verified");
+  const aal = typeof claims.aal === "string" ? claims.aal : "aal1";
+  return !hasVerifiedFactor || aal === "aal2";
+}
+
 Deno.serve(async (req: Request) => {
   const respond = (body: unknown, status = 200) => json(body, status, req);
   const origin = req.headers.get("Origin") || "";
@@ -38,13 +74,12 @@ Deno.serve(async (req: Request) => {
     if (authError || !authData.user) return respond({ error: "Session invalide." }, 401);
 
     // L'émission d'un lien d'avis est une action du gérant : AAL2 si MFA vérifié.
-    const { data: assurance, error: assuranceError } =
-      await authClient.auth.mfa.getAuthenticatorAssuranceLevel(jwt);
-    if (assuranceError || !assurance) {
-      return respond({ error: "Vérification multifacteur impossible." }, 403);
-    }
-    if (assurance.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
-      return respond({ error: "Veuillez confirmer votre authentification à deux facteurs." }, 403);
+    try {
+      if (!await mfaSessionAllowed(url, anon, jwt)) {
+        return respond({ error: "Veuillez confirmer votre authentification à deux facteurs." }, 403);
+      }
+    } catch {
+      return respond({ error: "Vérification multifacteur impossible." }, 503);
     }
 
     const body = await req.json();
