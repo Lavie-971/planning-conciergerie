@@ -11,6 +11,18 @@
   function readSession() {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (_) { return null; }
   }
+  // Bloque l'affichage dès le début du chargement lorsqu'une session existante doit être contrôlée.
+  if (readSession() && readSession().access_token) document.documentElement.style.visibility = 'hidden';
+
+  function jwtAal(token) {
+    try {
+      const payload = token.split('.')[1];
+      const b64 = payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '=');
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const claims = JSON.parse(new TextDecoder().decode(bytes));
+      return typeof claims.aal === 'string' ? claims.aal : 'aal1';
+    } catch (_) { throw new Error('Session de connexion invalide.'); }
+  }
   function saveAuthSession(data) {
     if (!data || !data.access_token || !data.refresh_token) return;
     const old = readSession() || {};
@@ -121,6 +133,66 @@
     }
     return Array.isArray(data.factors) ? data.factors : [];
   }
+
+  function showStartupLock(message) {
+    document.documentElement.style.visibility = '';
+    let overlay = document.getElementById('mfaStartupLock');
+    if (overlay) overlay.remove();
+    overlay = document.createElement('div');
+    overlay.id = 'mfaStartupLock';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:20000;background:var(--bg,#f7f8f6);color:var(--ink,#17252d);display:flex;align-items:center;justify-content:center;padding:20px;';
+    const card = document.createElement('div');
+    card.style.cssText = 'width:min(420px,100%);padding:24px;border:1px solid var(--line,#ddd);border-radius:14px;background:var(--surface,#fff);box-shadow:0 12px 40px #0002;text-align:center;';
+    const title = document.createElement('h2');
+    title.textContent = '🔐 Vérification de sécurité requise';
+    title.style.cssText = 'font-size:19px;margin:0 0 10px;';
+    const detail = document.createElement('p');
+    detail.textContent = message || 'La double authentification doit être confirmée avant d’ouvrir Planning Conciergerie.';
+    detail.style.cssText = 'font-size:13px;line-height:1.5;margin:0 0 18px;';
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.className = 'btn primary'; retry.textContent = 'Réessayer';
+    retry.style.cssText = 'width:100%;margin-bottom:8px;';
+    retry.addEventListener('click', () => {
+      overlay.remove();
+      document.documentElement.style.visibility = 'hidden';
+      enforceStoredSessionMfa();
+    });
+    const logout = document.createElement('button');
+    logout.type = 'button'; logout.className = 'btn'; logout.textContent = 'Se déconnecter';
+    logout.style.cssText = 'width:100%;';
+    logout.addEventListener('click', () => {
+      try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+      window.location.reload();
+    });
+    card.append(title, detail, retry, logout);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+  }
+
+  async function enforceStoredSessionMfa() {
+    const stored = readSession();
+    if (!stored || !stored.access_token) {
+      document.documentElement.style.visibility = '';
+      return;
+    }
+    try {
+      const session = await freshSession();
+      const factors = await listUserFactors(session.access_token);
+      const factor = factors.find(f => f.status === 'verified');
+      if (factor && jwtAal(session.access_token) !== 'aal2') {
+        const purpose = factor.factor_type === 'phone'
+          ? 'Saisis le code reçu par SMS pour terminer la connexion.'
+          : 'Ouvre ton application d’authentification et saisis le code à 6 chiffres.';
+        await completeChallenge(session.access_token, factor.id, purpose);
+        window.location.reload();
+        return;
+      }
+      document.documentElement.style.visibility = '';
+    } catch (error) {
+      showStartupLock(error && error.message ? error.message : 'Impossible de confirmer la double authentification.');
+    }
+  }
+
   async function activeTotp(token) {
     const factors = await listUserFactors(token);
     return factors.find(f => f.factor_type === 'totp' && f.status === 'verified') || null;
@@ -298,7 +370,11 @@
     observer.observe(modal, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
     renderStatus();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installPanel);
-  else installPanel();
+  function bootMfa() {
+    installPanel();
+    enforceStoredSessionMfa();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootMfa, { once: true });
+  else bootMfa();
   window.addEventListener('storage', event => { if (event.key === SESSION_KEY) renderStatus(); });
 })();
