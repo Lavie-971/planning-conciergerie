@@ -5,22 +5,23 @@ import { runInNewContext } from "node:vm";
 const source = readFileSync("sw.js", "utf8");
 const indexHtml = readFileSync("index.html", "utf8");
 const ownerHtml = readFileSync("owner.html", "utf8");
-const shellMatch = source.match(/const SHELL = \\[(.*?)\\];/s);
-assert.ok(shellMatch, "le service worker doit déclarer son shell");
-const shell = [...shellMatch[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-const localAssets = (html) => [
-  ...[...html.matchAll(/<script\\b[^>]*\\bsrc=["']([^"']+)["']/gi)].map((match) => match[1]),
-  ...[...html.matchAll(/<link\\b[^>]*\\brel=["']stylesheet["'][^>]*\\bhref=["']([^"']+)["']/gi)].map((match) => match[1]),
-].filter((asset) => asset.startsWith("./assets/"));
+const shellSource = source.split("const SHELL = [")[1]?.split("];")[0];
+assert.ok(shellSource, "le service worker doit déclarer son shell");
+const shell = [...shellSource.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+const localAssets = (html) => {
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map((match) => match[1]);
+  const styles = [...html.matchAll(/<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["']([^"']+)["']/gi)].map((match) => match[1]);
+  return [...scripts, ...styles].filter((asset) => asset.startsWith("./assets/"));
+};
 for (const asset of localAssets(indexHtml)) {
   assert.ok(shell.includes(asset), `le shell doit précacher la ressource réellement chargée par index.html : ${asset}`);
 }
 for (const asset of localAssets(ownerHtml)) {
   assert.ok(shell.includes(asset), `le shell doit précacher la ressource de l'espace propriétaire : ${asset}`);
 }
-assert.ok(!shell.some((asset) => /app\\.(?:245105cfd675|e854cd6aff72)\\./.test(asset)), "aucun ancien bundle principal ne doit rester dans le shell");
-assert.match(source, /\\/assets\\/\\(\\?:css\\|js\\)\\/\\(\\?:app\\(\\?:\\.\\[a-z-\\]\\+\\)\\?\\|owner\\)\\.\\[a-f0-9\\]\\{12\\}\\\\.\\(\\?:css\\|js\\)\\$/i, "le cache-first doit être réservé aux vrais noms hashés");
-assert.doesNotMatch(source, /app\\.\\[A-Za-z0-9._-\\]\\+/, "un nom daté ne doit pas être considéré comme immuable");
+assert.ok(!shell.some((asset) => /app\.(?:245105cfd675|e854cd6aff72)\./.test(asset)), "aucun ancien bundle principal ne doit rester dans le shell");
+assert.ok(source.includes("const isVersionedAsset = /\\\\/assets\\\\/(?:css|js)\\\\/(?:app(?:\\\\.[a-z-]+)?|owner)\\\\.[a-f0-9]{12}\\\\.(?:css|js)$/i.test(url.pathname);"), "le cache-first doit être réservé aux vrais noms hashés");
+assert.ok(!source.includes("app\\\\.[A-Za-z0-9._-]+"), "un nom daté ne doit pas être considéré comme immuable");
 const handlers = {};
 const deleted = [];
 const cached = [];
