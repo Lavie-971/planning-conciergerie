@@ -2,7 +2,7 @@
 
 Projet : `planning-conciergerie` (`pezxvjollptmwmadykfk`). État relevé le 30 novembre 2026.
 
-**58 migrations historiques conservées sans modification dans `supabase/migrations-archive/legacy/`; une seule baseline active : `20261130150000_baseline_current_application_schema.sql`.** Le registre de production a été basculé le 30 novembre 2026 et contient désormais uniquement la version `20261130150000`. Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
+**58 migrations historiques conservées sans modification dans `supabase/migrations-archive/legacy/`.** La base utilise la baseline `20261130150000_baseline_current_application_schema.sql`, suivie de migrations complémentaires versionnées. La migration `20261202082355_owner_portal_commission_mode.sql` transmet désormais le mode de commission explicite au portail propriétaire. Les migrations historiques ont été récupérées depuis les tableaux `statements` conservés par PostgreSQL ; elles n'ont pas été rejouées sur la base de production.
 
 | Version | Nom enregistré dans Supabase | Source SQL |
 |---|---|---|
