@@ -5175,7 +5175,8 @@ function renderSummary(){
   const monthEndExclISO = addDaysISO(monthStartISO, nDays);
 
   let occupiedNights = 0;
-  let revenue = window.FinancialCalculations.calculatePeriod(bookings,currentYear,currentMonth).revenue;
+  const periodFinancials = window.FinancialCalculations.calculatePeriod(bookings,currentYear,currentMonth);
+  let revenue = periodFinancials.revenue;
   let arrivals = 0;
   let myCommission = 0;
   let myServices = 0;
@@ -5214,6 +5215,13 @@ function renderSummary(){
     <div class="card" style="border-color:var(--accent);"><div class="label">Avances restantes</div><div class="value" style="color:var(--accent);">${maskEuro(Math.round(advancesTotal*100)/100)}</div></div>
     <div class="card" style="border-color:var(--accent);background:var(--accent-soft);"><div class="label">💰 Total gagné (mois)</div><div class="value" style="color:var(--accent-dark);font-size:22px;">${maskEuro(Math.round((myCommission+myServices)*100)/100)}</div></div>
   `;
+  const financialWarning = document.getElementById("financialWarning");
+  if(financialWarning){
+    financialWarning.hidden = periodFinancials.incomplete === 0;
+    financialWarning.textContent = periodFinancials.incomplete
+      ? `⚠️ ${periodFinancials.incomplete} réservation(s) confirmée(s) sans montant total renseigné sur la période affichée. Elles sont exclues des revenus calculés. Ouvrez ces réservations pour compléter leur montant.`
+      : "";
+  }
 }
 
 /* ---------------- statistiques par logement ---------------- */
