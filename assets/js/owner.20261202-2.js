@@ -629,7 +629,6 @@ async function fetchOwnerYear(year){
   if(!response.ok)throw new Error(result.message||result.details||'Lien invalide ou expiré.');
   if(!result.apartments||!result.apartments.length)throw new Error('Aucun logement associé à ce lien.');
   result.apartments.forEach(a=>{
-    a.bookings=(a.bookings||[]).filter(b=>String(b.status||'').toLowerCase()!=='nemeconcerne');
   });
   return result;
 }
