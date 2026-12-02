@@ -148,6 +148,32 @@ const RESPONSE_REQUIRED = Object.keys(RESPONSE_PROPERTIES).filter((k) => k !== "
 /** Identifiant utilisateur lu dans le JWT. La signature est déjà vérifiée par
  *  la passerelle (verify_jwt = true) : on évite ainsi un aller-retour réseau
  *  vers /auth/v1/user avant chaque commande vocale. */
+
+async function mfaSessionAllowed(supabaseUrl: string, anonKey: string, token: string): Promise<boolean> {
+  let claims: Record<string, unknown>;
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) throw new Error("JWT payload absent");
+    const b64 = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    claims = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error("Session JWT invalide.");
+  }
+  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    method: "GET",
+    headers: { apikey: anonKey, Authorization: `Bearer ${token}`, Accept: "application/json" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Impossible de vérifier les facteurs MFA.");
+  const user = await response.json();
+  const factors = Array.isArray(user?.factors) ? user.factors : [];
+  const hasVerifiedFactor = factors.some((factor: any) => factor?.status === "verified");
+  const aal = typeof claims.aal === "string" ? claims.aal : "aal1";
+  return !hasVerifiedFactor || aal === "aal2";
+}
+
 export function jwtSubject(authorization: string): string | null {
   try {
     const token = authorization.replace(/^Bearer\s+/i, "");
@@ -537,6 +563,7 @@ export async function handler(req: Request): Promise<Response> {
     return json({ error: "Authentification requise." }, 401);
   }
   const userId = jwtSubject(authorization);
+  const token = authorization.replace(/^Bearer\\s+/i, "");
   if (!userId) {
     return json({ error: "Session invalide. Reconnecte-toi." }, 401);
   }
@@ -552,6 +579,16 @@ export async function handler(req: Request): Promise<Response> {
     console.error("Configuration Supabase absente pour voice-assistant.");
     return json({ error: "Service momentanément indisponible." }, 503);
   }
+  // Les commandes vocales peuvent lire et modifier les données privées : MFA si facteur vérifié.
+  try {
+    if (!await mfaSessionAllowed(supabaseUrl, supabaseKey, token)) {
+      return json({ error: "Veuillez confirmer votre authentification à deux facteurs." }, 403);
+    }
+  } catch (mfaError) {
+    console.error("Vérification MFA voice-assistant impossible.", mfaError);
+    return json({ error: "Vérification multifacteur impossible." }, 503);
+  }
+
 
   try {
     const profileResponse = await fetch(
