@@ -4,14 +4,15 @@
   "private": true,
   "description": "Application web de gestion de conciergerie locative",
   "scripts": {
-    "test": "npm run test:public-booking-errors && npm run test:robustesse-dates && npm run test:contracts && npm run test:service-worker && npm run test:html && npm run test:avis-csp && npm run test:vacances",
+    "test": "npm run test:backup-policy && npm run test:public-booking-errors && npm run test:robustesse-dates && npm run test:contracts && npm run test:service-worker && npm run test:html && npm run test:avis-csp && npm run test:vacances",
     "test:robustesse-dates": "node scripts/test-robustesse-dates.mjs",
     "test:contracts": "node scripts/check-core-contracts.mjs",
     "test:service-worker": "node scripts/test-service-worker.mjs",
     "test:html": "node scripts/check-inline-scripts.mjs index.html owner.html vacances-en-guadeloupe/index.html avis/index.html",
     "test:avis-csp": "node scripts/check-avis-csp.mjs",
     "test:vacances": "node scripts/test-vacances-seo.mjs",
-    "test:public-booking-errors": "node scripts/test-public-booking-errors.mjs"
+    "test:public-booking-errors": "node scripts/test-public-booking-errors.mjs",
+    "test:backup-policy": "node scripts/test-backup-policy.mjs"
   },
   "engines": {
     "node": ">=22"
