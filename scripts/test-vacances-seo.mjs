@@ -20,7 +20,7 @@ assert.doesNotMatch(source + editor, /execCommand\s*\(/, "execCommand obsolète 
 assert.doesNotMatch(html, /script-src[^;]*unsafe-inline/i, "unsafe-inline ne doit pas être autorisé pour les scripts");
 assert.match(html, /src="\.\/site\.20261202\.js"/, "Le script public externalisé est absent");
 
-const images = [...html.matchAll(/<img\b[^>]*>/gi)].map(match => match[0]);
+const images = [...source.matchAll(/<img\b[^>]*>/gi)].map(match => match[0]);
 assert.ok(images.length >= 5, "Les balises image attendues sont absentes");
 for (const image of images) {
   assert.match(image, /\bloading=["'](?:lazy|eager)["']/i, "Attribut loading manquant sur une image : " + image.slice(0, 120));
