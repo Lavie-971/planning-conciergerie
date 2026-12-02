@@ -29,5 +29,5 @@ console.log('Tests robustesse dates/fuseau : OK');
 
 assert.ok(source.includes('function askConfirm(message)'), 'les confirmations utilisent la modale PWA');
 assert.ok(source.includes('function askText(message'), 'les saisies utilisent la modale PWA');
-assert.equal((source.match(/window\\.prompt\\s*\\(/g)||[]).length, 0, 'aucun prompt natif restant');
-assert.equal((source.match(/window\\.confirm\\s*\\(/g)||[]).length, 0, 'aucun confirm natif restant');
+assert.equal(source.includes('window.prompt('), false, 'aucun prompt natif restant');
+assert.equal(source.includes('window.confirm('), false, 'aucun confirm natif restant');
