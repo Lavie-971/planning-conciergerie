@@ -63,8 +63,13 @@ const context = JSON.parse(buildGroqContext({
   logements: [{ id: "a1", name: "Villa" }],
   reservations, agenda: [], statuts: [], origines: []
 }));
-assert.ok(JSON.stringify(context).length <= 9000);
+assert.ok(JSON.stringify(context).length <= 14000);
 assert.ok(context.reservations.length > 0);
-assert.ok(GROQ_SYSTEM_PROMPT.length < 9000, "le prompt Groq doit rester compact et sous le plafond de contexte prévu");
+assert.equal(context.reservations[0].id, "b0", "le début de la liste reste représenté");
+assert.equal(context.reservations.at(-1).id, "b99", "les réservations lointaines en fin de liste restent représentées");
+assert.equal(context.couverture.reservations.total, 100);
+assert.equal(context.couverture.reservations.inclus, context.reservations.length);
+assert.equal(context.couverture.reservations.tronque, context.reservations.length < 100);
+assert.ok(GROQ_SYSTEM_PROMPT.length < 9000, "le prompt Groq doit rester compact");
 
 console.log("Tests assistant vocal : 4 groupes de vérifications réussis.");
