@@ -30,7 +30,7 @@ Les réglages JWT sont enregistrés dans [config.toml](config.toml). Les version
 
 ## Migrations
 
-- Le dossier actif contient la baseline et six migrations correctives : `20261130150000`, `20261202082355`, `20261202093114`, `20261202094758`, `20261202102652`, `20261202103454` et `20261202130000`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
+- Le dossier actif contient la baseline et six migrations correctives : `20261130150000`, `20261202082355`, `20261202093114`, `20261202094758`, `20261202102652`, `20261202103454` et `20261202121712`. Les 58 migrations historiques sont conservées dans `migrations-archive/legacy/`.
 - La production référence les sept versions actives dans `supabase_migrations.schema_migrations`.
 - Les fichiers historiques ont été récupérés depuis les tableaux `statements` de l'ancien registre et conservés sans modification ; ils ne sont pas rejoués.
 - Une migration historique porte un nom de fichier incohérent : `20261129224033_20261130100000_secure_public_listings_view.sql`. Sa version enregistrée est `20261129224033`. Le fichier est conservé tel quel dans l'archive.
@@ -76,7 +76,7 @@ Le workflow [Supabase backup connection check](../.github/workflows/supabase-bac
 
 ## Vérification des privilèges anonymes
 
-La migration `20261202130000_restrict_public_default_privileges.sql` retire les droits par défaut `anon` et `authenticated` sur les futures tables, séquences et fonctions du schéma `public`. Elle retire également à `anon` les droits directs sur les séquences existantes, sans supprimer les lectures publiques explicitement accordées aux vues et colonnes nécessaires au site.
+La migration `20261202121712_restrict_public_default_privileges.sql` retire les droits par défaut `anon` et `authenticated` sur les futures tables, séquences et fonctions du schéma `public`. Elle retire également à `anon` les droits directs sur les séquences existantes, sans supprimer les lectures publiques explicitement accordées aux vues et colonnes nécessaires au site.
 
 
 **Limite identifiée :** le rôle de création `supabase_admin` conserve encore ses propres ACL par défaut permissives dans le schéma `public`. La connexion d'administration utilisée ici n'a pas le droit de modifier les privilèges par défaut de ce rôle (PostgreSQL renvoie `permission denied to change default privileges`). La migration a donc durci les créations effectuées par `postgres`, et le contrôle vérifie les droits effectifs actuels de `anon`, mais cette ACL gérée par `supabase_admin` reste à faire examiner avec un accès disposant des droits sur ce rôle. Ne pas considérer ce point comme entièrement résolu.
