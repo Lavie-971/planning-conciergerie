@@ -107,13 +107,10 @@ Deno.serve(async (req: Request) => {
     const today = ["year", "month", "day"].map((part) =>
       guadeloupeParts.find((item) => item.type === part)?.value || ""
     ).join("-");
-    const excludedStatuses = new Set([
-      "annulation", "annule", "annulé", "option", "indisponible",
-      "nemeconcerne", "ne me concerne pas"
-    ]);
+    const eligibleStatuses = new Set(["arrhes", "paye"]);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(checkout) || checkout > today
         || String(booking.data.icalManaged || "").toLowerCase() === "true"
-        || source.includes("ical") || excludedStatuses.has(status)) {
+        || source.includes("ical") || !eligibleStatuses.has(status)) {
       return respond({ error: "Un avis ne peut être demandé qu'après un séjour réellement terminé." }, 409);
     }
     const { data: listing, error: listingError } = await admin.from("public_listings")
