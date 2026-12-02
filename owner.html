@@ -32,7 +32,7 @@ button{transition:background .18s ease,transform .18s ease}
 .intro{background:#fff;border:1px solid #E1E9E3;border-left:4px solid #82A995;border-radius:15px;padding:23px;margin-bottom:15px;box-shadow:0 5px 18px rgba(35,70,54,.045)}
 .intro h2{font-family:Georgia,serif;font-weight:normal;color:#37695a;margin:0 0 5px;font-size:23px}
 .address{font-size:13px;color:#89948d;margin:0}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:15px 0 20px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:15px 0 20px}
 .kpi{position:relative;background:#fff;border:1px solid #DFE8E1;border-top:4px solid #83A995;border-radius:15px;padding:18px;min-width:0;box-shadow:0 5px 16px rgba(35,70,54,.055)}
 .kpi:nth-child(2){border-top-color:#7896B0}
 .kpi:nth-child(3){border-top-color:#C39A61}
@@ -95,6 +95,10 @@ details[open] summary:after{content:"−"}
 .heat-label{font-size:10px;color:#718278;white-space:nowrap}
 .heat-day{font-size:9px;color:#9aa89f;text-align:center}
 .heat-pct{font-size:10px;font-weight:700;color:#40584c;text-align:right}
+.comparison-table th,.comparison-table td{padding:12px 10px}
+.comparison-table tbody tr:nth-child(even){background:#f8faf8}
+#printMeta{display:none}
+@page{size:A4;margin:13mm 12mm 15mm}
 .heat-cell{aspect-ratio:1;border-radius:3px;background:#EDF1EE}
 .heat-cell.on{background:#54896D}
 .heat-cell.opt{background:#E2C48F}
@@ -119,14 +123,40 @@ details[open] summary:after{content:"−"}
  .intro,.panel{padding:14px}
 }
 @media print{
- body{background:white}
- header{padding:12px}
- main{max-width:none;margin:12px auto;padding:0}
- .toolbar button,.toolbar select{display:none}
- .panel,.intro,.kpi,details{break-inside:avoid;box-shadow:none}
+ *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ body{background:#fff;font-size:10pt;color:#293B35}
+ header{padding:15px 12px 17px;border-bottom-width:3px;box-shadow:none}
+ header:before,header:after{display:none}
+ h1{font-size:25px}
+ header p{font-size:10pt}
+ main{max-width:none;margin:10mm auto;padding:0}
+ .toolbar{display:none!important}
+ #printMeta{display:block;text-align:right;margin:0 0 5mm;color:#718278;font-size:9pt}
+ .kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .kpi{padding:10px;border-radius:8px;box-shadow:none}
+ .kpi-label{font-size:8pt}
+ .kpi-value{font-size:15pt}
+ .viz-grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px}
+ .chips{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .chip{padding:9px;box-shadow:none}
+ .chip-value{font-size:14pt}
+ .panel,.intro,details{break-inside:avoid;box-shadow:none;margin-bottom:8px}
+ .panel{padding:12px}
+ .section-title{break-after:avoid}
+ .heat-wrap{overflow:visible}
+ .heat{min-width:0;gap:1px}
+ .heat-cell{border-radius:1px}
+ .table-wrap{overflow:visible}
+ table{min-width:0;font-size:8pt}
+ th,td{padding:6px 4px}
  details:not([open]) .booking-list{display:block}
+ details{break-inside:auto}
+ summary{padding:8px 10px}
  summary:after{display:none}
- .footer{margin-top:15px}
+ .booking{padding:7px 2px;font-size:8pt}
+ .booking-label{font-size:7pt}
+ .footer{margin-top:10px;padding:8px}
+ button,select{display:none!important}
 }
 </style>
 </head>
@@ -144,11 +174,13 @@ details[open] summary:after{content:"−"}
 <main>
 <div class="toolbar">
 <span class="small">Votre espace personnel et confidentiel</span>
-<div style="display:flex;gap:8px;align-items:center">
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
 <select id="year" aria-label="Choisir l'année"></select>
-<button id="printBtn" type="button">Imprimer le bilan</button>
+<button id="printBtn" type="button">Exporter en PDF</button>
 </div>
+<span class="small">Dans la fenêtre qui s’ouvre, choisissez « Enregistrer au format PDF ».</span>
 </div>
+<div id="printMeta" class="small" aria-hidden="true"></div>
 
 <div id="message">Chargement de votre espace…</div>
 <div id="dashboard"></div>
@@ -156,6 +188,6 @@ details[open] summary:after{content:"−"}
 </main>
 
 <script src="./assets/js/app.financial-calculations.20261202-1.js"></script>
-<script src="./assets/js/owner.20261202-1.js"></script>
+<script src="./assets/js/owner.20261202-2.js"></script>
 </body>
 </html>
