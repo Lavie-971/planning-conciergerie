@@ -12,7 +12,7 @@
   const escT = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const escA = s => escT(s).replace(/"/g, '&quot;');
   const status = m => { const el = document.querySelector('#customInlineToolbar [data-inline-status]'); if (el) el.textContent = m; };
-  const ex = (c, v) => document.execCommand(c, false, v);
+  const ex = (c, v) => window.applySiteTextCommand?.(c, v, saved, savedEditor) ?? false;
 
   /* ---------- 1. Nettoyage du texte : conserve gras, italique, souligné, taille, couleur, police, alignement, liens ---------- */
   function toHex(v) {
