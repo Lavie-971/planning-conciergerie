@@ -19,10 +19,10 @@ function corsHeaders(req: Request) {
   };
 }
 
-const json = (body: unknown, status = 200, req?: Request) =>
+const json = (body: unknown, status = 200, req: Request) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders(req || new Request("https://localhost")), "Content-Type": "application/json" },
+    headers: { ...corsHeaders(req), "Content-Type": "application/json" },
   });
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
