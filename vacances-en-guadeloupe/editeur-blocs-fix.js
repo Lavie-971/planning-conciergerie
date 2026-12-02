@@ -76,22 +76,7 @@
     });
     return html;
   }
-  window.sanitizeCustomTextHtml = function (value) {
-    return walk(new DOMParser().parseFromString('<body>' + String(value || '') + '</body>', 'text/html').body);
-  };
-
-  /* ---------- 2. Rendu : texte non éditable côté visiteur, bloc « image seule » ---------- */
-  const baseRender = window.renderCustomSiteBlocks;
-  window.renderCustomSiteBlocks = function () {
-    const r = baseRender.apply(this, arguments);
-    const editing = document.body.classList.contains('custom-inline-editing');
-    document.querySelectorAll('.custom-site-block-canvas').forEach(box => {
-      const txt = box.querySelector('[data-custom-text]');
-      if (txt && !editing) txt.removeAttribute('contenteditable');
-      box.classList.toggle('custom-image-only', !!box.querySelector('.custom-site-block-image') && (!txt || !txt.textContent.trim()));
-    });
-    return r;
-  };
+  /* Nettoyage et rendu consolidés dans index.html : aucun remplacement global ici. */
 
   /* ---------- 3. Sélection de texte conservée quand on clique dans la barre d'outils ---------- */
   let saved = null, savedEditor = null;
