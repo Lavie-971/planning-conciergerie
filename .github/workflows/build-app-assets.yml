@@ -1,0 +1,46 @@
+name: Build versioned application assets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "assets/js/app.accessibility-*.js"
+      - "scripts/build-app.mjs"
+      - ".github/workflows/build-app-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-app-assets-main
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      - name: Installer esbuild (version épinglée)
+        run: npm install --no-save --package-lock=false esbuild@0.25.12
+      - name: Générer le bundle minifié et le shell du service worker
+        run: node scripts/build-app.mjs
+      - name: Publier les ressources générées
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- index.html sw.js assets/js/app.bundle.*.js
+          if git diff --cached --quiet; then
+            echo "Les ressources générées sont déjà à jour."
+            exit 0
+          fi
+          git commit -m "Build versioned application assets"
+          git push
