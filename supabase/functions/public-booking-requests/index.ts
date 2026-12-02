@@ -1,16 +1,28 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const allowedOrigins = new Set([
+  "https://lavie-971.github.io",
+  ...(Deno.env.get("PUBLIC_BOOKING_ALLOWED_ORIGINS") || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+]);
 
-const json = (body: unknown, status = 200) =>
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") || "";
+  const isAllowed = allowedOrigins.has(origin);
+  return {
+    ...(isAllowed ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" } : {}),
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+}
+
+const json = (body: unknown, status = 200, req?: Request) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders(req || new Request("https://localhost")), "Content-Type": "application/json" },
   });
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -52,14 +64,22 @@ function validIsoDate(value: unknown) {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405);
+  const origin = req.headers.get("Origin");
+  if (origin && !allowedOrigins.has(origin)) {
+    return new Response(JSON.stringify({ error: "Origine non autorisée" }), {
+      status: 403,
+      headers: { "Content-Type": "application/json", "Vary": "Origin" },
+    });
+  }
+  const respond = (body: unknown, status = 200) => json(body, status, req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
+  if (req.method !== "POST") return respond({ error: "Méthode non autorisée" }, 405);
 
   let body: Record<string, unknown>;
   try {
     body = await req.json();
   } catch {
-    return json({ error: "Requête invalide" }, 400);
+    return respond({ error: "Requête invalide" }, 400);
   }
 
   const action = String(body.action || "");
@@ -67,25 +87,25 @@ Deno.serve(async (req: Request) => {
   try {
     if (action === "availability") {
       const listingId = String(body.listing_id || ""), from = body.from, to = body.to;
-      if (!listingId || !validIsoDate(from) || !validIsoDate(to) || String(to) <= String(from)) return json({ error: "Période invalide" }, 400);
+      if (!listingId || !validIsoDate(from) || !validIsoDate(to) || String(to) <= String(from)) return respond({ error: "Période invalide" }, 400);
       const requestedDays = (Date.parse(String(to) + "T00:00:00Z") - Date.parse(String(from) + "T00:00:00Z")) / 86400000;
-      if (!Number.isFinite(requestedDays) || requestedDays > 400) return json({ error: "La période demandée est trop longue." }, 400);
+      if (!Number.isFinite(requestedDays) || requestedDays > 400) return respond({ error: "La période demandée est trop longue." }, 400);
       const authHeader = req.headers.get("Authorization") || "";
       if (authHeader.startsWith("Bearer ")) {
         const auth = await getManager(req);
-        if (auth.error || !auth.user) return json({ error: auth.error || "Non autorisé" }, 401);
+        if (auth.error || !auth.user) return respond({ error: auth.error || "Non autorisé" }, 401);
         const { data: listing, error: listingError } = await service.from("public_listings").select("user_id,apartment_id").eq("id", listingId).maybeSingle();
-        if (listingError || !listing || listing.user_id !== auth.user.id) return json({ error: "Aperçu non autorisé" }, 403);
+        if (listingError || !listing || listing.user_id !== auth.user.id) return respond({ error: "Aperçu non autorisé" }, 403);
         const { data: bookings, error: bookingsError } = await service.from("bookings").select("data").eq("user_id", auth.user.id).eq("deleted", false);
-        if (bookingsError) return json({ error: "Impossible de lire le calendrier Planning" }, 500);
+        if (bookingsError) return respond({ error: "Impossible de lire le calendrier Planning" }, 500);
         const ranges = (bookings || []).flatMap(row => {
           const d = row.data || {}, start = String(d.checkin || ""), end = String(d.checkout || "");
           return d.apartmentId === listing.apartment_id && ["indisponible","option","arrhes","paye"].includes(d.status) && validIsoDate(start) && validIsoDate(end) && start < String(to) && end > String(from) ? [{ start, end, kind: "booking" }] : [];
         });
         const { data: requests, error: requestsError } = await service.from("public_booking_requests").select("checkin,checkout").eq("owner_user_id", auth.user.id).eq("apartment_id", listing.apartment_id).eq("status", "pending").gt("expires_at", new Date().toISOString()).lt("checkin", String(to)).gt("checkout", String(from));
-        if (requestsError) return json({ error: "Impossible de lire les demandes en attente" }, 500);
+        if (requestsError) return respond({ error: "Impossible de lire les demandes en attente" }, 500);
         (requests || []).forEach(r => ranges.push({ start: r.checkin, end: r.checkout, kind: "request" }));
-        return json({ ok: true, ranges });
+        return respond({ ok: true, ranges });
       }
       // Limitation persistante par IP hachée et logement pour les consultations publiques.
       const clientIp = req.headers.get("cf-connecting-ip")
@@ -105,35 +125,35 @@ Deno.serve(async (req: Request) => {
       );
       if (rateLimitError) {
         console.error("Limitation des consultations indisponible.", rateLimitError.message);
-        return json({ error: "La vérification des disponibilités est momentanément indisponible." }, 503);
+        return respond({ error: "La vérification des disponibilités est momentanément indisponible." }, 503);
       }
       if (rateLimit?.allowed !== true) {
-        return json({
+        return respond({
           error: "Trop de consultations rapprochées. Réessayez un peu plus tard.",
           retry_after_seconds: Number(rateLimit?.retry_after_seconds) || 900,
         }, 429);
       }
 
       const { data, error } = await service.rpc("get_public_listing_availability", { p_listing_id: listingId, p_from: from, p_to: to });
-      if (error) return json({ error: error.message }, 400);
-      return json({ ok: true, ...(data || { ranges: [] }) });
+      if (error) return respond({ error: error.message }, 400);
+      return respond({ ok: true, ...(data || { ranges: [] }) });
     }
 
     if (action === "create_request") {
       // Piège invisible + délai minimum de remplissage vérifiés côté serveur.
       // Les robots reçoivent une fausse confirmation, sans créer de demande ni consommer de quota.
-      if (String(body.website || "").trim()) return json({ ok: true, status: "pending" });
+      if (String(body.website || "").trim()) return respond({ ok: true, status: "pending" });
       const formStartedAt = Number(body.form_started_at);
       const elapsedMs = Date.now() - formStartedAt;
       if (!Number.isFinite(formStartedAt) || formStartedAt <= 0 || elapsedMs < 2500) {
-        return json({ ok: true, status: "pending" });
+        return respond({ ok: true, status: "pending" });
       }
       const listingId = String(body.listing_id || "");
       const checkin = body.checkin;
       const checkout = body.checkout;
-      if (!listingId) return json({ error: "Logement invalide" }, 400);
+      if (!listingId) return respond({ error: "Logement invalide" }, 400);
       if (!validIsoDate(checkin) || !validIsoDate(checkout) || String(checkout) <= String(checkin)) {
-        return json({ error: "Dates invalides" }, 400);
+        return respond({ error: "Dates invalides" }, 400);
       }
 
       // Hachage de l'adresse IP : aucune adresse IP brute n'est conservée.
@@ -166,34 +186,34 @@ Deno.serve(async (req: Request) => {
       });
       if (error) {
         console.error("Création de demande impossible.", error.message);
-        return json({ error: "Impossible d'enregistrer la demande pour le moment." }, 503);
+        return respond({ error: "Impossible d'enregistrer la demande pour le moment." }, 503);
       }
       if (data?.rate_limited) {
-        return json({
+        return respond({
           error: data.error,
           retry_after_seconds: Number(data.retry_after_seconds) || 900,
         }, 429);
       }
-      if (data?.error) return json({ error: data.error }, 409);
-      return json(data || { ok: true, status: "pending" });
+      if (data?.error) return respond({ error: data.error }, 409);
+      return respond(data || { ok: true, status: "pending" });
     }
 
     if (action === "manager_list" || action === "manager_decide") {
       const auth = await getManager(req);
-      if (auth.error || !auth.user) return json({ error: auth.error || "Non autorisé" }, 401);
+      if (auth.error || !auth.user) return respond({ error: auth.error || "Non autorisé" }, 401);
 
       if (action === "manager_list") {
         const { data, error } = await service.rpc("list_manager_public_booking_requests", {
           p_actor_user_id: auth.user.id,
         });
-        if (error) return json({ error: "Impossible de charger les demandes" }, 500);
-        return json({ ok: true, requests: data || [] });
+        if (error) return respond({ error: "Impossible de charger les demandes" }, 500);
+        return respond({ ok: true, requests: data || [] });
       }
 
       const requestId = String(body.request_id || "");
       const decision = String(body.decision || "");
       if (!requestId || !["accept", "reject"].includes(decision)) {
-        return json({ error: "Décision invalide" }, 400);
+        return respond({ error: "Décision invalide" }, 400);
       }
       const { data, error } = await service.rpc("decide_public_booking_request", {
         p_request_id: requestId,
@@ -201,12 +221,12 @@ Deno.serve(async (req: Request) => {
         p_action: decision,
         p_decision_note: String(body.decision_note || "").slice(0, 1000),
       });
-      if (error) return json({ error: error.message }, 409);
-      return json(data || { ok: true });
+      if (error) return respond({ error: error.message }, 409);
+      return respond(data || { ok: true });
     }
 
-    return json({ error: "Action inconnue" }, 400);
+    return respond({ error: "Action inconnue" }, 400);
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : "Erreur serveur" }, 500);
+    return respond({ error: error instanceof Error ? error.message : "Erreur serveur" }, 500);
   }
 });
