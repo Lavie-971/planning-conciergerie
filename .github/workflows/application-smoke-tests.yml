@@ -42,3 +42,5 @@ jobs:
         run: node scripts/test-service-worker.mjs
       - name: Vérifier la CSP de la page avis
         run: node scripts/check-avis-csp.mjs
+      - name: Vérifier le SEO et l'éditeur du site vacances
+        run: npm run test:vacances
