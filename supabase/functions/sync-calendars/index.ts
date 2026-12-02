@@ -1,14 +1,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { constantTimeSecretEqual } from "./auth.ts";
-
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const secretKeys = JSON.parse(
-  Deno.env.get("SUPABASE_SECRET_KEYS") || "{}"
-);
-
-const CRON_SECRET_KEY = secretKeys.default || "";
 const TIME_ZONE = "America/Guadeloupe";
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, {
@@ -471,11 +464,18 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const apiKey = req.headers.get("apikey") || "";
     const authorization = req.headers.get("Authorization") || "";
     const token = authorization.replace(/^Bearer\s+/i, "");
-
-    const isCron = await constantTimeSecretEqual(apiKey, CRON_SECRET_KEY);
+    const cronSecret = req.headers.get("x-cron-secret") || "";
+    let isCron = false;
+    if (cronSecret) {
+      const { data: cronAuthorized, error: cronAuthError } = await admin.rpc(
+        "verify_calendar_sync_cron_secret",
+        { p_secret: cronSecret }
+      );
+      if (cronAuthError) throw cronAuthError;
+      isCron = cronAuthorized === true;
+    }
 
     let userIds: string[] = [];
 
@@ -512,6 +512,14 @@ Deno.serve(async (req) => {
         return json({ error: "Vérification multifacteur impossible." }, 503);
       }
 
+      const { data: syncAllowed, error: syncLimitError } = await admin.rpc(
+        "claim_manual_calendar_sync",
+        { p_user_id: data.user.id }
+      );
+      if (syncLimitError) throw syncLimitError;
+      if (syncAllowed !== true) {
+        return json({ error: "Une synchronisation a déjà été demandée récemment. Merci d'attendre 10 minutes avant de recommencer." }, 429);
+      }
       userIds = [data.user.id];
     }
 
