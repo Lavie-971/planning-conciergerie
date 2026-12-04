@@ -613,7 +613,7 @@ function imagePickerMarkup(name,label,value,multiple,crop){
  return '<div class="field full image-field"><label>'+label+(multiple?' — plusieurs photos possibles':'')+'</label><div class="image-editor" data-image-editor data-multiple="'+(multiple?'true':'false')+'">'+input+
   (name==='photo_urls'?'<input type="hidden" name="photo_crop" value="'+esc(JSON.stringify(crop||{}))+'">':'')+
   '<div class="image-dropzone" tabindex="0" data-image-dropzone><strong>＋ '+(multiple?'Ajouter plusieurs photos':'Ajouter une photo')+'</strong><span>'+(multiple?'Sélectionnez plusieurs fichiers en une fois, collez plusieurs images avec Ctrl + V ou glissez-déposez vos photos.':'Collez une image avec Ctrl + V, glissez-déposez-la ou choisissez un fichier.')+'</span><button type="button" class="image-choose" data-image-choose>'+(multiple?'Choisir des photos':'Choisir une photo')+'</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" '+(multiple?'multiple':'')+' hidden data-image-files></div>'+
-  '<div class="image-preview-list" data-image-preview-list></div><small>'+(multiple?'Vous pouvez ajouter les photos en plusieurs fois.':'')+' Formats JPG, PNG, WEBP ou GIF · 8 Mo maximum par image.</small></div></div>';
+  '<div class="image-preview-list" data-image-preview-list></div><small>'+(multiple?'Vous pouvez ajouter les photos en plusieurs fois.':'')+' Formats JPG, PNG, WEBP ou GIF · 8 Mo maximum par image.</small>'+(name==='photo_urls'?'<div class="photo-optimization-tools"><button type="button" class="btn optimize-existing-photos-btn" style="margin-top:10px;background:#285f50">Optimiser les photos existantes</button><span class="status photo-optimization-status" role="status" aria-live="polite"></span></div>':'')+'</div></div>';
 }
 async function gentlyEnhanceSiteImage(ref){
  const url=siteImageUrl(ref);if(!url)throw new Error('Photo non accessible.');
@@ -1251,7 +1251,7 @@ async function renderManager(profile){
   field('Téléphone','contact_phone',currentSite.contact_phone,'tel')+field('WhatsApp (indicatif + numéro, chiffres uniquement)','whatsapp',currentSite.whatsapp)+field('Nom de domaine personnalisé (facultatif, uniquement en cas d’achat)','domain_requested',currentSite.domain_requested||'')+'<div class="field full"><p style="margin:0">À renseigner uniquement si vous souhaitez acheter votre propre nom de domaine (ex. www.monsite.fr). Cet achat est à votre charge. Sinon, laissez ce champ vide : votre site restera accessible gratuitement à l’adresse fournie par la plateforme.</p><p style="margin:8px 0 0">État du domaine : '+esc(currentSite.domain_status||'aucune demande')+'. La saisie ne rend pas encore le domaine accessible : une configuration DNS et hébergement sera nécessaire.</p></div>'+
   '</div><div class="admin-actions"><button class="btn" type="submit">Enregistrer mon site</button><span class="status" id="siteStatus" aria-live="polite"></span></div></form>'+ 
   (canManagePublication?'<div class="field full" style="margin-top:16px"><label>Publication de votre site</label><p id="publicationState" style="margin:6px 0 10px">'+(currentSite.site_enabled?'Votre site est en ligne et visible publiquement.':'Votre site est en pause et invisible des voyageurs.')+'</p><button class="btn" id="toggleSitePublication" type="button">'+(currentSite.site_enabled?'Mettre mon site en pause':'Mettre mon site en ligne')+'</button><span class="status" id="publicationStatus" aria-live="polite"></span></div>':'<div class="field full" style="margin-top:16px"><label>État de la demande</label><p style="margin:0;color:#8a5a22">'+(currentSite.site_review_status==='pending'?'Votre demande de création est en attente de validation par l’administrateur.':currentSite.site_review_status==='rejected'?'Votre demande de création a été refusée.':'La création de votre espace doit être acceptée par l’administrateur avant sa mise en ligne.')+'</p></div>')+
-  '<p style="margin-top:16px">Adresse de votre site : <a class="details" target="_blank" rel="noopener" href="'+esc(siteUrl)+'">'+esc(siteUrl)+'</a></p><button class="btn" id="previewSiteBtn" type="button" style="margin:8px 8px 8px 0">Aperçu privé du site</button><button class="btn" id="optimizeExistingPhotosBtn" type="button" style="margin:8px 8px 8px 0;background:#285f50">Optimiser les photos existantes</button><span id="photoOptimizationStatus" class="status" role="status" aria-live="polite"></span><button class="btn" id="logoutBtn" type="button" style="background:#e9eee9">Se déconnecter</button></div>'+
+  '<p style="margin-top:16px">Adresse de votre site : <a class="details" target="_blank" rel="noopener" href="'+esc(siteUrl)+'">'+esc(siteUrl)+'</a></p><button class="btn" id="previewSiteBtn" type="button" style="margin:8px 8px 8px 0">Aperçu privé du site</button><button class="btn" id="logoutBtn" type="button" style="background:#e9eee9">Se déconnecter</button></div>'+
   '<div class="admin-card"><h3>Choisir les logements à afficher</h3><p>Cochez uniquement les logements de votre Planning Conciergerie que vous souhaitez présenter aux voyageurs. Vous pouvez modifier cette sélection à tout moment.</p><div class="property-selection">'+
   (rows.length?rows.map(x=>'<label class="checkline property-choice"><input type="checkbox" data-publish-toggle="'+esc(x.id)+'" '+(x.is_published?'checked':'')+'> <span><strong>'+esc(x.title||'Logement sans nom')+'</strong><small>'+esc(x.location||'Commune à préciser')+' · '+esc(x.property_type||'Type non précisé')+'</small></span><em class="status">'+(x.is_published?'Visible sur le site':'Non affiché')+'</em></label>').join(''):'<p>Aucun logement disponible dans votre compte Planning Conciergerie.</p>')+
   '</div></div>'+
@@ -1260,26 +1260,30 @@ async function renderManager(profile){
   setupImageEditors();
   $('logoutBtn').addEventListener('click',()=>{session=null;currentUser=null;currentSite=null;currentProfile=null;localStorage.removeItem(PLANNING_SESSION_KEY);renderLogin()});
   $('previewSiteBtn').addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();if(!session?.access_token||!currentUser?.id){renderLogin();return;}const button=$('previewSiteBtn');button.disabled=true;try{const sites=await api('public_owner_sites?select=*&user_id=eq.'+encodeURIComponent(currentUser.id));if(!sites.length)throw new Error('Aucun site propriétaire trouvé.');currentSite=sites[0];const u=new URL(location.href);u.hash='';u.searchParams.delete('espace');u.searchParams.set('site',currentSite.site_slug||'vacances-en-guadeloupe');u.searchParams.set('preview','1');history.pushState({view:'private-preview'},'',u.pathname+u.search);document.documentElement.classList.remove('owner-entry');document.documentElement.classList.remove('owner-workspace-ready');$('adminApp').style.display='none';$('publicApp').style.display='block';await loadPublic();}catch(err){button.disabled=false;const note=document.createElement('p');note.className='admin-note';note.textContent='Impossible d’ouvrir l’aperçu : '+err.message;button.insertAdjacentElement('afterend',note);}});
-  $('optimizeExistingPhotosBtn').addEventListener('click',async()=>{
-   if(!currentSite?.site_slug||!session?.access_token||!currentUser?.id){alert('Connectez-vous puis réessayez.');return;}
-   if(!confirm('Optimiser les photos déjà utilisées sur ce site ? Les images seront converties en WebP à 82 % maximum, redimensionnées à 1 920 px si nécessaire. Les GIF et les WebP existants seront conservés. Les originaux seront gardés en sécurité.'))return;
-   const button=$('optimizeExistingPhotosBtn'),status=$('photoOptimizationStatus');
-   button.disabled=true;let processed=[],optimized=0,skipped=0,saved=0;
-   try{
-    let done=false;
-    while(!done){
-     status.textContent='Optimisation en cours… '+optimized+' photo(s) optimisée(s)';
-     const response=await fetch(SB_URL+'/functions/v1/resolve-site-images',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({site_slug:currentSite.site_slug,preview:true,optimize_existing:true,processed_paths:processed})});
-     const data=await response.json().catch(()=>({}));
-     if(!response.ok)throw new Error(data.error||'Échec de l’optimisation des photos.');
-     processed=data.processed_paths||processed;optimized+=Number(data.optimized_count)||0;skipped+=Number(data.skipped_count)||0;saved+=Number(data.saved_bytes)||0;
-     done=data.done===true;
-    }
-    try{sessionStorage.removeItem(siteImageCacheStorageKey(currentSite.site_slug,true));}catch(_){}
-    status.textContent='Terminé : '+optimized+' photo(s) optimisée(s), '+skipped+' conservée(s). Économie estimée : '+(saved/1024/1024).toFixed(2)+' Mo. Rouvrez l’aperçu privé pour voir les photos optimisées.';
-   }catch(error){status.textContent='Erreur : '+error.message;}
-   finally{button.disabled=false;}
-  });
+  if(!document.documentElement.dataset.photoOptimizerBound){
+   document.documentElement.dataset.photoOptimizerBound='1';
+   document.addEventListener('click',async event=>{
+    const button=event.target.closest('.optimize-existing-photos-btn');if(!button)return;
+    if(!currentSite?.site_slug||!session?.access_token||!currentUser?.id){alert('Connectez-vous puis réessayez.');return;}
+    if(!confirm('Optimiser les photos déjà utilisées sur ce site ? Les images seront converties en WebP à 82 % maximum, redimensionnées à 1 920 px si nécessaire. Les GIF et les WebP existants seront conservés. Les originaux seront gardés en sécurité.'))return;
+    const status=button.parentElement.querySelector('.photo-optimization-status');
+    button.disabled=true;let processed=[],optimized=0,skipped=0,saved=0;
+    try{
+     let done=false;
+     while(!done){
+      status.textContent='Optimisation en cours… '+optimized+' photo(s) optimisée(s)';
+      const response=await fetch(SB_URL+'/functions/v1/resolve-site-images',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({site_slug:currentSite.site_slug,preview:true,optimize_existing:true,processed_paths:processed})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||'Échec de l’optimisation des photos.');
+      processed=data.processed_paths||processed;optimized+=Number(data.optimized_count)||0;skipped+=Number(data.skipped_count)||0;saved+=Number(data.saved_bytes)||0;
+      done=data.done===true;
+     }
+     try{sessionStorage.removeItem(siteImageCacheStorageKey(currentSite.site_slug,true));}catch(_){}
+     status.textContent='Terminé : '+optimized+' photo(s) optimisée(s), '+skipped+' conservée(s). Économie estimée : '+(saved/1024/1024).toFixed(2)+' Mo. Rouvrez l’aperçu privé pour voir les photos optimisées.';
+    }catch(error){status.textContent='Erreur : '+error.message;}
+    finally{button.disabled=false;}
+   });
+  }
   $('siteForm').addEventListener('submit',saveSite);
   $('siteTextsForm')?.addEventListener('submit',saveSiteTexts);
   const publicationButton=$('toggleSitePublication');
