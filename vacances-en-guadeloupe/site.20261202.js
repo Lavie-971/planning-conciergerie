@@ -70,6 +70,41 @@ function siteImageCacheStorage(preview){
   // Public signed URLs can be reused across tabs until expiry; private preview stays session-scoped.
   return preview?sessionStorage:localStorage;
 }
+let sitePhotoOptimizationPromise=null;
+async function autoOptimizeExistingSitePhotos(){
+ const siteSlug=currentSite?.site_slug,userId=currentUser?.id,accessToken=session?.access_token;
+ if(!siteSlug||!userId||!accessToken)return;
+ const marker='planning_site_photo_optimization_done:'+userId+':'+siteSlug;
+ try{if(sessionStorage.getItem(marker)==='1')return;}catch(_){}
+ if(sitePhotoOptimizationPromise)return sitePhotoOptimizationPromise;
+ sitePhotoOptimizationPromise=(async()=>{
+  let processed=[],done=false;
+  try{
+   while(!done){
+    const response=await fetch(SB_URL+'/functions/v1/resolve-site-images',{
+     method:'POST',
+     headers:{apikey:SB_KEY,Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
+     body:JSON.stringify({site_slug:siteSlug,preview:true,optimize_existing:true,processed_paths:processed})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||'Échec de l’optimisation automatique des photos.');
+    processed=data.processed_paths||processed;
+    done=data.done===true;
+    if(!done)await new Promise(resolve=>setTimeout(resolve,300));
+   }
+   try{
+    sessionStorage.removeItem(siteImageCacheStorageKey(siteSlug,true));
+    sessionStorage.setItem(marker,'1');
+   }catch(_){}
+  }catch(error){
+   // L’espace propriétaire reste utilisable : une prochaine ouverture relancera l’optimisation.
+   console.warn('Optimisation automatique des photos interrompue :',error);
+  }finally{
+   sitePhotoOptimizationPromise=null;
+  }
+ })();
+ return sitePhotoOptimizationPromise;
+}
 function persistSiteImageCache(siteSlug=currentSlug(),preview=new URLSearchParams(location.search).get('preview')==='1',expiresIn=3600){
   try{
     siteImageCacheStorage(preview).setItem(siteImageCacheStorageKey(siteSlug,preview),JSON.stringify({
@@ -613,7 +648,7 @@ function imagePickerMarkup(name,label,value,multiple,crop){
  return '<div class="field full image-field"><label>'+label+(multiple?' — plusieurs photos possibles':'')+'</label><div class="image-editor" data-image-editor data-multiple="'+(multiple?'true':'false')+'">'+input+
   (name==='photo_urls'?'<input type="hidden" name="photo_crop" value="'+esc(JSON.stringify(crop||{}))+'">':'')+
   '<div class="image-dropzone" tabindex="0" data-image-dropzone><strong>＋ '+(multiple?'Ajouter plusieurs photos':'Ajouter une photo')+'</strong><span>'+(multiple?'Sélectionnez plusieurs fichiers en une fois, collez plusieurs images avec Ctrl + V ou glissez-déposez vos photos.':'Collez une image avec Ctrl + V, glissez-déposez-la ou choisissez un fichier.')+'</span><button type="button" class="image-choose" data-image-choose>'+(multiple?'Choisir des photos':'Choisir une photo')+'</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" '+(multiple?'multiple':'')+' hidden data-image-files></div>'+
-  '<div class="image-preview-list" data-image-preview-list></div><small>'+(multiple?'Vous pouvez ajouter les photos en plusieurs fois.':'')+' Formats JPG, PNG, WEBP ou GIF · 8 Mo maximum par image.</small>'+(name==='photo_urls'?'<div class="photo-optimization-tools"><button type="button" class="btn optimize-existing-photos-btn" style="margin-top:10px;background:#285f50">Optimiser les photos existantes</button><span class="status photo-optimization-status" role="status" aria-live="polite"></span></div>':'')+'</div></div>';
+  '<div class="image-preview-list" data-image-preview-list></div><small>'+(multiple?'Vous pouvez ajouter les photos en plusieurs fois.':'')+' Formats JPG, PNG, WEBP ou GIF · 8 Mo maximum par image.</small>'++'</div></div>';
 }
 async function gentlyEnhanceSiteImage(ref){
  const url=siteImageUrl(ref);if(!url)throw new Error('Photo non accessible.');
@@ -1226,6 +1261,8 @@ async function renderManager(profile){
  $('adminContent').innerHTML='<div class="admin-card"><h3>Chargement…</h3><p>Récupération de vos paramètres et logements.</p></div>';
  try{
   const sites=await api('public_owner_sites?select=*&user_id=eq.'+encodeURIComponent(currentUser.id));currentSite=sites[0];
+  // Optimiser automatiquement les anciennes photos en arrière-plan, sans bloquer l’espace propriétaire.
+  void autoOptimizeExistingSitePhotos();
   // Synchroniser les logements du Planning vers les fiches du site sans écraser les fiches déjà complétées.
   const apartmentRows=await api('apartments?select=id,data,deleted&user_id=eq.'+encodeURIComponent(currentUser.id)+'&deleted=eq.false');
   const existingRows=await api('public_listings?select=apartment_id&user_id=eq.'+encodeURIComponent(currentUser.id));
@@ -1260,30 +1297,6 @@ async function renderManager(profile){
   setupImageEditors();
   $('logoutBtn').addEventListener('click',()=>{session=null;currentUser=null;currentSite=null;currentProfile=null;localStorage.removeItem(PLANNING_SESSION_KEY);renderLogin()});
   $('previewSiteBtn').addEventListener('click',async e=>{e.preventDefault();e.stopPropagation();if(!session?.access_token||!currentUser?.id){renderLogin();return;}const button=$('previewSiteBtn');button.disabled=true;try{const sites=await api('public_owner_sites?select=*&user_id=eq.'+encodeURIComponent(currentUser.id));if(!sites.length)throw new Error('Aucun site propriétaire trouvé.');currentSite=sites[0];const u=new URL(location.href);u.hash='';u.searchParams.delete('espace');u.searchParams.set('site',currentSite.site_slug||'vacances-en-guadeloupe');u.searchParams.set('preview','1');history.pushState({view:'private-preview'},'',u.pathname+u.search);document.documentElement.classList.remove('owner-entry');document.documentElement.classList.remove('owner-workspace-ready');$('adminApp').style.display='none';$('publicApp').style.display='block';await loadPublic();}catch(err){button.disabled=false;const note=document.createElement('p');note.className='admin-note';note.textContent='Impossible d’ouvrir l’aperçu : '+err.message;button.insertAdjacentElement('afterend',note);}});
-  if(!document.documentElement.dataset.photoOptimizerBound){
-   document.documentElement.dataset.photoOptimizerBound='1';
-   document.addEventListener('click',async event=>{
-    const button=event.target.closest('.optimize-existing-photos-btn');if(!button)return;
-    if(!currentSite?.site_slug||!session?.access_token||!currentUser?.id){alert('Connectez-vous puis réessayez.');return;}
-    if(!confirm('Optimiser les photos déjà utilisées sur ce site ? Les images seront converties en WebP à 82 % maximum, redimensionnées à 1 920 px si nécessaire. Les GIF et les WebP existants seront conservés. Les originaux seront gardés en sécurité.'))return;
-    const status=button.parentElement.querySelector('.photo-optimization-status');
-    button.disabled=true;let processed=[],optimized=0,skipped=0,saved=0;
-    try{
-     let done=false;
-     while(!done){
-      status.textContent='Optimisation en cours… '+optimized+' photo(s) optimisée(s)';
-      const response=await fetch(SB_URL+'/functions/v1/resolve-site-images',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({site_slug:currentSite.site_slug,preview:true,optimize_existing:true,processed_paths:processed})});
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(data.error||'Échec de l’optimisation des photos.');
-      processed=data.processed_paths||processed;optimized+=Number(data.optimized_count)||0;skipped+=Number(data.skipped_count)||0;saved+=Number(data.saved_bytes)||0;
-      done=data.done===true;
-     }
-     try{sessionStorage.removeItem(siteImageCacheStorageKey(currentSite.site_slug,true));}catch(_){}
-     status.textContent='Terminé : '+optimized+' photo(s) optimisée(s), '+skipped+' conservée(s). Économie estimée : '+(saved/1024/1024).toFixed(2)+' Mo. Rouvrez l’aperçu privé pour voir les photos optimisées.';
-    }catch(error){status.textContent='Erreur : '+error.message;}
-    finally{button.disabled=false;}
-   });
-  }
   $('siteForm').addEventListener('submit',saveSite);
   $('siteTextsForm')?.addEventListener('submit',saveSiteTexts);
   const publicationButton=$('toggleSitePublication');
