@@ -73,7 +73,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM cron.job
     WHERE jobname='sync-calendars-hourly' AND active=true
-      AND schedule='*/15 * * * *'
+      AND schedule='0 * * * *'
       AND command LIKE '%cron_sync_calendars_secret%'
       AND command NOT LIKE '%cron_sync_calendars_key%'
   ) OR NOT EXISTS (
