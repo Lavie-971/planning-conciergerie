@@ -648,7 +648,7 @@ function imagePickerMarkup(name,label,value,multiple,crop){
  return '<div class="field full image-field"><label>'+label+(multiple?' — plusieurs photos possibles':'')+'</label><div class="image-editor" data-image-editor data-multiple="'+(multiple?'true':'false')+'">'+input+
   (name==='photo_urls'?'<input type="hidden" name="photo_crop" value="'+esc(JSON.stringify(crop||{}))+'">':'')+
   '<div class="image-dropzone" tabindex="0" data-image-dropzone><strong>＋ '+(multiple?'Ajouter plusieurs photos':'Ajouter une photo')+'</strong><span>'+(multiple?'Sélectionnez plusieurs fichiers en une fois, collez plusieurs images avec Ctrl + V ou glissez-déposez vos photos.':'Collez une image avec Ctrl + V, glissez-déposez-la ou choisissez un fichier.')+'</span><button type="button" class="image-choose" data-image-choose>'+(multiple?'Choisir des photos':'Choisir une photo')+'</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" '+(multiple?'multiple':'')+' hidden data-image-files></div>'+
-  '<div class="image-preview-list" data-image-preview-list></div><small>'+(multiple?'Vous pouvez ajouter les photos en plusieurs fois.':'')+' Formats JPG, PNG, WEBP ou GIF · 8 Mo maximum par image.</small>'++'</div></div>';
+  '<div class="image-preview-list" data-image-preview-list></div><small>'+(multiple?'Vous pouvez ajouter les photos en plusieurs fois.':'')+' Formats JPG, PNG, WEBP ou GIF · 8 Mo maximum par image.</small></div></div>';
 }
 async function gentlyEnhanceSiteImage(ref){
  const url=siteImageUrl(ref);if(!url)throw new Error('Photo non accessible.');
