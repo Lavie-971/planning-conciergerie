@@ -52,7 +52,7 @@ jobs:
           echo "::notice::Build prêt sur la branche $branch. La règle de protection de main impose une PR ; l'ouverture automatique est désactivée dans les paramètres GitHub Actions de ce dépôt."
           echo "https://github.com/Lavie-971/planning-conciergerie/compare/main...$branch?expand=1"
       - name: Archiver le build produit
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: planning-conciergerie-build-${{ github.sha }}
           path: |
