@@ -365,18 +365,18 @@
       👶 N'oublie pas le <strong>lit parapluie</strong> pour ce séjour !
     </div>
 
-    <div class="field-row">
+    <div class="field-row" id="priceFields">
       <div class="field">
         <label for="bkPricePerNight">Prix / nuit (€)</label>
         <input type="number" id="bkPricePerNight" min="0" step="0.01" inputmode="decimal">
       </div>
     </div>
-    <div class="field">
+    <div class="field" id="totalFields">
       <label for="bkTotal">Total (€)</label>
       <input type="number" id="bkTotal" min="0" step="0.01" inputmode="decimal">
     </div>
 
-    <div class="field" style="margin-top:-4px;">
+    <div class="field" id="depositToggleField" style="margin-top:-4px;">
       <label class="checkbox-label">
         <input type="checkbox" id="bkTrackDeposit"><span>Suivre un acompte</span>
       </label>
@@ -394,7 +394,7 @@
 
     <hr class="divider" style="margin:14px 0;">
     <div class="field-row">
-      <div class="field" style="max-width:120px;">
+      <div class="field" id="commissionPercentField" style="max-width:120px;">
         <label for="bkCommissionPercent">Ma commission (%)</label>
         <input type="number" id="bkCommissionPercent" min="0" max="100" step="0.1" inputmode="decimal">
       </div>
