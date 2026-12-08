@@ -189,13 +189,14 @@ Il s\u2019agit bien d\u2019une nouvelle r\xE9servation. Aucune r\xE9servation ex
       </div>
     </div>
     <div class="doc-party" style="margin-bottom:18px;">
-      <h3>Détail du logement</h3>
-      <strong>${k(t.name)}${t.propertyType?" \u2014 "+k(t.propertyType):""}</strong>
+      <h3>Informations détaillées du logement</h3>
+      <strong>${k(t.name)}</strong>
       <span>
-        ${t.propertyAddress?k(t.propertyAddress).replace(/\n/g,"<br>")+"<br>":""}
+        ${t.propertyType?"Type de logement : "+k(t.propertyType)+"<br>":""}
+        ${t.propertyAddress?"Adresse : "+k(t.propertyAddress).replace(/\\n/g,"<br>")+"<br>":""}
         ${t.commune?"Commune : "+k(t.commune)+"<br>":""}
-        ${t.bedroomCount!=null?"Chambres : "+k(t.bedroomCount)+"<br>":""}
-        ${t.maxGuests!=null?"Capacité d’accueil : "+k(t.maxGuests)+" voyageur"+(Number(t.maxGuests)>1?"s":""):""}
+        ${t.bedroomCount!=null?"Nombre de chambres : "+k(t.bedroomCount)+"<br>":""}
+        ${t.maxGuests!=null?"Capacité maximale : "+k(t.maxGuests)+" voyageur"+(Number(t.maxGuests)>1?"s":""):""}
       </span>
     </div>
     <table class="doc-table">
