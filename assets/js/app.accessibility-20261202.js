@@ -5333,26 +5333,6 @@ function renderSummary(){
     <div class="card" style="border-color:var(--accent);"><div class="label">Avances restantes</div><div class="value" style="color:var(--accent);">${maskEuro(Math.round(advancesTotal*100)/100)}</div></div>
     <div class="card" style="border-color:var(--accent);background:var(--accent-soft);"><div class="label">💰 Total gagné (mois)</div><div class="value" style="color:var(--accent-dark);font-size:22px;">${maskEuro(Math.round((myCommission+myServices)*100)/100)}</div></div>
   `;
-  // Détection indépendante du calcul de revenus : tolère les anciennes données
-  // (statut accentué/espaces et montants vides ou composés d'espaces).
-  const incompleteBookings = bookings.filter(b => {
-    const status = String(b && b.status || "").trim().toLowerCase()
-      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const financial = status === "arrhes" || status === "paye";
-    const rawTotal = b && b.total;
-    const parsedTotal = window.FinancialCalculations.parseDecimal(rawTotal);
-    return financial && parsedTotal === null;
-  });
-  const financialWarning = document.getElementById("financialWarning");
-  if(financialWarning){
-    const showWarning = incompleteBookings.length > 0;
-    financialWarning.hidden = !showWarning;
-    financialWarning.style.display = showWarning ? "block" : "none";
-    financialWarning.setAttribute("aria-hidden", showWarning ? "false" : "true");
-    financialWarning.textContent = showWarning
-      ? `⚠️ ${incompleteBookings.length} réservation(s) au statut « Arrhes » ou « Payé » sans montant total. Elles sont exclues des revenus calculés. Ouvrez ces réservations pour compléter leur montant.`
-      : "";
-  }
 }
 
 /* ---------------- statistiques par logement ---------------- */
