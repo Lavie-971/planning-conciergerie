@@ -189,9 +189,14 @@ Il s\u2019agit bien d\u2019une nouvelle r\xE9servation. Aucune r\xE9servation ex
       </div>
     </div>
     <div class="doc-party" style="margin-bottom:18px;">
-      <h3>Logement lou\xE9</h3>
+      <h3>Détail du logement</h3>
       <strong>${k(t.name)}${t.propertyType?" \u2014 "+k(t.propertyType):""}</strong>
-      <span>${t.propertyAddress?k(t.propertyAddress).replace(/\n/g,"<br>"):""}</span>
+      <span>
+        ${t.propertyAddress?k(t.propertyAddress).replace(/\n/g,"<br>")+"<br>":""}
+        ${t.commune?"Commune : "+k(t.commune)+"<br>":""}
+        ${t.bedroomCount!=null?"Chambres : "+k(t.bedroomCount)+"<br>":""}
+        ${t.maxGuests!=null?"Capacité d’accueil : "+k(t.maxGuests)+" voyageur"+(Number(t.maxGuests)>1?"s":""):""}
+      </span>
     </div>
     <table class="doc-table">
       <thead><tr><th>D\xE9signation</th><th class="right">D\xE9tail</th></tr></thead>
