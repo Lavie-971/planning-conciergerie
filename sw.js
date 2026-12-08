@@ -6,7 +6,7 @@ function cacheFingerprint(){
   for(const char of SHELL.join('|')){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}
   return (hash>>>0).toString(36);
 }
-const CACHE = 'conciergerie-' + cacheFingerprint();
+const CACHE = 'conciergerie-exchange-20261208-' + cacheFingerprint();
 const ASSET_BASE_PATH = new URL('./assets/', self.registration.scope).pathname;
 
 function isSensitiveRequest(req, url) {
