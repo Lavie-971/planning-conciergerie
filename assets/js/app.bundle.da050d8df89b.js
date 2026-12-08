@@ -193,7 +193,7 @@ Il s\u2019agit bien d\u2019une nouvelle r\xE9servation. Aucune r\xE9servation ex
       <strong>${k(t.name)}</strong>
       <span>
         ${t.propertyType?"Type de logement : "+k(t.propertyType)+"<br>":""}
-        ${t.propertyAddress?"Adresse : "+k(t.propertyAddress).replace(/\\n/g,"<br>")+"<br>":""}
+        ${t.propertyAddress?"Adresse : "+k(t.propertyAddress).replace(/\n/g,"<br>")+"<br>":""}
         ${t.commune?"Commune : "+k(t.commune)+"<br>":""}
         ${t.bedroomCount!=null?"Nombre de chambres : "+k(t.bedroomCount)+"<br>":""}
         ${t.maxGuests!=null?"Capacité maximale : "+k(t.maxGuests)+" voyageur"+(Number(t.maxGuests)>1?"s":""):""}
