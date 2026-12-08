@@ -23,6 +23,7 @@
   --st-arrhes:#3B82C4;
   --st-annulation:#D2574B;
   --st-paye:#3F9142;
+  --st-echange:#8B6BBD;
 }
 :root{
   --modal-pad-y:22px;
@@ -371,6 +372,7 @@ div.field:has(.checkbox-label){margin-bottom:10px;}
 .booking-bar.st-arrhes{background:var(--st-arrhes);}
 .booking-bar.st-annulation{background:var(--st-annulation);opacity:0.55;text-decoration:line-through;border-style:dashed;}
 .booking-bar.st-paye{background:var(--st-paye);}
+.booking-bar.st-echange{background:var(--st-echange);}
 
 /* Agenda : barres claires (teinte pastel + liseré coloré) et séparation du 1er logement */
 .apartment-row.agenda-row{border-bottom:8px solid var(--bg);}
