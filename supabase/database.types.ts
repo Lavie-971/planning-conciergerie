@@ -162,13 +162,6 @@ export type Database = {
             referencedRelation: "public_listings"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "guest_review_tokens_listing_id_fkey"
-            columns: ["listing_id"]
-            isOneToOne: false
-            referencedRelation: "public_listings_public"
-            referencedColumns: ["id"]
-          },
         ]
       }
       guest_reviews: {
@@ -218,13 +211,6 @@ export type Database = {
             columns: ["listing_id"]
             isOneToOne: false
             referencedRelation: "public_listings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "guest_reviews_listing_id_fkey"
-            columns: ["listing_id"]
-            isOneToOne: false
-            referencedRelation: "public_listings_public"
             referencedColumns: ["id"]
           },
         ]
@@ -393,13 +379,6 @@ export type Database = {
             columns: ["listing_id"]
             isOneToOne: false
             referencedRelation: "public_listings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "public_booking_requests_listing_id_fkey"
-            columns: ["listing_id"]
-            isOneToOne: false
-            referencedRelation: "public_listings_public"
             referencedColumns: ["id"]
           },
         ]
@@ -880,22 +859,7 @@ export type Database = {
           rating: number | null
         }
         ComputedFields: never
-        Relationships: [
-          {
-            foreignKeyName: "guest_reviews_listing_id_fkey"
-            columns: ["listing_id"]
-            isOneToOne: false
-            referencedRelation: "public_listings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "guest_reviews_listing_id_fkey"
-            columns: ["listing_id"]
-            isOneToOne: false
-            referencedRelation: "public_listings_public"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       public_listings_public: {
         Row: {
@@ -937,28 +901,6 @@ export type Database = {
           whatsapp: string | null
         }
         ComputedFields: never
-        Insert: {
-          contact_email?: string | null
-          contact_phone?: string | null
-          description?: string | null
-          hero_photo_url?: string | null
-          site_name?: string | null
-          site_slug?: string | null
-          site_texts?: Json | null
-          tagline?: string | null
-          whatsapp?: string | null
-        }
-        Update: {
-          contact_email?: string | null
-          contact_phone?: string | null
-          description?: string | null
-          hero_photo_url?: string | null
-          site_name?: string | null
-          site_slug?: string | null
-          site_texts?: Json | null
-          tagline?: string | null
-          whatsapp?: string | null
-        }
         Relationships: []
       }
     }
