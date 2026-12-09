@@ -57,6 +57,10 @@ jobs:
           set -euo pipefail
           supabase gen types typescript --db-url "$SUPABASE_DB_URL" --schema public > "$RUNNER_TEMP/database.types.ts"
 
+      - name: Format generated and committed database types
+        run: |
+          npx --yes oxfmt "$RUNNER_TEMP/database.types.ts" supabase/database.types.ts
+
       - name: Fail if committed types differ from production schema
         shell: bash
         run: |
