@@ -9,9 +9,6 @@ export type Json =
 export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.18"
-  }
   public: {
     Tables: {
       agenda_events: {
@@ -205,15 +202,7 @@ export type Database = {
           user_id?: string
           verified_at?: string | null
         }
-        Relationships: [
-          {
-            foreignKeyName: "guest_reviews_listing_id_fkey"
-            columns: ["listing_id"]
-            isOneToOne: false
-            referencedRelation: "public_listings"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       owner_access_tokens: {
         Row: {
