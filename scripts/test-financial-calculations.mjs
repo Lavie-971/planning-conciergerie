@@ -30,4 +30,12 @@ close(financial.calculatePeriod([boundary],2023,11).revenue,100);close(financial
 assert.equal(financial.getYearBookings({bookings:[boundary]},2024).length,1);
 assert.equal(financial.calculatePeriod([{...stay,total:""}],2024,0).incomplete,1);
 assert.equal(financial.calculatePeriod([{...stay,status:"option"}],2024,0).nights,0);
+
+const exchange={checkin:"2024-06-10",checkout:"2024-06-13",status:"echange",commissionAmount:45,commissionMode:"amount",source:"echange"};
+const exchangeMonth=financial.calculatePeriod([exchange],2024,5);
+const exchangeYear=financial.calculatePeriod([exchange],2024,null);
+assert.equal(financial.isFinancial(exchange),true);
+close(exchangeMonth.revenue,0);close(exchangeMonth.commission,45);close(exchangeMonth.net,45);
+assert.equal(exchangeMonth.count,1);assert.equal(exchangeMonth.nights,3);
+close(exchangeYear.commission,45);assert.equal(exchangeYear.count,1);
 console.log("OK tests financiers : commissions, nuitées, prorata mensuel et annuel");
