@@ -59,7 +59,7 @@ jobs:
 
       - name: Format generated and committed database types
         run: |
-          npx --yes oxfmt "$RUNNER_TEMP/database.types.ts" supabase/database.types.ts
+          npx --yes prettier@3.6.2 --write "$RUNNER_TEMP/database.types.ts" supabase/database.types.ts
 
       - name: Fail if committed types differ from production schema
         shell: bash
