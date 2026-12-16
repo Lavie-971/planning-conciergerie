@@ -15,6 +15,7 @@ if(/^#admin(?:\/|$)/i.test(location.hash||'')||new URLSearchParams(location.sear
  // soit l'espace propriétaire, soit le formulaire de connexion une fois la restauration terminée.
 }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function cleanEditorMarkup(html){const template=document.createElement('template');template.innerHTML=String(html??'');template.content.querySelectorAll('.custom-drag-handle,.custom-delete-handle,.custom-resize-handle').forEach(node=>node.remove());return template.innerHTML;}
 const PLANNING_SESSION_KEY='conciergerie_sb_session';
 const PLANNING_URL='https://lavie-971.github.io/planning-conciergerie/';
 let ownerAccessMessage='';
@@ -172,7 +173,7 @@ function applyOriginalElementLayout(el){
  if(Number(layout.height)>0)el.style.height=layout.height+'px';
 }
 function addOriginalElementHandles(el){
- if(!el||!originalElementKey(el)||el.querySelector(':scope > .custom-drag-handle'))return;
+ if(!el||el.hasAttribute('data-site-edit-key')||el.hasAttribute('data-site-symbol-key')||!originalElementKey(el)||el.querySelector(':scope > .custom-drag-handle'))return;
  const make=(cls,title,symbol)=>{const x=document.createElement('span');x.className=cls;x.contentEditable='false';x.title=title;x.textContent=symbol;el.appendChild(x);return x;};
  const drag=make('custom-drag-handle','Déplacer le bloc','✥');
  const del=make('custom-delete-handle','Supprimer ce bloc','✕');
@@ -205,16 +206,17 @@ function addOriginalElementHandles(el){
  const ar=el.parentElement?.getBoundingClientRect();if(ar&&el.getBoundingClientRect().top-ar.top<30){drag.classList.add('handles-in');del.classList.add('handles-in');}
 }
 function closeOriginalElementHandles(){
- document.querySelectorAll('[data-site-edit-key],[data-preview-photo]').forEach(node=>{
+ document.querySelectorAll('[data-site-edit-key],[data-site-symbol-key],[data-preview-photo]').forEach(node=>{
   node.classList.remove('custom-block-selected');
   node.querySelectorAll(':scope > .custom-drag-handle,:scope > .custom-delete-handle,:scope > .custom-resize-handle').forEach(handle=>{
-   handle.style.display='';handle.style.visibility='';handle.style.opacity='';handle.style.pointerEvents='';
+   if(node.hasAttribute('data-site-edit-key')||node.hasAttribute('data-site-symbol-key'))handle.remove();
+   else{handle.style.display='';handle.style.visibility='';handle.style.opacity='';handle.style.pointerEvents='';}
   });
  });
 }
 function showOriginalElementHandles(el){
  closeOriginalElementHandles();
- if(!el)return;
+ if(!el||el.hasAttribute('data-site-edit-key')||el.hasAttribute('data-site-symbol-key'))return;
  addOriginalElementHandles(el);
  el.classList.add('custom-block-selected');
 }
@@ -230,7 +232,7 @@ function enableIndividualTextEditing(site){
   const moduleFor=target=>{const editable=target.closest('[data-site-edit-key],[data-site-symbol-key],[data-preview-photo]');if(!editable)return null;if(editable.hasAttribute('data-preview-photo'))return editable.dataset.previewPhoto==='hero'?editable:editable.closest('.experience')||editable;return editable;};
   document.addEventListener('pointerover',e=>{const next=moduleFor(e.target);if(!next||next===hoveredModule||next.contains(e.relatedTarget))return;hoveredModule?.classList.remove('preview-module-hover');hoveredModule=next;if(hoveredModule!==selectedModule)hoveredModule.classList.add('preview-module-hover');});
   document.addEventListener('pointerout',e=>{if(!hoveredModule||hoveredModule.contains(e.relatedTarget))return;if(hoveredModule!==selectedModule)hoveredModule.classList.remove('preview-module-hover');hoveredModule=null;});
-  document.addEventListener('click',e=>{if(e.target.closest('#originalElementHandles'))return;if(e.target.closest('#individualTextToolbar,#previewPhotoPicker,#previewReturnOwner,.preview-edit-dialog'))return;const next=moduleFor(e.target);if(selectedModule&&selectedModule!==next)selectedModule.classList.remove('preview-module-selected');selectedModule=next;if(selectedModule){selectedModule.classList.add('preview-module-selected');selectedModule.classList.remove('preview-module-hover');const editable=e.target.closest('[data-site-edit-key],[data-preview-photo]');if(editable)showOriginalElementHandles(editable);else closeOriginalElementHandles();}else{closeOriginalElementHandles();}},{capture:true});
+  document.addEventListener('click',e=>{if(e.target.closest('#originalElementHandles'))return;if(e.target.closest('#individualTextToolbar,#previewPhotoPicker,#previewReturnOwner,.preview-edit-dialog'))return;const next=moduleFor(e.target);if(selectedModule&&selectedModule!==next)selectedModule.classList.remove('preview-module-selected');selectedModule=next;if(selectedModule){selectedModule.classList.add('preview-module-selected');selectedModule.classList.remove('preview-module-hover');const editable=e.target.closest('[data-site-edit-key],[data-preview-photo]');if(editable?.hasAttribute('data-preview-photo'))showOriginalElementHandles(editable);else closeOriginalElementHandles();}else{closeOriginalElementHandles();}},{capture:true});
  }
  const fields={navListings:['nav_listings','Menu — Nos logements'],navDestination:['nav_destination','Menu — La Guadeloupe'],navContact:['nav_contact','Menu — Nous contacter'],heroEyebrow:['hero_eyebrow','Accueil — petit titre'],heroTitle:['hero_title','Accueil — grand titre'],heroText:['hero_text','Accueil — texte'],heroCta:['hero_cta','Accueil — bouton principal'],heroSecondaryCta:['hero_secondary_cta','Accueil — bouton secondaire'],introEyebrow:['intro_eyebrow','Présentation — petit titre'],introTitle:['intro_title','Présentation — titre'],introText:['intro_text','Présentation — texte'],catalogEyebrow:['catalog_eyebrow','Logements — petit titre'],catalogTitle:['catalog_title','Logements — titre'],catalogText:['catalog_text','Logements — texte'],destinationEyebrow:['destination_eyebrow','Destination — petit titre'],destinationTitle:['destination_title','Destination — titre'],destinationText:['destination_text','Destination — texte'],destinationText2:['destination_text2','Destination — second texte'],perk1:['perk1','Destination — avantage 1'],perk2:['perk2','Destination — avantage 2'],perk3:['perk3','Destination — avantage 3'],perk4:['perk4','Destination — avantage 4'],contactEyebrow:['contact_eyebrow','Contact — petit titre'],contactTitle:['contact_title','Contact — titre'],contactText:['contact_text','Contact — texte'],contactLink:['contact_link','Contact — bouton et lien'],footerTagline:['footer_tagline','Pied de page']};
  document.body.classList.add('private-preview-editing');
@@ -317,7 +319,7 @@ function openIndividualTextEditor(key,label,element){
  const hidden=!!site.site_texts?.[key+'_hidden'];
  const fontSelect=individualTextToolbar().querySelector('[data-inline-font]');
  if(fontSelect){const current=getComputedStyle(element).fontFamily.split(',')[0].replace(/["']/g,'').trim();const match=['Arial','Georgia','Verdana','Tahoma','Times New Roman','Courier New'].find(f=>f.toLowerCase()===current.toLowerCase());if(match){fontSelect.value=match;fontSelect.style.fontFamily='"'+match+'"';}}
- const originalHtml=hidden?'':element.innerHTML,originalText=hidden?'':element.textContent.trim();
+ const originalHtml=hidden?'':cleanEditorMarkup(element.innerHTML),originalText=hidden?'':element.textContent.trim();
  const originalHref=element.matches('a')?element.getAttribute('href')||'':'';
  const module=element.closest('.hero,.intro,.listings,.experience,.contact,footer,header')||element;
  module.classList.add('preview-module-highlight');
@@ -333,7 +335,7 @@ function openIndividualTextEditor(key,label,element){
  const finish=async save=>{
   if(!individualTextEdit||individualTextEdit.element!==element)return;
   if(!save){close();element.innerHTML=hidden?'':originalHtml;if(element.matches('a'))element.setAttribute('href',originalHref);return;}
-  const html=sanitizeCustomTextHtml(element.innerHTML),next=element.textContent.trim();
+  const cleanHtml=cleanEditorMarkup(element.innerHTML),cleanTemplate=document.createElement('template');cleanTemplate.innerHTML=cleanHtml;const html=sanitizeCustomTextHtml(cleanHtml),next=cleanTemplate.content.textContent.trim();
   if(!next){close();element.innerHTML=hidden?'':originalHtml;return;}
   if(next===originalText&&html===sanitizeCustomTextHtml(originalHtml)&&!hidden){close();element.innerHTML=originalHtml;return;}
   // Fermer immédiatement la barre et le contour ; l’enregistrement continue ensuite.
@@ -362,7 +364,7 @@ function openIndividualTextEditor(key,label,element){
 
 function showOriginalPhotoToolbar(photo){
  const bar=individualTextToolbar();bar.dataset.photoTarget=photo.dataset.previewPhoto||'';
- bar.querySelectorAll('[data-inline-command],[data-inline-font-size],[data-inline-font],[data-inline-color],[data-inline-align],[data-text-link],[data-inline-delete],[data-inline-save],[data-it-href]').forEach(el=>el.hidden=true);
+ bar.querySelectorAll('[data-inline-command],[data-inline-font-size],[data-inline-font],[data-inline-color],[data-inline-align],[data-text-link],[data-inline-delete],[data-inline-save],[data-it-href],.cit-color').forEach(el=>el.hidden=true);
  let change=bar.querySelector('[data-it-change-photo]');
  if(!change){change=document.createElement('button');change.type='button';change.dataset.itChangePhoto='1';change.textContent='🖼 Changer la photo';bar.insertBefore(change,bar.querySelector('.cit-sep'));}
  change.hidden=false;bar.hidden=false;bar.style.display='flex';bar.style.visibility='visible';bar.style.opacity='1';bar.style.top='0px';bar.style.left='50%';bar.style.transform='translateX(-50%)';
@@ -406,7 +408,7 @@ function enablePreviewPhotoEditing(site){
 function setSiteIdentity(site){
  const t=site.site_texts||{};
  $('siteBrand').textContent=site.site_name;$('footerBrand').textContent=site.site_name;
- const put=(id,key,fallback)=>{const el=$(id);if(el){if(t[key+'_hidden']){el.style.display='';el.textContent='';}else{el.style.display='';const html=t[key+'_html'];if(html)el.innerHTML=sanitizeCustomTextHtml(html);else el.textContent=t[key]||fallback;}}};
+ const put=(id,key,fallback)=>{const el=$(id);if(el){if(t[key+'_hidden']){el.style.display='';el.textContent='';}else{el.style.display='';const html=t[key+'_html'];if(html)el.innerHTML=sanitizeCustomTextHtml(cleanEditorMarkup(html));else el.textContent=t[key]||fallback;}}};
  put('navListings','nav_listings','Nos logements');put('navDestination','nav_destination','La Guadeloupe');put('navContact','nav_contact','Nous contacter');put('heroCta','hero_cta','Découvrir nos logements →');put('heroSecondaryCta','hero_secondary_cta','Explorer la destination');put('perk1','perk1','Plages paradisiaques');put('perk2','perk2','Saveurs créoles');put('perk3','perk3','Nature préservée');put('perk4','perk4','Accueil chaleureux');
  const perks=$('destinationPerks');
  if(perks){
@@ -418,7 +420,7 @@ function setSiteIdentity(site){
   });
  }
  put('heroEyebrow','hero_eyebrow','Votre parenthèse au soleil');
- if(t.hero_title_hidden){$('heroTitle').style.display='';$('heroTitle').textContent='';}else{$('heroTitle').style.display='';if(t.hero_title_html)$('heroTitle').innerHTML=sanitizeCustomTextHtml(t.hero_title_html);else $('heroTitle').textContent=t.hero_title||site.site_name+' — '+(site.tagline||'comme chez vous');}
+ if(t.hero_title_hidden){$('heroTitle').style.display='';$('heroTitle').textContent='';}else{$('heroTitle').style.display='';if(t.hero_title_html)$('heroTitle').innerHTML=sanitizeCustomTextHtml(cleanEditorMarkup(t.hero_title_html));else $('heroTitle').textContent=t.hero_title||site.site_name+' — '+(site.tagline||'comme chez vous');}
  put('heroText','hero_text',site.description||'Posez vos valises, respirez les alizés et découvrez la Guadeloupe à votre rythme.');
  put('introEyebrow','intro_eyebrow','Bienvenue chez vous');put('introTitle','intro_title','Des séjours qui ont le goût des vacances');
  put('introText','intro_text','Des hébergements sélectionnés avec soin pour profiter pleinement de la douceur de vivre guadeloupéenne. En couple, en famille ou entre amis, trouvez votre petit coin de paradis.');
@@ -1658,9 +1660,9 @@ document.addEventListener('click',e=>{
    return;
   }
   editableTarget.dataset.touchArmed='0';
-  if(photoTarget){showOriginalPhotoToolbar(photoTarget);}
+  if(textBlock)openIndividualTextEditor(textBlock.dataset.siteEditKey,textBlock.dataset.siteEditLabel,textBlock);
   else if(symbolBlock)openIndividualTextEditor(symbolBlock.dataset.siteSymbolKey,symbolBlock.dataset.siteSymbolLabel||'Symbole destination',symbolBlock);
-  else openIndividualTextEditor(textBlock.dataset.siteEditKey,textBlock.dataset.siteEditLabel,textBlock);
+  else if(photoTarget)showOriginalPhotoToolbar(photoTarget);
   return;
  }
  const open=e.target.closest('#previewSiteBtn');
