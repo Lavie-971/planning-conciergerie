@@ -280,6 +280,7 @@ function applySiteTextCommand(command,value,rangeOverride,rootOverride){
 function individualTextToolbar(){
  let bar=$('individualTextToolbar');if(bar)return bar;
  bar=document.createElement('div');bar.id='individualTextToolbar';bar.className='cit-bar';bar.hidden=true;
+ bar.style.position='fixed';bar.style.zIndex='10050';
  bar.innerHTML='<button type="button" data-inline-command="bold" title="Gras"><b>G</b></button><button type="button" data-inline-command="italic" title="Italique"><i>I</i></button><button type="button" data-inline-command="underline" title="Souligné"><u>S</u></button><select data-inline-font-size title="Taille du texte">'+[12,14,16,18,20,24,28,32,40,48].map(n=>'<option value="'+n+'px"'+(n===16?' selected':'')+'>'+n+' px</option>').join('')+'</select><select data-inline-font title="Police">'+['Arial','Georgia','Verdana','Tahoma','Times New Roman','Courier New'].map(f=>'<option value="'+f+'" style="font-family:'+f+',serif">'+f+'</option>').join('')+'</select><label class="cit-color" title="Couleur du texte">Couleur <input type="color" data-inline-color value="#173f36"></label><select data-inline-align title="Alignement du texte"><option value="Left">Aligné à gauche</option><option value="Center">Centré</option><option value="Right">Aligné à droite</option></select><button type="button" data-text-link title="Transformer le texte sélectionné en lien">🔗 Lien</button><span class="cit-sep"></span><button type="button" data-inline-delete class="danger" title="Supprimer ce bloc">Supprimer</button><button type="button" data-inline-save class="save">Enregistrer</button><span data-inline-status hidden></span><input type="hidden" data-it-href>';
  document.body.appendChild(bar);
  let savedRange=null;
@@ -1644,7 +1645,9 @@ document.addEventListener('click',e=>{
  const photoTarget=e.target.closest('[data-preview-photo]');
  const textBlock=e.target.closest('[data-site-edit-key]');
  const symbolBlock=e.target.closest('[data-site-symbol-key]');
- const editableTarget=photoTarget||textBlock||symbolBlock;
+ // Un texte peut être contenu dans la zone photo du bandeau (hero). Priorité au texte :
+ // sinon le clic ouvre le sélecteur de photo et empêche l'édition du titre sur mobile.
+ const editableTarget=textBlock||symbolBlock||photoTarget;
  if(editableTarget&&new URLSearchParams(location.search).get('preview')==='1'&&!textBlock?.isContentEditable){
   e.preventDefault();e.stopPropagation();
   const touchMode=window.matchMedia&&window.matchMedia('(hover:none), (pointer:coarse)').matches;
