@@ -15,7 +15,7 @@ if(/^#admin(?:\/|$)/i.test(location.hash||'')||new URLSearchParams(location.sear
  // soit l'espace propriétaire, soit le formulaire de connexion une fois la restauration terminée.
 }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function cleanEditorMarkup(html){const template=document.createElement('template');template.innerHTML=String(html??'');template.content.querySelectorAll('.custom-drag-handle,.custom-delete-handle,.custom-resize-handle').forEach(node=>node.remove());return template.innerHTML;}
+function cleanEditorMarkup(html){const template=document.createElement('template');template.innerHTML=String(html??'');template.content.querySelectorAll('.custom-drag-handle,.custom-delete-handle,.custom-resize-handle').forEach(node=>node.remove());const parents=[template.content,...template.content.querySelectorAll('*')];parents.forEach(parent=>{let node=parent.lastChild;while(node&&node.nodeType===3&&!node.nodeValue.trim())node=node.previousSibling;while(node&&node.nodeType===1&&node.tagName==='SPAN'&&!node.children.length&&/^[✥✕×]$/.test(node.textContent.trim())){const previous=node.previousSibling;node.remove();node=previous;while(node&&node.nodeType===3&&!node.nodeValue.trim())node=node.previousSibling;}});return template.innerHTML;}
 const PLANNING_SESSION_KEY='conciergerie_sb_session';
 const PLANNING_URL='https://lavie-971.github.io/planning-conciergerie/';
 let ownerAccessMessage='';
@@ -329,7 +329,7 @@ function openIndividualTextEditor(key,label,element){
  element.style.outline='3px solid #2878b8';element.style.outlineOffset='5px';element.style.background='#fff8e9';element.style.color='#173f36';
  const bar=individualTextToolbar();
  const hrefControl=bar.querySelector('[data-it-href]');if(hrefControl)hrefControl.value=originalHref;
- bar.querySelectorAll('[data-inline-command],[data-inline-font-size],[data-inline-font],[data-inline-color],[data-inline-align],[data-text-link],[data-inline-delete],[data-inline-save]').forEach(el=>el.hidden=false);const photoChange=bar.querySelector('[data-it-change-photo]');if(photoChange)photoChange.hidden=true;bar.dataset.photoTarget='';
+ bar.querySelectorAll('[data-inline-command],[data-inline-font-size],[data-inline-font],[data-inline-color],.cit-color,[data-inline-align],[data-text-link],[data-inline-delete],[data-inline-save]').forEach(el=>{el.hidden=false;el.style.display='';});const photoChange=bar.querySelector('[data-it-change-photo]');if(photoChange)photoChange.hidden=true;bar.dataset.photoTarget='';
  bar.hidden=false;bar.style.display='flex';bar.style.visibility='visible';bar.style.opacity='1';bar.style.top='0px';bar.style.left='50%';bar.style.transform='translateX(-50%)';
  const close=()=>{individualTextEdit=null;bar.hidden=true;bar.style.display='none';bar.style.visibility='hidden';bar.style.opacity='0';element.contentEditable='false';element.removeAttribute('role');element.classList.remove('preview-text-edit-active');element.style.outline='';element.style.outlineOffset='';element.style.background='';element.style.color='';module.classList.remove('preview-module-highlight');};
  const finish=async save=>{
@@ -364,7 +364,7 @@ function openIndividualTextEditor(key,label,element){
 
 function showOriginalPhotoToolbar(photo){
  const bar=individualTextToolbar();bar.dataset.photoTarget=photo.dataset.previewPhoto||'';
- bar.querySelectorAll('[data-inline-command],[data-inline-font-size],[data-inline-font],[data-inline-color],[data-inline-align],[data-text-link],[data-inline-delete],[data-inline-save],[data-it-href],.cit-color').forEach(el=>el.hidden=true);
+ bar.querySelectorAll('[data-inline-command],[data-inline-font-size],[data-inline-font],[data-inline-color],[data-inline-align],[data-text-link],[data-inline-delete],[data-inline-save],[data-it-href],.cit-color').forEach(el=>{el.hidden=true;el.style.display='none';});
  let change=bar.querySelector('[data-it-change-photo]');
  if(!change){change=document.createElement('button');change.type='button';change.dataset.itChangePhoto='1';change.textContent='🖼 Changer la photo';bar.insertBefore(change,bar.querySelector('.cit-sep'));}
  change.hidden=false;bar.hidden=false;bar.style.display='flex';bar.style.visibility='visible';bar.style.opacity='1';bar.style.top='0px';bar.style.left='50%';bar.style.transform='translateX(-50%)';
