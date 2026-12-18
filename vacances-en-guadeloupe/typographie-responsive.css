@@ -368,11 +368,11 @@
    une longueur de ligne comparable, sans imposer une largeur fixe au layout. */
 #publicApp {
   --same-line-gutter: 32px;
-  --same-line-body: clamp(10px, calc((100vw - var(--same-line-gutter)) / 21), 17px);
-  --same-line-small: clamp(8px, calc((100vw - var(--same-line-gutter)) / 34), 11px);
-  --same-line-h1: clamp(22px, calc((100vw - var(--same-line-gutter)) / 12), 64px);
-  --same-line-h2: clamp(18px, calc((100vw - var(--same-line-gutter)) / 15), 48px);
-  --same-line-h3: clamp(15px, calc((100vw - var(--same-line-gutter)) / 19), 30px);
+  --same-line-body: clamp(10px, calc(4.7619vw - 1.5238px), 17px);
+  --same-line-small: clamp(8px, calc(2.9412vw - 0.9412px), 11px);
+  --same-line-h1: clamp(22px, calc(8.3333vw - 2.6667px), 64px);
+  --same-line-h2: clamp(18px, calc(6.6667vw - 2.1333px), 48px);
+  --same-line-h3: clamp(15px, calc(5.2632vw - 1.6842px), 30px);
 }
 #publicApp :where(p, li, .custom-site-block-copy, .custom-site-block p, .custom-site-block li) {
   font-size: var(--same-line-body) !important;
@@ -423,7 +423,7 @@
   max-width: 34ch !important;
 }
 #publicApp :where(.btn, button, .navlinks a) {
-  font-size: clamp(9px, calc((100vw - 32px) / 38), 14px) !important;
+  font-size: clamp(9px, calc(2.6316vw - 0.8421px), 14px) !important;
   line-height: 1.35 !important;
   white-space: normal !important;
   text-wrap: initial !important;
