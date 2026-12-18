@@ -274,3 +274,90 @@
     font-size: clamp(28px, 7.8vw, 32px) !important;
   }
 }
+
+
+/* Correctif renforcé du titre d'accueil sur les petits écrans.
+   Les titres enrichis peuvent contenir des spans/div avec une taille enregistrée
+   dans l'éditeur : on les contraint à la taille du H1 pour éviter les débordements. */
+@media screen and (max-width: 600px) {
+  #publicApp .hero {
+    width: 100% !important;
+    overflow: hidden !important;
+  }
+  #publicApp .hero > .wrap {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: calc(100% - 36px) !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+  #publicApp .hero .hero-content {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    text-align: center !important;
+  }
+  #publicApp .hero #heroTitle {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 24px auto 20px !important;
+    padding: 0 !important;
+    font-family: "Playfair Display", Georgia, serif !important;
+    font-size: clamp(29px, 7.6vw, 39px) !important;
+    font-weight: 500 !important;
+    line-height: 1.13 !important;
+    letter-spacing: -0.5px !important;
+    text-align: center !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    hyphens: auto !important;
+  }
+  #publicApp .hero #heroTitle * {
+    max-width: 100% !important;
+    font-size: inherit !important;
+    font-weight: inherit !important;
+    line-height: inherit !important;
+    letter-spacing: inherit !important;
+    vertical-align: baseline !important;
+  }
+  #publicApp .hero #heroTitle > div,
+  #publicApp .hero #heroTitle > p,
+  #publicApp .hero #heroTitle > h2,
+  #publicApp .hero #heroTitle > h3,
+  #publicApp .hero #heroTitle > h4 {
+    display: block !important;
+    margin: 0 0 .12em !important;
+    padding: 0 !important;
+  }
+  #publicApp .hero #heroTitle em {
+    display: inline !important;
+    color: inherit;
+  }
+  #publicApp .hero #heroText {
+    width: 100% !important;
+    max-width: 34rem !important;
+    margin: 0 auto 25px !important;
+    text-align: center !important;
+    overflow-wrap: anywhere !important;
+  }
+  #publicApp .hero #heroCta,
+  #publicApp .hero #heroSecondaryCta {
+    display: flex !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    margin: 0 auto 10px !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+}
+@media screen and (max-width: 380px) {
+  #publicApp .hero #heroTitle { font-size: 28px !important; }
+}
