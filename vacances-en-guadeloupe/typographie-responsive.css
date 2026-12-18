@@ -217,3 +217,60 @@
   #publicApp h1 { font-size:var(--site-h1-size)!important; }
   #publicApp h2 { font-size:var(--site-h2-size)!important; }
 }
+
+
+/* Correction ciblée du bandeau sur smartphone : le titre ne doit plus déborder. */
+@media (max-width: 600px) {
+  #publicApp .hero .wrap {
+    width: calc(100% - 36px) !important;
+    max-width: 100% !important;
+    margin-inline: auto !important;
+  }
+  #publicApp .hero-content {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-inline: auto !important;
+    padding-top: 54px !important;
+    text-align: center !important;
+  }
+  #publicApp .hero .eyebrow {
+    justify-content: center !important;
+    margin-inline: auto !important;
+    letter-spacing: clamp(1.2px, 0.45vw, 2.4px) !important;
+  }
+  #publicApp .hero h1 {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 24px auto 20px !important;
+    padding: 0 !important;
+    font-size: clamp(30px, 8vw, 42px) !important;
+    line-height: 1.12 !important;
+    letter-spacing: -0.7px !important;
+    text-align: center !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+  }
+  #publicApp .hero h1 em {
+    display: inline !important;
+  }
+  #publicApp .hero p {
+    width: 100% !important;
+    max-width: 34rem !important;
+    margin: 0 auto 25px !important;
+    text-align: center !important;
+  }
+  #publicApp .hero .btn,
+  #publicApp .hero .btn-outline {
+    display: flex !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    margin: 0 auto 10px !important;
+    justify-content: center !important;
+  }
+}
+@media (max-width: 380px) {
+  #publicApp .hero h1 {
+    font-size: clamp(28px, 7.8vw, 32px) !important;
+  }
+}
