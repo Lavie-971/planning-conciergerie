@@ -362,100 +362,48 @@
   #publicApp .hero #heroTitle { font-size: 28px !important; }
 }
 
-/* Option 2 : mise en page réellement responsive.
-   Les textes utilisent l'espace disponible sur chaque écran ; les retours
-   à la ligne peuvent donc varier naturellement selon la largeur. */
-#publicApp .wrap {
-  width: min(1180px, calc(100% - clamp(28px, 5vw, 56px))) !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
-}
-#publicApp :where(p, li, .custom-site-block-copy) {
-  max-width: min(100%, 68ch) !important;
-  overflow-wrap: break-word !important;
-  word-break: normal !important;
-  hyphens: auto !important;
-  font-size: clamp(14px, 1.05vw, 17px) !important;
-  line-height: 1.7 !important;
-}
-#publicApp :where(h1, .custom-site-block h1) {
-  font-size: clamp(34px, 5.2vw, 76px) !important;
-  line-height: 1.08 !important;
-  max-width: 13ch !important;
+/* Option 1 : conserver exactement les mêmes lignes de titre sur tous les écrans.
+   Le titre suit les retours <br> définis dans le contenu et réduit sa taille
+   sur les petits écrans au lieu de recomposer les lignes. */
+#publicApp .hero #heroTitle {
+  width: 100% !important;
+  max-width: none !important;
+  white-space: normal !important;
   overflow-wrap: normal !important;
+  word-break: keep-all !important;
+  hyphens: none !important;
+  font-size: clamp(25px, 5.2vw, 76px) !important;
+  line-height: 1.1 !important;
+  letter-spacing: clamp(-1.2px, -.08vw, -.4px) !important;
+  text-wrap: nowrap !important;
 }
-#publicApp :where(h2, .custom-site-block h2) {
-  font-size: clamp(26px, 3.2vw, 46px) !important;
-  line-height: 1.15 !important;
-  max-width: 22ch !important;
+#publicApp .hero #heroTitle br {
+  display: block !important;
+  content: "" !important;
 }
-#publicApp :where(h3, h4, .custom-site-block h3, .custom-site-block h4) {
-  font-size: clamp(20px, 2vw, 30px) !important;
-  line-height: 1.2 !important;
+#publicApp .hero #heroTitle em {
+  display: inline !important;
+  white-space: nowrap !important;
 }
-#publicApp .hero-content {
-  width: min(100%, 710px) !important;
-  max-width: 710px !important;
-}
-#publicApp .hero p {
-  max-width: min(100%, 500px) !important;
-  font-size: clamp(14px, 1.1vw, 17px) !important;
-}
-#publicApp .intro p,
-#publicApp .section-head p,
-#publicApp .experience p,
-#publicApp .contact p,
-#publicApp .listing p,
-#publicApp .custom-site-block-copy p {
-  max-width: min(100%, 68ch) !important;
-}
-#publicApp .custom-site-block {
-  width: min(1120px, calc(100% - clamp(24px, 4vw, 48px))) !important;
-  box-sizing: border-box !important;
-}
-#publicApp :where(.btn, button, .navlinks a) {
-  font-size: clamp(11px, .9vw, 14px) !important;
-  line-height: 1.4 !important;
+#publicApp .hero #heroTitle * {
+  max-width: none !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
+  letter-spacing: inherit !important;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: keep-all !important;
 }
 @media (max-width: 700px) {
-  #publicApp .wrap {
-    width: calc(100% - 32px) !important;
-  }
-  #publicApp .hero {
-    min-height: 620px !important;
-    height: auto !important;
-    padding: 90px 0 70px !important;
-  }
-  #publicApp .hero-content {
-    width: 100% !important;
-    padding-top: 20px !important;
+  #publicApp .hero #heroTitle {
+    font-size: clamp(25px, 7.4vw, 48px) !important;
+    line-height: 1.12 !important;
     text-align: center !important;
-  }
-  #publicApp .hero h1 {
-    max-width: 100% !important;
-    font-size: clamp(34px, 8vw, 48px) !important;
-    line-height: 1.1 !important;
-    letter-spacing: -.7px !important;
-    text-align: center !important;
-  }
-  #publicApp .hero p {
-    max-width: 38rem !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    text-align: center !important;
-  }
-  #publicApp .hero .btn,
-  #publicApp .hero .btn-outline {
-    display: flex !important;
-    width: fit-content !important;
-    max-width: 100% !important;
-    margin: 0 auto 10px !important;
-  }
-  #publicApp .section-head {
-    align-items: flex-start !important;
-    flex-direction: column !important;
   }
 }
-@media (max-width: 380px) {
-  #publicApp .hero h1 { font-size: 32px !important; }
+@media (max-width: 360px) {
+  #publicApp .hero #heroTitle {
+    font-size: 24px !important;
+    letter-spacing: -.5px !important;
+  }
 }
