@@ -1,0 +1,181 @@
+/* Typographie responsive du site public — indépendant des scripts de l'éditeur.
+   Les tailles évoluent progressivement selon la largeur réelle de l'écran.
+   Les réglages de couleur, graisse, police et alignement restent conservés. */
+
+#publicApp {
+  --site-text-scale: clamp(0.92, 0.72 + 0.28vw, 1.12);
+  --site-body-size: clamp(15px, 0.0px + 1.05vw, 18px);
+  --site-small-size: clamp(12px, 0.72vw + 9px, 14px);
+  --site-h1-size: clamp(2.35rem, 1.35rem + 3.2vw, 4.65rem);
+  --site-h2-size: clamp(1.75rem, 1.2rem + 1.65vw, 2.8rem);
+  --site-h3-size: clamp(1.18rem, 1rem + 0.65vw, 1.55rem);
+  --site-line-body: 1.68;
+  --site-line-heading: 1.12;
+  font-size: var(--site-body-size);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+#publicApp :where(p, li, .perk, .eyebrow, .count, .footer-inner, .navlinks a) {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+#publicApp :where(p) {
+  font-size: clamp(0.94rem, 0.88rem + 0.28vw, 1.12rem);
+  line-height: var(--site-line-body);
+  max-width: 72ch;
+  text-wrap: pretty;
+}
+
+#publicApp :where(h1) {
+  font-size: var(--site-h1-size);
+  line-height: var(--site-line-heading);
+  letter-spacing: clamp(-0.045em, -0.8vw, -0.015em);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+#publicApp :where(h2) {
+  font-size: var(--site-h2-size);
+  line-height: 1.16;
+  letter-spacing: clamp(-0.035em, -0.45vw, -0.01em);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+#publicApp :where(h3) {
+  font-size: var(--site-h3-size);
+  line-height: 1.22;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+#publicApp :where(.eyebrow) {
+  font-size: var(--site-small-size);
+  line-height: 1.35;
+  letter-spacing: clamp(0.06em, 0.18vw, 0.14em);
+}
+
+#publicApp :where(.btn, button, .navlinks a) {
+  font-size: clamp(0.88rem, 0.84rem + 0.18vw, 1rem);
+  line-height: 1.35;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+#publicApp :where(.hero-content, .intro, .section-head, .experience-grid > div, .contact .wrap) {
+  min-width: 0;
+}
+
+#publicApp :where(.hero-content p, .intro p, .section-head p, .experience p, .contact p) {
+  max-width: 66ch;
+  margin-inline: auto;
+}
+
+#publicApp .section-head p { margin-inline: 0; }
+
+#publicApp :where(.custom-site-blocks, .custom-site-block, .custom-site-block-canvas) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#publicApp :where(.custom-site-block) {
+  font-size: clamp(15px, 0.9rem + 0.2vw, 18px);
+  line-height: var(--site-line-body);
+  overflow-wrap: anywhere;
+}
+
+#publicApp :where(.custom-site-block h1, .custom-site-block h2) {
+  font-size: clamp(1.45rem, 1.12rem + 1.15vw, 2.35rem);
+  line-height: 1.18;
+  text-wrap: balance;
+}
+
+#publicApp :where(.custom-site-block h3, .custom-site-block h4) {
+  font-size: clamp(1.12rem, 0.98rem + 0.55vw, 1.5rem);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+#publicApp :where(.custom-site-block p, .custom-site-block li) {
+  font-size: clamp(0.94rem, 0.88rem + 0.24vw, 1.08rem);
+  line-height: 1.68;
+  max-width: 72ch;
+  text-wrap: pretty;
+}
+
+#publicApp :where(.custom-site-block img) {
+  max-width: 100%;
+}
+
+@media (min-width: 1500px) {
+  #publicApp .wrap { max-width: min(1240px, calc(100% - 64px)); }
+}
+
+@media (max-width: 900px) {
+  #publicApp {
+    --site-body-size: 16px;
+    --site-h1-size: clamp(2.15rem, 5.3vw, 3.35rem);
+    --site-h2-size: clamp(1.65rem, 3.7vw, 2.25rem);
+  }
+  #publicApp :where(.hero-content, .intro, .experience-grid > div, .contact .wrap) {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  #publicApp {
+    --site-body-size: 16px;
+    --site-h1-size: clamp(2rem, 8.2vw, 2.75rem);
+    --site-h2-size: clamp(1.55rem, 6.1vw, 2rem);
+    --site-h3-size: clamp(1.12rem, 4.6vw, 1.35rem);
+    --site-line-body: 1.62;
+  }
+  #publicApp :where(p) {
+    font-size: 1rem;
+    line-height: 1.62;
+  }
+  #publicApp :where(.hero-content p, .intro p, .section-head p, .experience p, .contact p) {
+    max-width: 100%;
+  }
+  #publicApp :where(.hero-content, .intro, .section-head, .experience-grid, .contact .wrap) {
+    overflow-wrap: anywhere;
+  }
+  #publicApp :where(.btn, button) {
+    max-width: 100%;
+  }
+  #publicApp :where(.custom-site-block) {
+    font-size: 16px;
+    line-height: 1.62;
+  }
+  #publicApp :where(.custom-site-block p, .custom-site-block li) {
+    font-size: 0.98rem;
+    line-height: 1.62;
+  }
+}
+
+@media (max-width: 380px) {
+  #publicApp {
+    --site-h1-size: 1.9rem;
+    --site-h2-size: 1.48rem;
+  }
+  #publicApp :where(.wrap) {
+    max-width: 100%;
+  }
+}
+
+/* En mode paysage sur téléphone : conserver une taille confortable sans gonfler
+   les titres comme sur un grand écran. */
+@media (max-width: 900px) and (orientation: landscape) {
+  #publicApp {
+    --site-h1-size: clamp(1.9rem, 4.4vw, 2.8rem);
+    --site-h2-size: clamp(1.5rem, 3.2vw, 2rem);
+  }
+}
+
+/* Empêche les réglages d'accessibilité du navigateur de déformer les proportions. */
+@media (hover: none), (pointer: coarse) {
+  #publicApp { -webkit-text-size-adjust: 100%; }
+}
