@@ -179,3 +179,41 @@
 @media (hover: none), (pointer: coarse) {
   #publicApp { -webkit-text-size-adjust: 100%; }
 }
+
+/* Priorité sur les anciennes règles typographiques du thème (sans toucher aux couleurs). */
+#publicApp h1 { font-size:var(--site-h1-size)!important; line-height:var(--site-line-heading)!important; }
+#publicApp h2 { font-size:var(--site-h2-size)!important; line-height:1.16!important; }
+#publicApp h3 { font-size:var(--site-h3-size)!important; line-height:1.22!important; }
+#publicApp p { font-size:clamp(.94rem,.88rem + .28vw,1.12rem)!important; line-height:var(--site-line-body)!important; }
+#publicApp .hero p, #publicApp .intro p, #publicApp .section-head p,
+#publicApp .experience p, #publicApp .contact p,
+#publicApp .listing p, #publicApp .custom-site-block-copy p {
+  font-size:clamp(.94rem,.88rem + .24vw,1.08rem)!important;
+  line-height:1.66!important;
+}
+#publicApp .eyebrow { font-size:var(--site-small-size)!important; line-height:1.35!important; }
+#publicApp .btn, #publicApp .navlinks a { font-size:clamp(.88rem,.84rem + .18vw,1rem)!important; line-height:1.35!important; }
+#publicApp .listing-location, #publicApp .features, #publicApp .price,
+#publicApp .details, #publicApp .count, #publicApp .footer-inner {
+  font-size:clamp(.78rem,.74rem + .12vw,.9rem)!important;
+}
+#publicApp .custom-site-block { font-size:clamp(15px,.9rem + .2vw,18px)!important; }
+#publicApp .custom-site-block p, #publicApp .custom-site-block li {
+  font-size:clamp(.94rem,.88rem + .24vw,1.08rem)!important;
+  line-height:1.66!important;
+}
+@media(max-width:600px) {
+  #publicApp h1 { font-size:var(--site-h1-size)!important; }
+  #publicApp h2 { font-size:var(--site-h2-size)!important; }
+  #publicApp h3 { font-size:var(--site-h3-size)!important; }
+  #publicApp p, #publicApp .hero p, #publicApp .intro p,
+  #publicApp .section-head p, #publicApp .experience p,
+  #publicApp .contact p, #publicApp .listing p,
+  #publicApp .custom-site-block p, #publicApp .custom-site-block li {
+    font-size:1rem!important; line-height:1.62!important;
+  }
+}
+@media(max-width:900px) and (orientation:landscape) {
+  #publicApp h1 { font-size:var(--site-h1-size)!important; }
+  #publicApp h2 { font-size:var(--site-h2-size)!important; }
+}
