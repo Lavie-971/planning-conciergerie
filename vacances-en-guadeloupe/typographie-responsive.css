@@ -407,3 +407,46 @@
     letter-spacing: -.5px !important;
   }
 }
+
+/* Interaction mobile : supprimer le surlignage bleu et les flashes de focus
+   sans empêcher les liens de rejoindre leur section de destination. */
+#publicApp,
+#publicApp * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+#publicApp a,
+#publicApp button,
+#publicApp [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#publicApp a:focus:not(:focus-visible),
+#publicApp button:focus:not(:focus-visible),
+#publicApp [role="button"]:focus:not(:focus-visible) {
+  outline: none !important;
+  box-shadow: none;
+}
+
+#publicApp a:focus-visible,
+#publicApp button:focus-visible,
+#publicApp [role="button"]:focus-visible {
+  outline: 2px solid #d8b77b !important;
+  outline-offset: 3px;
+}
+
+#publicApp a:active,
+#publicApp button:active,
+#publicApp [role="button"]:active {
+  filter: none !important;
+  opacity: 1 !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#publicApp button,
+#publicApp a {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
