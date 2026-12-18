@@ -362,71 +362,44 @@
   #publicApp .hero #heroTitle { font-size: 28px !important; }
 }
 
-
-/* Harmonisation multi-appareils : même mesure typographique (en caractères)
-   et taille proportionnelle à la largeur disponible. Les blocs gardent ainsi
-   une longueur de ligne comparable, sans imposer une largeur fixe au layout. */
-#publicApp {
-  --same-line-gutter: 32px;
-  --same-line-body: clamp(10px, calc(4.7619vw - 1.5238px), 17px);
-  --same-line-small: clamp(8px, calc(2.9412vw - 0.9412px), 11px);
-  --same-line-h1: clamp(22px, calc(8.3333vw - 2.6667px), 64px);
-  --same-line-h2: clamp(18px, calc(6.6667vw - 2.1333px), 48px);
-  --same-line-h3: clamp(15px, calc(5.2632vw - 1.6842px), 30px);
+/* Option 2 : mise en page réellement responsive.
+   Les textes utilisent l'espace disponible sur chaque écran ; les retours
+   à la ligne peuvent donc varier naturellement selon la largeur. */
+#publicApp .wrap {
+  width: min(1180px, calc(100% - clamp(28px, 5vw, 56px))) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
 }
-#publicApp :where(p, li, .custom-site-block-copy, .custom-site-block p, .custom-site-block li) {
-  font-size: var(--same-line-body) !important;
-  line-height: 1.65 !important;
-  max-width: 42ch !important;
-  text-wrap: initial !important;
-  overflow-wrap: normal !important;
+#publicApp :where(p, li, .custom-site-block-copy) {
+  max-width: min(100%, 68ch) !important;
+  overflow-wrap: break-word !important;
   word-break: normal !important;
-  hyphens: none !important;
+  hyphens: auto !important;
+  font-size: clamp(14px, 1.05vw, 17px) !important;
+  line-height: 1.7 !important;
 }
 #publicApp :where(h1, .custom-site-block h1) {
-  font-size: var(--same-line-h1) !important;
-  line-height: 1.12 !important;
-  max-width: 24ch !important;
-  letter-spacing: -.025em !important;
-  text-wrap: initial !important;
+  font-size: clamp(34px, 5.2vw, 76px) !important;
+  line-height: 1.08 !important;
+  max-width: 13ch !important;
   overflow-wrap: normal !important;
-  word-break: normal !important;
-  hyphens: none !important;
 }
 #publicApp :where(h2, .custom-site-block h2) {
-  font-size: var(--same-line-h2) !important;
-  line-height: 1.16 !important;
-  max-width: 28ch !important;
-  text-wrap: initial !important;
-  overflow-wrap: normal !important;
-  word-break: normal !important;
-  hyphens: none !important;
+  font-size: clamp(26px, 3.2vw, 46px) !important;
+  line-height: 1.15 !important;
+  max-width: 22ch !important;
 }
 #publicApp :where(h3, h4, .custom-site-block h3, .custom-site-block h4) {
-  font-size: var(--same-line-h3) !important;
-  line-height: 1.22 !important;
-  max-width: 32ch !important;
-  text-wrap: initial !important;
-  overflow-wrap: normal !important;
-  word-break: normal !important;
-  hyphens: none !important;
+  font-size: clamp(20px, 2vw, 30px) !important;
+  line-height: 1.2 !important;
 }
-#publicApp :where(.hero-content, .intro, .section-head, .listing, .custom-site-block) {
-  min-width: 0;
+#publicApp .hero-content {
+  width: min(100%, 710px) !important;
+  max-width: 710px !important;
 }
-#publicApp .hero-content { width: min(100%, 710px) !important; }
-#publicApp .hero h1 { width: 100% !important; }
-#publicApp .hero p { width: 100% !important; }
-#publicApp .eyebrow {
-  font-size: var(--same-line-small) !important;
-  letter-spacing: .16em !important;
-  max-width: 34ch !important;
-}
-#publicApp :where(.btn, button, .navlinks a) {
-  font-size: clamp(9px, calc(2.6316vw - 0.8421px), 14px) !important;
-  line-height: 1.35 !important;
-  white-space: normal !important;
-  text-wrap: initial !important;
+#publicApp .hero p {
+  max-width: min(100%, 500px) !important;
+  font-size: clamp(14px, 1.1vw, 17px) !important;
 }
 #publicApp .intro p,
 #publicApp .section-head p,
@@ -434,23 +407,39 @@
 #publicApp .contact p,
 #publicApp .listing p,
 #publicApp .custom-site-block-copy p {
-  max-width: 42ch !important;
+  max-width: min(100%, 68ch) !important;
 }
 #publicApp .custom-site-block {
-  font-size: var(--same-line-body) !important;
+  width: min(1120px, calc(100% - clamp(24px, 4vw, 48px))) !important;
+  box-sizing: border-box !important;
 }
-#publicApp .custom-site-block :where(span, strong, em, b, i) {
-  font-size: inherit !important;
-  line-height: inherit !important;
+#publicApp :where(.btn, button, .navlinks a) {
+  font-size: clamp(11px, .9vw, 14px) !important;
+  line-height: 1.4 !important;
 }
-@media (max-width: 600px) {
+@media (max-width: 700px) {
+  #publicApp .wrap {
+    width: calc(100% - 32px) !important;
+  }
+  #publicApp .hero {
+    min-height: 620px !important;
+    height: auto !important;
+    padding: 90px 0 70px !important;
+  }
   #publicApp .hero-content {
-    padding-top: 54px !important;
+    width: 100% !important;
+    padding-top: 20px !important;
     text-align: center !important;
   }
-  #publicApp .hero h1,
-  #publicApp .hero p,
-  #publicApp .hero .eyebrow {
+  #publicApp .hero h1 {
+    max-width: 100% !important;
+    font-size: clamp(34px, 8vw, 48px) !important;
+    line-height: 1.1 !important;
+    letter-spacing: -.7px !important;
+    text-align: center !important;
+  }
+  #publicApp .hero p {
+    max-width: 38rem !important;
     margin-left: auto !important;
     margin-right: auto !important;
     text-align: center !important;
@@ -462,4 +451,11 @@
     max-width: 100% !important;
     margin: 0 auto 10px !important;
   }
+  #publicApp .section-head {
+    align-items: flex-start !important;
+    flex-direction: column !important;
+  }
+}
+@media (max-width: 380px) {
+  #publicApp .hero h1 { font-size: 32px !important; }
 }
